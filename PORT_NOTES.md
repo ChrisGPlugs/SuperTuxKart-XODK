@@ -615,6 +615,16 @@ Results (xemu, serial kernel):
   - Under XODK it is now two centred lines, "You won" / "You finished" over "the race!" (`PlayerKart::raceFinished`;
     `RaceGUI` stacks consecutive messages top to bottom). The widest line is 267 pixels.
   - The other race messages measure 226-381 pixels at 640x480 and are unchanged.
+- **On the console** (the user, 2026-12-04): text sat too low in the menus' boxes, by about half its height.
+  - **Cause:** `Widget` draws each line with its baseline half the text size under the box's middle. That offset is
+    not scaled at 640x480 while the text is (size 24 is drawn at 19 points, baseline 12 pixels down), so capitals
+    are centred when their middle is at 0.63 of the size.
+  - The old font's capitals fill 0.07-0.99 of the size (middle 0.53, about 2 pixels low). Cantarell's filled 0-0.70
+    (middle 0.35, 5-6 pixels low, the descenders on the box's edge).
+  - **Fix**, in `tools/make_txf.py`: all glyphs are raised by 16 texels (0.28 of the size), so the capitals' tops
+    are where the old font's are (0.98 against 0.99) and their middle is at 0.63. No ink goes higher than the old
+    font's did, so the HUD and messages keep their room; descenders now stay above the baseline (+0.02).
+  - Simulated main-menu buttons (old font, before, after) were checked; the console run will confirm.
 
 ## Third console run (the user's log file, 2026-12-04)
 - OXOS's in-game reset at the main menu worked (B and Back no longer quit there).

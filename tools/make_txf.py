@@ -11,7 +11,8 @@ size is the largest at which every glyph fits with a margin for the mipmaps PLIB
 
 PLIB scales text by the header's height, so --match keeps the old font's widths: the new height is chosen so that the
 letters A-Z and a-z are as wide on average, relative to the point size STK asks for, as in REFERENCE.txf. Menus and
-the race screen are laid out for that font's widths (matching its capital height instead made text 26% wider).
+the race screen are laid out for that font's widths (matching its capital height instead made text 26% wider). It also
+raises the glyphs so the capitals' tops are where REFERENCE.txf's are, which centres them in STK's widgets.
 
 The second form reads TXF files back and renders sample text with each, one block per file, for looking at the result
 without a console (xemu offscreen takes no pictures). PORT_NOTES.md, fonts.
@@ -82,6 +83,7 @@ def pack(glyphs, size):
 
 
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+CAPITALS = LETTERS[:26]
 
 
 def letter_width(steps):
@@ -105,10 +107,19 @@ def convert(font_path, out_path, chars, size, match):
     font = ImageFont.truetype(font_path, pixels)
     ascent, descent = font.getmetrics()
     max_height = ascent
+    raise_by = 0
     if match:
         header, reference, _ = read_txf(match)
         reference_ratio = letter_width({c: reference[c][4] for c in LETTERS}) / header["max_height"]
         max_height = round(letter_width({c: glyphs[c][3] for c in LETTERS}) / reference_ratio)
+        # STK draws a widget's text with its baseline half the text size under the widget's middle (less at 640x480,
+        # where the text is scaled but that offset is not), which the reference font fills with capitals reaching
+        # 0.99 of the size. The new font's capitals reach only 0.70 and sat low in every box, so all glyphs are raised
+        # until the capitals' tops are where the reference font's are: no ink above where it was, capitals centred.
+        reference_top = sum((reference[c][3] + reference[c][1]) for c in CAPITALS) / len(CAPITALS) / header["max_height"]
+        new_top = sum(glyphs[c][2] + glyphs[c][0].height for c in CAPITALS) / len(CAPITALS)
+        raise_by = round(reference_top * max_height - new_top)
+        glyphs = {c: (g[0], g[1], g[2] + raise_by if g[0] is not None else 0, g[3]) for c, g in glyphs.items()}
 
     canvas = Image.new("L", (size, size), 0)
     records = []
@@ -127,7 +138,7 @@ def convert(font_path, out_path, chars, size, match):
         f.write(MAGIC + struct.pack("<I6i", ENDIAN, BYTE_FORMAT, size, size, max_height, descent, len(records)))
         f.write(b"".join(records))
         f.write(texture)
-    print(f"[ FONT ] {out_path.split('/')[-1]}: {len(records)} glyphs at {pixels} px in {size}x{size}, height {max_height}")
+    print(f"[ FONT ] {out_path.split('/')[-1]}: {len(records)} glyphs at {pixels} px in {size}x{size}, height {max_height}, raised {raise_by}")
 
 
 def preview(out_path, fonts):
