@@ -9,7 +9,7 @@ Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept c
 | 0 Import and baseline | done | n/a | n/a |
 | 1 It builds | **done**: links clean, `default.xbe` 3.2 MB; 93 warnings, every one explained below | not run yet | everything |
 | 2 Boots to the menu | **done in xemu**: READY at the main menu after 17.8 s, 22.9 MB free, a steady 60 fps on the menu. Textures are DXT-compressed on upload. The crash at race start (Bullet's 41 MB of pools) is fixed: races load on lighthouse, xr591 and startrack | boot, paths, saves, stage markers, memory, menu frame rate | everything; above all DXT image quality and load time (stb_dxt on the 733 MHz CPU) |
-| 3 One race, input, audio | not started | | |
+| 3 One race, input, audio | **controller done in xemu**: the full menu → race → result → menu flow passes with the virtual pad; every binding checked. Audio waits for approval of the route | menus, race, pause, bindings, results | the controller on a console (dead zone), the whole flow |
 | 4 Speed | not started | | |
 | 5 Split-screen, IGR, saves (ask first) | not started | | |
 
@@ -346,6 +346,59 @@ all, but a race does not need them.
   applies only to the test.
 - **Not tested:** the real menu path after a race (results → kart selection) needs controller input, which is Phase
   3. The added load time on the kart-selection screen needs a console.
+
+## Phase 3: the controller
+
+### The map (`UserConfig::setXboxPadDefaults`, `src/xbox/pad_bindings.hpp`)
+| Control | Menus (any controller) | Race (player N on controller N) |
+|---|---|---|
+| A | accept | accelerate |
+| B | back | brake / reverse |
+| X | clear a binding (options) | fire |
+| Y | | rescue |
+| Right trigger | | accelerate (analog) |
+| Left trigger | | brake |
+| Left stick | move | steer (analog) |
+| D-pad | move | steer (left/right) |
+| Black | | nitro |
+| White | | drift (skid) |
+| Back | back | look behind |
+| Start | accept | pause (STK's race menu); B or "Return To Race" resumes |
+| Right stick, stick clicks | | unused |
+
+- XODK reports White as `LEFT_SHOULDER` and Black as `RIGHT_SHOULDER` (`xodk/src/engines/sdl3/joystick/sdl_joystick.cpp`).
+  The triggers are axes from 0 to 32767.
+- Players 1 and 2 keep STK's keyboard keys as a last binding, for a USB keyboard.
+- **The map is fixed:** saved configs are not read for player bindings. STK saves only one input per action, which
+  would drop the second (A and the right trigger both accelerate). Rebinding in the options menu lasts until the
+  console is turned off.
+- **Upstream bug fixed:** `UserConfig::getInputDeviceName` indexed the gamepad configs by pad number before SDL had
+  created any, and crashed while the first config was saved. Upstream's keyboard defaults never reached it; the
+  gamepad defaults do. It now checks the index.
+- **To check on a console:** STK's joystick dead zone is 2000 of 32768 (6%). The Duke's sticks are not precise, so a
+  kart that creeps while the stick is left alone means the dead zone needs raising.
+- Pads are counted once, when STK starts (`SDL_NumJoysticks`). A controller plugged in later is not seen.
+- One edge case is as upstream: holding A and the right trigger together, then letting one go, stops accelerating
+  until the other is pressed again. The last event wins, as with the keyboard and a stick.
+
+### Tests in xemu, unattended (`tools/pad_test.py`)
+`tools/pad_test.py ISO STEPS` boots offscreen with OXOS's uinput test pad on controller port 1 (no window), presses
+buttons, and follows the serial log. Under XODK, `MenuManager` prints `STK: menu <id>` (`MenuManagerIDs`) on every
+menu change. Test-only flags (`make STK_ARGS=...`; never in a normal build):
+- `--xodk-log-actions` prints every kart action with its value;
+- `--xodk-autopilot` steers the player kart along the driveline at full throttle (rescue when stuck), so a run can
+  reach the finish;
+- `--xodk-kart-texture-test`.
+
+Results (xemu, serial kernel):
+- **Menu to race to result and back** (`--xodk-autopilot`): main menu → game mode → kart selection → track →
+  race options → loading → a 4-lap quick race → race result → main menu. No crash. Frames: median 59 fps, minimum
+  8 (xemu figures, not a console's).
+- **Every binding** (`--xodk-log-actions`): RT → accel 32767, A → accel, stick → left/right, D-pad → left/right,
+  LT and B → brake, X → fire, Y → rescue, Back → lookBack, Black → nitro, White → drift.
+- **Pause:** Start → race menu, B → back to the race, Start → race menu → "Setup New Race" → kart selection, which
+  reloads the freed kart textures (9 textures, 4.1 MB).
+- **Not tested:** players 2-4 (Phase 5), a Grand Prix, a real controller on a console.
 
 ## XODK pitfalls found
 

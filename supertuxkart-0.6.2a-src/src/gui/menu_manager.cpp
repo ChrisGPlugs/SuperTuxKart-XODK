@@ -159,6 +159,10 @@ void MenuManager::update()
 			pair<MenuManagerIDs, int> saved = m_menu_stack.back();
             MenuManagerIDs id = saved.first;
 			int saved_widget = saved.second;
+#ifdef XODK
+            // Which menu is up, for tests driven from the serial log (MenuManagerIDs, menu_manager.hpp).
+            printf("STK: menu %d\n", (int)id);
+#endif
 
             switch (id)
             {

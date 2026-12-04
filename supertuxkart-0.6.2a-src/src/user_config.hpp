@@ -126,6 +126,9 @@ private:
     void writeStickConfigs(lisp::Writer *);
     void writeLastInputConfigurations(lisp::Writer *);
 
+#ifdef XODK
+    void setXboxPadDefaults();
+#endif
     void readPlayerInput(const lisp::Lisp *,
                          const std::string& node,
                          KartAction ka,

@@ -49,6 +49,10 @@ private:
     SFXBase *m_full_sound;
 
     void steer(float, int);
+#ifdef XODK
+    float m_autopilot_stuck;
+    void autopilot(float dt);
+#endif
 public:
                  PlayerKart(const std::string& kart_name,
                             int position, Player *_player,
