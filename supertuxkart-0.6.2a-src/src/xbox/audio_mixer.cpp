@@ -202,7 +202,7 @@ void setLooping(Voice *voice, bool loop)
 {
     if (!voice) return;
     voice->looping = loop;
-    if (voice->track && status(voice) == STATUS_PLAYING || status(voice) == STATUS_PAUSED)
+    if (voice->track && (status(voice) == STATUS_PLAYING || status(voice) == STATUS_PAUSED))
         MIX_SetTrackLoops(voice->track, loop ? -1 : 0);
 }   // setLooping
 

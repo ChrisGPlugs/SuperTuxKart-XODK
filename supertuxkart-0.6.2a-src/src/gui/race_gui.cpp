@@ -32,6 +32,9 @@
 #include "tracks/track.hpp"
 #include "utils/constants.hpp"
 #include "utils/translation.hpp"
+#ifdef XODK
+#  include "xbox/xbox_platform.hpp"
+#endif
 
 #undef USE_WIDGET_MANAGER
 #ifdef USE_WIDGET_MANAGER
@@ -244,8 +247,16 @@ void RaceGUI::drawFPS ()
     if (++m_fps_counter>=50)
     {
         m_fps_timer.update();
+#ifdef XODK
+        // The Xbox: also the average frame time and the free memory (as the serial log's "STK: fps" line).
+        float seconds = (float)m_fps_timer.getDeltaTime();
+        snprintf(m_fps_string, sizeof(m_fps_string), "%d fps %.1f ms %.1f MB",
+                 (int)(m_fps_counter/seconds), 1000.0f*seconds/m_fps_counter,
+                 XboxPlatform::freeMegabytes());
+#else
         sprintf(m_fps_string, "%d",
                 (int)(m_fps_counter/m_fps_timer.getDeltaTime()));
+#endif
         m_fps_counter = 0;
         m_fps_timer.setMaxDelta(1000);
     }

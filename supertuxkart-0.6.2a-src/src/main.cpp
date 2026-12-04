@@ -537,6 +537,10 @@ int main(int argc, char *argv[] )
 #endif
         //handleCmdLine() needs InitTuxkart() so it can't be called first
         if(!handleCmdLine(argc, argv)) exit(0);
+#ifdef XODK
+        // Test builds (STK_ARGS=--xodk-show-fps): the frame rate in races from the start.
+        if(XboxPlatform::testFlag("show-fps")) user_config->m_display_fps = true;
+#endif
         
         if (user_config->m_log_errors) //Enable logging of stdout and stderr to logfile
         {

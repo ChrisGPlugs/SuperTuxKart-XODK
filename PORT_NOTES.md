@@ -448,6 +448,21 @@ Results (xemu, serial kernel):
 - **Not checked:** how it sounds (xemu's sound output is not recorded: its SDL has no "disk" driver), split-screen
   (STK turns positional sound off for two or more players), and a Grand Prix ending.
 
+## The frame rate display
+- **Upstream already has one:** the race screen's frame rate (`RaceGUI::drawFPS`, `displayFPS` in the config).
+  Upstream toggles it with the debug key F12, which the Xbox doesn't have.
+- **Clicking both thumbsticks** of any controller during a race toggles it (`sdldrv.cpp`, `xboxThumbClick`). Neither
+  thumbstick click is bound to anything else. It prints `STK: frame rate display on/off`.
+- **Test builds:** `STK_ARGS=--xodk-show-fps` turns it on from the start.
+- **On the Xbox** it also shows the average frame time and free memory: `33 fps 30.1 ms 16.1 MB`. Like upstream, it
+  is updated every 50 frames.
+- **The state is saved** with the rest of the config (`displayFPS`), as upstream does.
+- **Cost:** a handful of font quads and a `snprintf` every 50 frames. In xemu on lighthouse, alternating 20 s blocks
+  with it on and off showed no difference: 33.1 fps on, 30.9 off. The difference is noise; both swing between 15
+  and 45 fps with the karts' position on the track.
+- **Not seen:** xemu offscreen takes no pictures, so the overlay's placement and legibility are unchecked. The
+  console run will show them.
+
 ## XODK pitfalls found
 
 - `WIN32` is predefined, so every `#ifdef WIN32` in 2009 code is taken, including `<windows.h>` includes.
