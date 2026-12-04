@@ -7,7 +7,7 @@ Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept c
 | Phase | State | Verified in xemu | Needs a console test |
 |---|---|---|---|
 | 0 Import and baseline | done | n/a | n/a |
-| 1 It builds | in progress | | |
+| 1 It builds | **done**: links clean, `default.xbe` 3.2 MB; 93 warnings, every one explained below | not run yet | everything |
 | 2 Boots to the menu | not started | | |
 | 3 One race, input, audio | not started | | |
 | 4 Speed | not started | | |
@@ -130,6 +130,62 @@ removed anything.
 - Title: "SuperTuxKart". **Proposed title ID `53544B06`** ("ST", then 0x4B06 for "K" and 0.6). It is not 0 and is
   outside XODK's sample and test ranges.
 
+## Phase 1: the build
+
+- `make` at the repo root uses `xodk.mk` (as the SDK samples do). Sources:
+  - STK: the list in upstream's `src/Makefile.am` (read by the Makefile), minus `audio/sfx_openal.cpp` and
+    `audio/music_ogg.cpp`, plus `src/xbox/*.cpp`.
+  - Bullet: all 91 files in `bullet/src`.
+  - PLIB: util, sg, ssg, `fnt.cxx`, `fntTXF.cxx`, and ssgAux's shapes.
+- `XODK_EXCEPTIONS := yes`, because STK throws `std::runtime_error`. Defines: `VERSION`, `PACKAGE`, `BT_NO_PROFILE`
+  (what upstream's configure sets).
+- **Diff against `upstream-0.6.2a`:** 14 upstream files, +75/−20 lines, all behind `#ifdef XODK` except the compiler
+  fixes listed below. The rest is new files in `src/xbox/` and `utils/random_shuffle.hpp`.
+
+### What changed, and why
+
+| Change | Where | Behind `XODK`? |
+|---|---|---|
+| SDL 1.2 → SDL3 layer: `SDL_SetVideoMode` makes one full-screen window with a GL context; events, timers, `SDL_LoadWAV`; gamepads appear as SDL 1.2 joysticks (axes LX, LY, RX, RY, LT, RT; buttons in SDL3 gamepad order). STK's input code is unchanged. | `src/xbox/compat/SDL/*.h`, `src/xbox/sdl12_compat.cpp` | new files |
+| No `<windows.h>` | `main.cpp`, `main_loop.hpp`, `track.hpp`, `widget.hpp` | yes |
+| No OpenAL: audio is **disabled** and prints `STK: audio disabled (no audio backend in this build)`. STK's existing no-sound-card path loads nothing and plays nothing. | `audio/sound_manager.cpp`, `sfx_manager.*`, `music_information.cpp`, `src/xbox/audio_null.hpp` | yes |
+| No ENet: an offline ENet interface. `enet_initialize` succeeds (STK exits otherwise) and prints `STK: networking disabled`; hosting or joining fails, so the game stays single-player (`NW_NONE`). Upstream already hides the network menu (`enable_networking #f`). | `src/xbox/enet_offline/`, `src/xbox/enet_offline.cpp` | new files |
+| GL entry points XODK lacks (`glPushAttrib`/`glPopAttrib` for the bits STK uses, client attrib stack, name stack) | `src/xbox/gl_compat.cpp` | new file |
+| No GLU include (nothing used it) | `gui/widget_manager.cpp` | yes |
+| `gethostname` declared (picolibc hides it once `_WINSOCKAPI_` is defined, which STK's own headers do) | `network/connect_message.cpp` | yes |
+| `class btRaycastVehicle::btVehicleTuning;` removed: invalid C++, and the class is already defined via `btBulletDynamicsCommon.h` | `karts/kart.hpp` | no: compiler fix |
+| `return false` from functions returning `Widget*` → `return NULL` (same value) | `gui/widget_manager.cpp` | no: compiler fix |
+| `std::random_shuffle` (removed in C++17) → `randomShuffle`, the same `rand()`-based shuffle libstdc++ did, so AI kart choice is as random as before | `karts/kart_properties_manager.cpp`, `utils/random_shuffle.hpp` | no: compiler fix |
+| Bullet takes its non-Windows branch (upstream's Linux configuration), not the MSVC or Xbox 360 one (`_XBOX` meant the 360 in 2008) | `btScalar.h`, `btQuickprof.h` | yes |
+| PLIB: a `UL_XODK` platform (POSIX, no `dlopen`), folders listed with `_findfirst`, no GLX context check (PLIB's `CONSOLE` path), `uint`/`ushort` for the FLT loader, no `MessageBox` | `third_party/plib` | yes |
+| PLIB `fntBitmap.cxx` (bitmap fonts) is not built: it needs `glBitmap`. STK uses only texture fonts (`.txf`). | Makefile | build list |
+
+No gameplay, physics or AI code changed.
+
+### Warnings: 93 unique, all from 2009 code, none from the port's own files
+
+| Warning | Count | Where | Why it stays |
+|---|---|---|---|
+| `-Wwritable-strings` | 58 | PLIB headers and sources (57); `material_manager.cpp` (1) | String literals passed as `char *` default arguments, e.g. `char *indent = ""`. The strings are never written. Fixing would touch every PLIB declaration. |
+| `-Wdeprecated-enum-float-conversion` | 10 | `gui/widget.cpp` | Compares float scroll positions with enum sentinels on purpose; same result as with g++. |
+| `-Wparentheses` | 6 | `kart_control.hpp` (5), PLIB `ssgLoad3ds.cxx` (1) | `getButtonsCompressed` is an **upstream bug** (`?:` binds looser than `+`), but it only packs network messages, which are compiled out. The 3DS loader is not used. |
+| `-Wnontrivial-memcall` | 5 | PLIB ASE and FLT loaders | Loaders STK does not use (it loads `.ac`). |
+| `-Wimplicit-const-int-float-conversion` | 4 | `default_robot.cpp` (1), PLIB MDL loader (3) | `INT_MAX` stored in a float as "very far"; the rounding is the same as on x86 with g++. |
+| `-Wmacro-redefined` | 3 | `file_manager.cpp`, `loader.cpp` | Their `WIN32` branches define `S_ISDIR` and `F_OK`. **These files get XODK paths in Phase 2.** |
+| `-Wswitch` | 2 | Bullet `btGjkEpa2.cpp` | Unhandled enum values with no default case; same as upstream. |
+| `-Wuninitialized` | 1 | `main_loop.cpp:40` | `m_curr_time` is initialised from `m_prev_time`, which is declared later. Upstream bug, harmless: `run()` sets both before using them. |
+| `-Wmismatched-new-delete` | 1 | PLIB `ssgBranch.cxx:467` | `delete` of a `new[]` int array. Upstream bug; libc++ frees both the same way. |
+| `-Wtautological-pointer-compare`, `-Wheader-guard`, `-Wcomment` | 3 | PLIB `ssgaPatch`, `material_manager.hpp` (guard typo `_HP`/`_HPP`; the header is never included twice), Bullet `btQuickprof.cpp` | Harmless. |
+
 ## XODK pitfalls found
 
 - `WIN32` is predefined, so every `#ifdef WIN32` in 2009 code is taken, including `<windows.h>` includes.
+- `_XBOX` is predefined too: 2008-era code (Bullet) reads it as the Xbox 360 and includes `ppcintrinsics.h`.
+- **SDK gap (v0.1.7): `opendir`, `readdir` and `closedir` are declared in `<dirent.h>` but not in any library.** Use
+  `_findfirst` (`<io.h>`) or `std::filesystem`. Worth an issue upstream.
+- **SDK gap (v0.1.7): `<GL/gl.h>` declares functions that libxodk does not define:** `glPushAttrib`, `glPopAttrib`,
+  `glPushClientAttrib`, `glPopClientAttrib`, `glBitmap`, `glPushName`, `glPopName`, `glLoadName` (and maybe more: these
+  are the ones STK and PLIB reach). Worth an issue upstream.
+- SDL3's headers define macros under SDL 1.2's names (`SDLK_UP`, `SDL_INIT_VIDEO`; `SDL_oldnames.h` turns old
+  function names into error macros). An SDL 1.2 layer has to keep its header and SDL3's apart.
+- picolibc's `<unistd.h>` hides `gethostname` when `_WINSOCKAPI_` is defined.

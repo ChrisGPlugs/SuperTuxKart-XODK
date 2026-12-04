@@ -1,0 +1,41 @@
+# SuperTuxKart 0.6.2a for the original Xbox, built with XODK.
+# make: build/xbox/default.xbe; make iso: build/SuperTuxKart.iso. See PORT_NOTES.md.
+
+XODK_WS ?= $(abspath $(CURDIR)/../..)
+XODK_SDK ?= $(XODK_WS)/sdk/current/xodk
+
+XODK_TITLE := SuperTuxKart
+XODK_TITLE_ID := 53544B06
+XODK_EXCEPTIONS := yes
+
+STK := supertuxkart-0.6.2a-src/src
+PLIB := third_party/plib
+
+# The game: the sources upstream's src/Makefile.am builds (ENet is not built; see PORT_NOTES.md), and the port's own.
+STK_SOURCES := $(shell sed -n '/^supertuxkart_SOURCES/,/^$$/p;/^libstatic_ssg_a_SOURCES/,/^$$/p' $(STK)/Makefile.am \
+    | tr -d '\\' | tr -s ' \t' '\n' | grep -E '\.cpp$$' | sed 's|^|$(STK)/|')
+STK_SOURCES += $(wildcard $(STK)/xbox/*.cpp)
+# OpenAL and libvorbis are not on the Xbox: these two are replaced by src/xbox/ (PORT_NOTES.md, audio).
+STK_SOURCES := $(filter-out $(STK)/audio/sfx_openal.cpp $(STK)/audio/music_ogg.cpp,$(STK_SOURCES))
+
+# Bullet 2.68 as bundled: everything under bullet/src (its Makefile.am lists the same 91 files).
+BULLET_SOURCES := $(shell find $(STK)/bullet/src -name '*.cpp' | sort)
+
+# PLIB: only the libraries STK uses. fntBitmap.cxx (bitmap fonts, unused by STK) is left out: it needs glBitmap, which
+# XODK does not have.
+PLIB_SOURCES := $(wildcard $(PLIB)/src/util/*.cxx $(PLIB)/src/sg/*.cxx $(PLIB)/src/ssg/*.cxx) $(PLIB)/src/fnt/fnt.cxx $(PLIB)/src/fnt/fntTXF.cxx \
+    $(PLIB)/src/ssgAux/ssgaShapes.cxx $(PLIB)/src/ssgAux/ssgaPatch.cxx $(PLIB)/src/ssgAux/ssgaTeapot.cxx
+
+XODK_SOURCES := $(STK_SOURCES) $(BULLET_SOURCES) $(PLIB_SOURCES)
+
+PORT_DEFINES := -DVERSION=\"0.6.2a\" -DPACKAGE=\"supertuxkart\" -DBT_NO_PROFILE
+XODK_CXXFLAGS_EXTRA := $(PORT_DEFINES) -I$(CURDIR)/$(STK)/xbox/compat -I$(CURDIR)/$(STK)/xbox/enet_offline -I$(CURDIR)/$(STK) -I$(CURDIR)/$(STK)/bullet/src \
+    -I$(CURDIR)/$(PLIB) -I$(CURDIR)/$(PLIB)/plib
+
+include $(XODK_SDK)/xodk.mk
+
+# PLIB's sources end in .cxx, which rules.mk has no rule for: the same rule as its .cpp one.
+$(BUILD)/objects/%.cxx.o: $(SOURCE_ROOT)/%.cxx $(XODK)/make/toolchain.mk
+	@mkdir -p $(@D)
+	@echo "[ CXX  ] $*.cxx"
+	$(QUIET)$(CXX) $(XODK_CXXFLAGS) $(EXTRA_FLAGS) $(EXTRA_CXXFLAGS) -MD -MP -c -o $@ $<
