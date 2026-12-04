@@ -41,6 +41,29 @@ static int num_formats = 0 ;
 static int total_texels_loaded = 0 ;
 
 
+#ifdef UL_XODK
+/* XODK: the Xbox has 64 MB for everything, and 32-bit textures do not fit (SuperTuxKart's PORT_NOTES.md, memory
+   budget). Power-of-two RGB and RGBA images are uploaded with an S3TC internal format, which XODK compresses as it
+   stores them: DXT1 for RGB (an eighth of 32-bit), DXT5 for RGBA (a quarter). Luminance images and other sizes keep
+   PLIB's own internal format. */
+#ifndef GL_COMPRESSED_RGB_S3TC_DXT1_EXT
+#define GL_COMPRESSED_RGB_S3TC_DXT1_EXT  0x83F0
+#endif
+#ifndef GL_COMPRESSED_RGBA_S3TC_DXT5_EXT
+#define GL_COMPRESSED_RGBA_S3TC_DXT5_EXT 0x83F3
+#endif
+static GLint ssgInternalFormat ( int xsize, int ysize, int zsize )
+{
+  bool pow2 = (xsize & (xsize-1)) == 0 && (ysize & (ysize-1)) == 0 ;
+  if ( pow2 && zsize == 3 ) return GL_COMPRESSED_RGB_S3TC_DXT1_EXT ;
+  if ( pow2 && zsize == 4 ) return GL_COMPRESSED_RGBA_S3TC_DXT5_EXT ;
+  return zsize ;
+}
+#else
+static GLint ssgInternalFormat ( int, int, int zsize ) { return zsize ; }
+#endif
+
+
 int ssgGetNumTexelsLoaded ()
 {
   return total_texels_loaded ;
@@ -120,6 +143,7 @@ else
   glPixelStorei ( GL_UNPACK_ALIGNMENT, 1 ) ;
 
   int map_level = 0 ;
+  const GLint internal_format = ssgInternalFormat ( xsize, ysize, zsize ) ;
 
 #ifndef PROXY_TEXTURES_ARE_BROKEN
   GLint ww ;
@@ -127,7 +151,7 @@ else
   do
   {
     glTexImage2D  ( GL_PROXY_TEXTURE_2D,
-                     map_level, zsize, xsize, ysize, FALSE /* Border */,
+                     map_level, ssgInternalFormat ( xsize, ysize, zsize ), xsize, ysize, FALSE /* Border */,
                             (zsize==1)?GL_LUMINANCE:
                             (zsize==2)?GL_LUMINANCE_ALPHA:
                             (zsize==3)?GL_RGB:
@@ -169,7 +193,7 @@ else
     total_texels_loaded += w * h ;
 
     glTexImage2D  ( GL_TEXTURE_2D,
-                     map_level, zsize, w, h, FALSE /* Border */,
+                     map_level, internal_format, w, h, FALSE /* Border */,
                             (zsize==1)?GL_LUMINANCE:
                             (zsize==2)?GL_LUMINANCE_ALPHA:
                             (zsize==3)?GL_RGB:

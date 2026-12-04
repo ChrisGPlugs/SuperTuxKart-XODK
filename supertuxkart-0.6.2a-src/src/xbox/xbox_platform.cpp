@@ -58,7 +58,7 @@ void logStage(const char *name)
         printf("STK: BOOT: free %.1f MB of %.1f MB\n", freeMegabytes(),
                xodk::runtime::memory::GetTotalMemoryBytes() / (1024.0f * 1024.0f));
     else
-        printf("STK: stage %s: free %.1f MB\n", name, freeMegabytes());
+        printf("STK: stage %s: free %.1f MB, at %.1f s\n", name, freeMegabytes(), SDL_GetTicks() / 1000.0);
     fflush(stdout);
 }   // logStage
 

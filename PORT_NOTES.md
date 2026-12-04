@@ -8,7 +8,7 @@ Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept c
 |---|---|---|---|
 | 0 Import and baseline | done | n/a | n/a |
 | 1 It builds | **done**: links clean, `default.xbe` 3.2 MB; 93 warnings, every one explained below | not run yet | everything |
-| 2 Boots to the menu | **blocked on memory**: boots, finds D:\data and E:\UDATA, then runs out of RAM loading the shared textures (`std::bad_alloc`). Waiting on a decision about texture shrinking (memory budget, below) | boot, paths, saves, stage markers | everything |
+| 2 Boots to the menu | **done in xemu**: READY at the main menu after 17.8 s, 22.9 MB free, a steady 60 fps on the menu. Textures are DXT-compressed on upload | boot, paths, saves, stage markers, memory, menu frame rate | everything; above all DXT image quality and load time (stb_dxt on the 733 MHz CPU) |
 | 3 One race, input, audio | not started | | |
 | 4 Speed | not started | | |
 | 5 Split-screen, IGR, saves (ask first) | not started | | |
@@ -241,7 +241,35 @@ peak.**
 | Halve above 512, then DXT | 11.4 MB | offline script + DXT |
 | Halve above 256, then DXT | 7.5 MB | offline script + DXT |
 
-Not done yet, by the rule "report before shrinking". The recommendation is in the Phase 2 report.
+Not done before the report, by the rule "report before shrinking". Chosen: **DXT on upload, sizes and source data unchanged.**
+
+### DXT on upload (done)
+`ssgMakeMipMaps` (PLIB's only texture upload that STK uses) asks for `GL_COMPRESSED_RGB_S3TC_DXT1_EXT` for power-of-two
+RGB images and `GL_COMPRESSED_RGBA_S3TC_DXT5_EXT` for RGBA images. XODK compresses them with stb_dxt as it stores them
+(`docs/opengl.md`, S3TC). Luminance images (fonts) and other sizes keep PLIB's format. The change is in the `UL_XODK`
+branch of `third_party/plib/src/ssg/ssgLoadTexture.cxx`. PLIB still builds each mip level on the CPU and frees it after
+upload, so the CPU copy is temporary: at most one image and its mip chain.
+
+Second boot in xemu (serial kernel):
+```
+STK: stage GL (SDL window and OpenGL context): free 48.2 MB, at 1.2 s
+STK: stage materials: free 38.0 MB, at 8.8 s
+STK: stage karts: free 26.6 MB, at 16.7 s
+STK: stage data loaded (items, powerups, attachments): free 23.9 MB, at 17.7 s
+STK: stage fonts and menus: free 22.9 MB, at 17.8 s
+READY
+STK: fps 60.0 frame 16.7 ms free 22.9 MB     (ten seconds of these, memory steady)
+```
+- Shared materials: 10.2 MB measured against 9.2 MB estimated. Karts: 11.4 MB against 7.0 MB of textures; the rest is
+  their models.
+- With the worst track at 5.9 MB of textures (startrack), plus its models and Bullet, a race should fit in 22.9 MB. This
+  is checked in Phase 3.
+- Loading takes 17.8 s in xemu, most of it compressing textures. xemu's CPU speed is not the console's: **load time
+  needs a console run.** If it is too slow, the next step is the offline script (`stage_data.py` writes DXT files, and
+  PLIB reads them with `glCompressedTexImage2D`).
+- **Not seen yet:** a picture. xemu takes no screenshots offscreen, so the image quality of DXT (banding, alpha edges
+  on the menu and kart textures) has not been looked at. It needs `--window` or a console.
+- A frame rate on the menu only. Races are Phase 3 and 4.
 
 ## XODK pitfalls found
 
