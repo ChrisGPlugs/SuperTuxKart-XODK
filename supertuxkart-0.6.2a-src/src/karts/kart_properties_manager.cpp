@@ -28,6 +28,7 @@
 #include "user_config.hpp"
 #include "challenges/unlock_manager.hpp"
 #include "karts/kart_properties.hpp"
+#include "utils/random_shuffle.hpp"
 #include "utils/string_utils.hpp"
 
 KartPropertiesManager *kart_properties_manager=0;
@@ -287,7 +288,7 @@ std::vector<std::string> KartPropertiesManager::getRandomKartList(int count,
             i++;
     }
     std::srand((unsigned int)std::time(0));
-    std::random_shuffle(karts.begin(), karts.end());
+    randomShuffle(karts.begin(), karts.end());
 
     // Loop over all karts to fill till either all slots are filled, or
     // there are no more karts in the current group
@@ -310,7 +311,7 @@ std::vector<std::string> KartPropertiesManager::getRandomKartList(int count,
             !unlock_manager->isLocked(m_karts_properties[i]->getIdent()) )
             karts.push_back(i);
     }
-    std::random_shuffle(karts.begin(), karts.end());
+    randomShuffle(karts.begin(), karts.end());
     // Then fill up the remaining empty spaces
     while(count>0 && karts.size()>0)
     {

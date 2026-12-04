@@ -22,7 +22,7 @@
 
 #ifdef __APPLE__
 #  include <OpenGL/glu.h>
-#else
+#elif !defined(XODK)   // XODK has no GLU; nothing here uses it
 #  include <GL/glu.h>
 #endif
 
@@ -934,7 +934,7 @@ Widget *WidgetManager::addTitleWgt
 )
 {
     Widget *w=addWgt( TOKEN, MIN_WIDTH, MIN_HEIGHT );
-    if( !w) return false;
+    if( !w) return NULL;
 
     showWgtRect( TOKEN );
     setWgtTextSize( TOKEN, WGT_FNT_LRG );
@@ -956,7 +956,7 @@ Widget *WidgetManager::addTextWgt
 )
 {
     Widget *w=addWgt( TOKEN, MIN_WIDTH, MIN_HEIGHT );
-    if( !w) return false;
+    if( !w) return NULL;
 
     showWgtRect( TOKEN );
     setWgtRoundCorners( TOKEN, WGT_AREA_ALL );
@@ -977,7 +977,7 @@ Widget *WidgetManager::addTextButtonWgt
 )
 {
     Widget *w=addWgt( TOKEN, MIN_WIDTH, MIN_HEIGHT );
-    if( !w) return false;
+    if( !w) return NULL;
 
     showWgtRect( TOKEN );
     setWgtRoundCorners( TOKEN, WGT_AREA_ALL );
@@ -999,7 +999,7 @@ Widget *WidgetManager::addImgWgt
 )
 {
     Widget *w=addWgt( TOKEN, MIN_WIDTH, MIN_HEIGHT );
-    if( !w) return false;
+    if( !w) return NULL;
 
     setWgtColor( TOKEN, WGT_WHITE );
     showWgtRect( TOKEN );
@@ -1022,7 +1022,7 @@ Widget *WidgetManager::addImgWgt
 )
 {
     Widget *w=addWgt( TOKEN, MIN_WIDTH, MIN_HEIGHT );
-    if( !w) return false;
+    if( !w) return NULL;
 
     setWgtColor( TOKEN, WGT_WHITE );
     showWgtRect( TOKEN );
@@ -1045,7 +1045,7 @@ Widget *WidgetManager::addImgButtonWgt
 )
 {
     Widget *w=addWgt( TOKEN, MIN_WIDTH, MIN_HEIGHT );
-    if( !w) return false;
+    if( !w) return NULL;
 
     setWgtColor( TOKEN, WGT_GRAY );
     showWgtRect( TOKEN );
@@ -1068,7 +1068,7 @@ Widget *WidgetManager::addImgButtonWgt
 )
 {
     Widget *w=addWgt( TOKEN, MIN_WIDTH, MIN_HEIGHT );
-    if( !w) return false;
+    if( !w) return NULL;
 
     setWgtColor( TOKEN, WGT_GRAY );
     showWgtRect( TOKEN );

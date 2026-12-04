@@ -25,7 +25,7 @@
 #  include "SDL/SDL.h"
 #endif
 
-#ifdef WIN32
+#if defined(WIN32) && !defined(XODK)
 #  ifdef __CYGWIN__
 #    include <unistd.h>
 #  endif
