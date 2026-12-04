@@ -9,7 +9,7 @@ Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept c
 | 0 Import and baseline | done | n/a | n/a |
 | 1 It builds | **done**: links clean, `default.xbe` 3.2 MB; 93 warnings, every one explained below | not run yet | everything |
 | 2 Boots to the menu | **done in xemu**: READY at the main menu after 17.8 s, 22.9 MB free, a steady 60 fps on the menu. Textures are DXT-compressed on upload. The crash at race start (Bullet's 41 MB of pools) is fixed: races load on lighthouse, xr591 and startrack | boot, paths, saves, stage markers, memory, menu frame rate | everything; above all DXT image quality and load time (stb_dxt on the 733 MHz CPU) |
-| 3 One race, input, audio | **controller done in xemu**: the full menu → race → result → menu flow passes with the virtual pad; every binding checked. Audio waits for approval of the route | menus, race, pause, bindings, results | the controller on a console (dead zone), the whole flow |
+| 3 One race, input, audio | **controller done in xemu**: the full menu → race → result → menu flow passes with the virtual pad; every binding checked. Audio on SDL_mixer: sound and music in every menu and in races | menus, race, pause, bindings, results, the mix's level | the controller (dead zone), how it sounds (clipping), the CPU cost of audio |
 | 4 Speed | not started | | |
 | 5 Split-screen, IGR, saves (ask first) | not started | | |
 
@@ -84,7 +84,7 @@ Cheapest route: **new `SFXBase` and `Music` backends on SDL_mixer 3.**
   SDL_mixer 3's API before I commit to this. If SDL_mixer cannot change pitch, the engine sound would go to
   `xodk::audio::apu` voices, which pitch in hardware.
 
-Phase 1 builds with audio off and logs `audio disabled` once.
+Phase 1 built with audio off and logged `audio disabled` once; Phase 3 replaced that with SDL_mixer (below).
 
 ## data/: 183 MB on disk
 
@@ -148,7 +148,7 @@ removed anything.
 |---|---|---|
 | SDL 1.2 → SDL3 layer: `SDL_SetVideoMode` makes one full-screen window with a GL context; events, timers, `SDL_LoadWAV`; gamepads appear as SDL 1.2 joysticks (axes LX, LY, RX, RY, LT, RT; buttons in SDL3 gamepad order). STK's input code is unchanged. | `src/xbox/compat/SDL/*.h`, `src/xbox/sdl12_compat.cpp` | new files |
 | No `<windows.h>` | `main.cpp`, `main_loop.hpp`, `track.hpp`, `widget.hpp` | yes |
-| No OpenAL: audio is **disabled** and prints `STK: audio disabled (no audio backend in this build)`. STK's existing no-sound-card path loads nothing and plays nothing. | `audio/sound_manager.cpp`, `sfx_manager.*`, `music_information.cpp`, `src/xbox/audio_null.hpp` | yes |
+| No OpenAL: in Phase 1 audio was **disabled** and printed `STK: audio disabled (no audio backend in this build)` (replaced in Phase 3 by SDL_mixer, see audio). STK's existing no-sound-card path loads nothing and plays nothing. | `audio/sound_manager.cpp`, `sfx_manager.*`, `music_information.cpp`, `src/xbox/audio_null.hpp` | yes |
 | No ENet: an offline ENet interface. `enet_initialize` succeeds (STK exits otherwise) and prints `STK: networking disabled`; hosting or joining fails, so the game stays single-player (`NW_NONE`). Upstream already hides the network menu (`enable_networking #f`). | `src/xbox/enet_offline/`, `src/xbox/enet_offline.cpp` | new files |
 | GL entry points XODK lacks (`glPushAttrib`/`glPopAttrib` for the bits STK uses, client attrib stack, name stack) | `src/xbox/gl_compat.cpp` | new file |
 | No GLU include (nothing used it) | `gui/widget_manager.cpp` | yes |
@@ -399,6 +399,54 @@ Results (xemu, serial kernel):
 - **Pause:** Start → race menu, B → back to the race, Start → race menu → "Setup New Race" → kart selection, which
   reloads the freed kart textures (9 textures, 4.1 MB).
 - **Not tested:** players 2-4 (Phase 5), a Grand Prix, a real controller on a console.
+
+## Phase 3: audio (SDL_mixer route, approved by the user)
+
+### Design
+- **`src/xbox/audio_mixer.cpp`** is the only file that includes SDL3 and SDL_mixer 3. Its header (`audio_mixer.hpp`)
+  has no SDL types, so STK's files, which see the SDL 1.2 layer, can use it.
+- **`src/xbox/audio_stk.cpp`** implements STK's `SFXBase` (`SFXMixer`) and `Music` (`MusicMixer`) on it, keeping
+  `sfx_openal.cpp`'s and `music_ogg.cpp`'s behaviour. `SoundManager`, `SFXManager` and `MusicInformation` use them
+  under `XODK`. `audio_null.hpp` is gone.
+- **Start-up:** `SoundManager` starts SDL's audio subsystem itself, because it runs before STK's `SDL_Init`. Then
+  `MIX_Init` and a mixer on the default device: 44.1 kHz stereo, played by XODK through the APU.
+- **Sound effects:**
+  - The WAV files are kept as they are on disc (`MIX_LoadAudio`, no predecoding into float samples).
+  - Each is loaded when STK first creates an effect that uses it. `gp_end.wav` (838 KB) waits for the end of a Grand
+    Prix, and a few files are never loaded.
+  - A mixer track is made when an effect first plays. Most of the ~25 effect objects a race creates never play (an
+    AI kart's goo or crash sound).
+- **Pitch:** `speed()` uses `MIX_SetTrackFrequencyRatio`, clamped to 0.5-2.0 as OpenAL's `AL_PITCH`. Music's
+  last-lap speed-up uses the same.
+- **3D sound:**
+  - SDL_mixer's listener sits at the origin, and its fall-off is OpenAL's default model (inverse distance, clamped)
+    with roll-off 1 (`SDL_mixer_spatialization.c`). STK gives each sound its own roll-off (`sfx.config`).
+  - So the backend passes the position relative to the camera, in the same direction, at the distance that gives
+    OpenAL's gain for that roll-off: `1 + rolloff * (d - 1)`.
+  - Positions are recomputed when the listener moves (`SoundManager::positionListener`, each frame).
+  - The listener's frame is its forward direction flattened to the horizontal, with Z up. OpenAL used the full
+    orientation; STK's cameras look nearly level, so the difference is small.
+- **Music:** streamed from the disc as it plays (`MIX_SetTrackIOStream`) and looped. A whole Ogg file decoded would
+  be tens of MB. Stopping releases the stream, as `music_ogg.cpp` did; fades set the track's gain.
+
+### Results in xemu (serial kernel, SDL's dummy audio device on the PC)
+- **Sound reaches the mix everywhere.** A test-only meter (`--xodk-log-audio-level`, SDL_mixer's post-mix callback)
+  logs each second's loudest sample. During a 4-lap autopilot race through the menus, every second had sound:
+  menus, kart and track selection, loading, 343 s of racing, results, and back to the main menu. The race menu
+  (pause) goes silent after its first second; upstream pauses all sound there.
+- **Music:** the title music (`MayDayMayhem.ogg`), the track's own music, and the title music again after the race.
+- **Memory:**
+  - SDL audio plus the mixer cost about 0.3 MB at boot, and the XBE grew by 0.3 MB.
+  - The menus have 22.4 MB free (22.9 without audio).
+  - On startrack, 5.1-5.7 MB is free during the race (5.2-6.5 before audio, with different random karts).
+  - Before lazy loading and lazy tracks, startrack had only 1.6 MB free.
+- **Peaks of 1.0** (full scale) in loud moments: the float mix reaches the limit and is clipped there. Listen for
+  distortion on the console. Lowering the mix gain would change the loudness, so it is not done.
+- **The xemu frame rate on startrack fell** from about 48 to 36 fps with audio: Ogg decoding and mixing run on the
+  CPU. xemu's CPU speed is not the console's, so this goes to the Phase 4 profile. The APU-voice fallback for sound
+  effects is still open if it is too slow.
+- **Not checked:** how it sounds (xemu's sound output is not recorded: its SDL has no "disk" driver), split-screen
+  (STK turns positional sound off for two or more players), and a Grand Prix ending.
 
 ## XODK pitfalls found
 

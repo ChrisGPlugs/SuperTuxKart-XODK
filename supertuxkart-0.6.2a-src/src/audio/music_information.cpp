@@ -24,7 +24,7 @@
 
 #include "user_config.hpp"
 #ifdef XODK
-#  include "xbox/audio_null.hpp"
+#  include "xbox/audio_stk.hpp"
 #else
 #  include "audio/music_ogg.hpp"
 #endif
@@ -131,7 +131,7 @@ void MusicInformation::startMusic()
         return;
     }
 #ifdef XODK
-    m_normal_music = new MusicNull();
+    m_normal_music = new MusicMixer();
 #else
     m_normal_music = new MusicOggStream();
 #endif
@@ -163,7 +163,7 @@ void MusicInformation::startMusic()
         return;
     }
 #ifdef XODK
-    m_fast_music= new MusicNull();
+    m_fast_music= new MusicMixer();
 #else
     m_fast_music= new MusicOggStream();
 #endif

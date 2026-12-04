@@ -22,8 +22,9 @@
 
 #include <vector>
 #ifdef XODK
-// No OpenAL on the Xbox: only the buffer handles' type is kept (src/xbox/audio_null.hpp).
+// No OpenAL on the Xbox: sounds play on SDL_mixer (src/xbox/audio_mixer.hpp); the buffer handles' type is kept.
 typedef unsigned int ALuint;
+#  include "xbox/audio_mixer.hpp"
 #elif defined(__APPLE__)
 #  include <OpenAL/al.h>
 #else
@@ -66,6 +67,10 @@ private:
     /** The buffers for all sound effects. These are shared among all
      *  instances of SFXOpenal. */
     std::vector<ALuint>       m_sfx_buffers;
+#ifdef XODK
+    std::vector<XboxAudio::Sound*> m_xbox_sounds;
+    std::vector<std::string>       m_xbox_paths;
+#endif
     std::vector<int>          m_sfx_positional;
     std::vector<float>        m_sfx_rolloff;
     std::vector<float>        m_sfx_gain;

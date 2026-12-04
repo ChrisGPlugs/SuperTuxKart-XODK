@@ -24,7 +24,7 @@
 #include <algorithm>
 
 #ifdef XODK
-#  include "xbox/audio_null.hpp"
+#  include "xbox/audio_stk.hpp"
 #else
 #ifdef __APPLE__
 #  include <OpenAL/al.h>
@@ -48,6 +48,10 @@ SFXManager::SFXManager()
     // The sound manager initialises OpenAL
     m_initialized = sound_manager->initialized();
     m_sfx_buffers.resize(NUM_SOUNDS);
+#ifdef XODK
+    m_xbox_sounds.resize(NUM_SOUNDS, NULL);
+    m_xbox_paths.resize(NUM_SOUNDS);
+#endif
     m_sfx_positional.resize(NUM_SOUNDS);
     m_sfx_rolloff.resize(NUM_SOUNDS);
     m_sfx_gain.resize(NUM_SOUNDS);
@@ -66,7 +70,10 @@ SFXManager::~SFXManager()
     }   // for i in m_all_sfx
 
     //the unbuffer all of the buffers
-#ifndef XODK
+#ifdef XODK
+    for(unsigned int ii = 0; ii != m_xbox_sounds.size(); ii++)
+        XboxAudio::freeSound(m_xbox_sounds[ii]);
+#else
     for(unsigned int ii = 0; ii != m_sfx_buffers.size(); ii++)
     {
         alDeleteBuffers(1, &(m_sfx_buffers[ii]));
@@ -151,7 +158,11 @@ void SFXManager::loadSingleSfx(const lisp::Lisp* lisp,
 
     std::string path = file_manager->getSFXFile(wav);
 
-#ifndef XODK
+#ifdef XODK
+    // Loaded when an effect first uses it (newSFX): some are never used (the
+    // 838 KB Grand Prix ending sound until a Grand Prix ends, a few not at all).
+    m_xbox_paths[item] = path;
+#else
     alGenBuffers(1, &(m_sfx_buffers[item]));
     if (!checkError("generating a buffer")) return;
 
@@ -215,8 +226,9 @@ SFXBase *SFXManager::newSFX(SFXType id)
         positional = m_sfx_positional[id]!=0;
 
 #ifdef XODK
-    (void)positional;
-    SFXBase *p=new SFXNull();
+    if(m_initialized && !m_xbox_sounds[id] && m_xbox_paths[id]!="")
+        m_xbox_sounds[id] = XboxAudio::loadSound(m_xbox_paths[id].c_str());
+    SFXBase *p=new SFXMixer(m_xbox_sounds[id], positional, m_sfx_rolloff[id], m_sfx_gain[id]);
 #else
     SFXBase *p=new SFXOpenAL(m_sfx_buffers[id], positional, m_sfx_rolloff[id], m_sfx_gain[id]);
 #endif

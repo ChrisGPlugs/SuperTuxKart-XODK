@@ -39,6 +39,9 @@
 #include "audio/sfx_openal.hpp"
 #endif
 #include "utils/string_utils.hpp"
+#ifdef XODK
+#  include "xbox/audio_mixer.hpp"
+#endif
 
 SoundManager* sound_manager= NULL;
 
@@ -48,9 +51,8 @@ SoundManager::SoundManager()
     setMasterMusicVolume(0.7f);
 
 #ifdef XODK
-    // No audio backend yet (PORT_NOTES.md): STK then loads no sounds and plays none.
-    printf("STK: audio disabled (no audio backend in this build)\n");
-    m_initialized = false;
+    // SDL_mixer through the APU (src/xbox/audio_mixer.cpp). Without it STK loads no sounds and plays none.
+    m_initialized = XboxAudio::start();
 #else
     ALCdevice* device = alcOpenDevice ( NULL ); //The default sound device
     if( device == NULL )
@@ -86,7 +88,9 @@ SoundManager::~SoundManager()
 {
     stopMusic();
 
-#ifndef XODK
+#ifdef XODK
+    if(m_initialized) XboxAudio::stop();
+#else
     if(m_initialized)
     {
         ALCcontext* context = alcGetCurrentContext();
@@ -206,7 +210,10 @@ void SoundManager::positionListener(const Vec3 &position, const Vec3 &front)
     m_listenerVec[4] = 0;
     m_listenerVec[5] = 1;
 
-#ifndef XODK
+#ifdef XODK
+    XboxAudio::setListener(position.getX(), position.getY(), position.getZ(),
+                           front.getX(), front.getY(), front.getZ());
+#else
     alListener3f(AL_POSITION, position.getX(), position.getY(), position.getZ());
     alListenerfv(AL_ORIENTATION, m_listenerVec);
 #endif

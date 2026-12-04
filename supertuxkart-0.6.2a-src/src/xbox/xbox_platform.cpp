@@ -1,6 +1,7 @@
 // SuperTuxKart for XODK: paths and serial markers (xbox_platform.hpp).
 
 #include "xbox/xbox_platform.hpp"
+#include "xbox/audio_mixer.hpp"
 
 #include <xodk/console/saves.hpp>
 #include <xodk/runtime/memory.hpp>
@@ -141,6 +142,9 @@ void frameShown(bool main_menu_active)
         float seconds = (now - second_start) / 1000.0f;
         printf("STK: fps %.1f frame %.1f ms free %.1f MB\n", frames / seconds, 1000.0f * seconds / frames,
                freeMegabytes());
+        // Test builds (STK_ARGS=--xodk-log-audio-level): the loudest sample the mixer sent out in that second.
+        if (testFlag("log-audio-level"))
+            printf("STK: audio peak %.3f\n", XboxAudio::takePeakLevel());
         fflush(stdout);
         frames = 0;
         second_start = now;
