@@ -39,3 +39,13 @@ $(BUILD)/objects/%.cxx.o: $(SOURCE_ROOT)/%.cxx $(XODK)/make/toolchain.mk
 	@mkdir -p $(@D)
 	@echo "[ CXX  ] $*.cxx"
 	$(QUIET)$(CXX) $(XODK_CXXFLAGS) $(EXTRA_FLAGS) $(EXTRA_CXXFLAGS) -MD -MP -c -o $@ $<
+
+# The game's data on the disc: D:\data. tools/stage_data.py mirrors upstream's data/ into build/stage/data, leaving out
+# what the Xbox build never reads, and build/xbox/data links to it (make iso copies it into the image).
+STAGE_DATA := $(OUTPUT)/stage/data
+.PHONY: stage-data
+stage-data:
+	@python3 -I tools/stage_data.py supertuxkart-0.6.2a-src/data $(STAGE_DATA)
+	@mkdir -p $(XBOX_DIR) && ln -sfn $(STAGE_DATA) $(XBOX_DIR)/data
+all: stage-data
+$(ISO): stage-data

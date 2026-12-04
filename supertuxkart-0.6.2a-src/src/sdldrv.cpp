@@ -92,8 +92,13 @@ SDLDriver::SDLDriver()
         }
         else //set 'safe' resolution to return to
         {
+#ifdef XODK
+            user_config->m_width = user_config->m_prev_width = 640;
+            user_config->m_height = user_config->m_prev_height = 480;
+#else
             user_config->m_width = user_config->m_prev_width = 800;
             user_config->m_height = user_config->m_prev_height = 600;
+#endif
         }
     }
     

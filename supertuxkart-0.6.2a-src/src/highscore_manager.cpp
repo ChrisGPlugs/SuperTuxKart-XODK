@@ -20,7 +20,7 @@
 #include "highscore_manager.hpp"
 
 #include <stdexcept>
-#if defined(WIN32) && !defined(__CYGWIN__)
+#if defined(WIN32) && !defined(__CYGWIN__) && !defined(XODK)
 #  define snprintf _snprintf
 #endif
 

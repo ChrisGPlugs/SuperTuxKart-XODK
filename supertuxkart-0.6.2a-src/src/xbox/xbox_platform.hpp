@@ -1,0 +1,42 @@
+// SuperTuxKart for XODK: the Xbox's paths, and the serial log's markers.
+//
+// The markers (one line each on the debug output, which the serial kernel copies to serial.log):
+//   STK: BOOT                                  main() starts
+//   STK: stage <name>: free <MB> MB            after each init stage, with the memory still free
+//   READY                                      the main menu's first frame is on screen
+//   STK: fps <n> frame <ms> ms free <MB> MB    once a second
+// Elsewhere the XODK_* macros below do nothing.
+
+#ifndef HEADER_XODK_PLATFORM_HPP
+#define HEADER_XODK_PLATFORM_HPP
+
+#ifdef XODK
+
+#include <string>
+
+namespace XboxPlatform
+{
+    /** The folder of the title's own files: the disc, or the folder the XBE was started from. */
+    const char *dataRoot();
+    /** STK's config and highscore folder: a save in E:\UDATA\<title ID>\, without the closing slash. Empty when no
+     *  save could be opened (the config is then not saved). */
+    const std::string &saveDir();
+    /** Prints a stage marker with the free memory. */
+    void logStage(const char *name);
+    /** Called after each frame is shown: prints READY on the first main-menu frame and the per-second line. */
+    void frameShown(bool main_menu_active);
+    /** Free memory, in MB. */
+    float freeMegabytes();
+}
+
+#define XODK_STAGE(name) XboxPlatform::logStage(name)
+#define XODK_FRAME_SHOWN(main_menu_active) XboxPlatform::frameShown(main_menu_active)
+
+#else
+
+#define XODK_STAGE(name)
+#define XODK_FRAME_SHOWN(main_menu_active)
+
+#endif
+
+#endif

@@ -8,7 +8,7 @@ Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept c
 |---|---|---|---|
 | 0 Import and baseline | done | n/a | n/a |
 | 1 It builds | **done**: links clean, `default.xbe` 3.2 MB; 93 warnings, every one explained below | not run yet | everything |
-| 2 Boots to the menu | not started | | |
+| 2 Boots to the menu | **blocked on memory**: boots, finds D:\data and E:\UDATA, then runs out of RAM loading the shared textures (`std::bad_alloc`). Waiting on a decision about texture shrinking (memory budget, below) | boot, paths, saves, stage markers | everything |
 | 3 One race, input, audio | not started | | |
 | 4 Speed | not started | | |
 | 5 Split-screen, IGR, saves (ask first) | not started | | |
@@ -176,6 +176,72 @@ No gameplay, physics or AI code changed.
 | `-Wuninitialized` | 1 | `main_loop.cpp:40` | `m_curr_time` is initialised from `m_prev_time`, which is declared later. Upstream bug, harmless: `run()` sets both before using them. |
 | `-Wmismatched-new-delete` | 1 | PLIB `ssgBranch.cxx:467` | `delete` of a `new[]` int array. Upstream bug; libc++ frees both the same way. |
 | `-Wtautological-pointer-compare`, `-Wheader-guard`, `-Wcomment` | 3 | PLIB `ssgaPatch`, `material_manager.hpp` (guard typo `_HP`/`_HPP`; the header is never included twice), Bullet `btQuickprof.cpp` | Harmless. |
+
+## Phase 2: boot and the memory budget
+
+### What is wired (all behind `XODK`)
+- **Data:** `FileManager`'s root is `D:` (`xbox_platform.cpp`), so files come from `D:\data\...`. `make` runs
+  `tools/stage_data.py`, which hard-links upstream's `data/` into `build/stage/data` without `po/`, the autotools files
+  and the desktop icons (808 files, 179 MB). `build/xbox/data` links to it, and `make iso` copies it into the image.
+  Upstream's `data/` is never edited.
+- **Saves:** the config, highscores, challenges and log go to `E:\UDATA\53544b06\Settings and records\`, a save opened
+  with `xodk::console::saves::OpenSave` so the dashboard lists it. Confirmed in xemu: `supertuxkart.cfg` and
+  `highscore.data` are written there and read back on the next boot.
+- **Defaults:** 640x480 full screen, also as the fallback after a crash at another resolution (`sdldrv.cpp`).
+- **Serial markers:** `STK: BOOT`, `STK: stage <name>: free X MB` after file manager, config, sound, track and kart
+  lists, GL, PLIB, materials, karts, items/powerups/attachments, fonts and menus; `READY` on the first main-menu frame;
+  then `STK: fps N frame M ms free X MB` once a second. An uncaught exception prints `STK: FATAL: <what>`.
+- The `snprintf` → `_snprintf` defines (five files), and the `WIN32` `<io.h>` branches in `loader.cpp` and
+  `file_manager.cpp`, are off under XODK: picolibc has `snprintf`, and `stat`/`S_ISDIR` come from `<sys/stat.h>`.
+
+### First boot in xemu (serial kernel)
+```
+STK: BOOT: free 56.6 MB of 64.0 MB
+STK: stage track and kart lists: free 56.2 MB
+STK: stage GL (SDL window and OpenGL context): free 48.2 MB
+STK: stage PLIB: free 48.2 MB
+STK: stage materials: free 0.3 MB
+STK: FATAL: std::bad_alloc
+```
+The title then aborts, the dashboard restarts it, and the loop repeats until the timeout. The SDL window and GL context
+take 8 MB. The 79 shared materials take 47.9 MB; the estimate below is 42.7 MB plus the models' and PLIB's own data.
+The texture data is not stored twice, as the numbers show. Loading the karts runs out of memory.
+
+### Where the memory goes
+`tools/texture_budget.py data/` reads every SGI texture header. It gives the GPU size of each texture with its mip
+chain, at 4 bytes a texel for RGB and RGBA: PLIB uploads with internal formats 3/4, which XODK stores as 32-bit.
+
+| Loaded | When | Textures | GPU memory |
+|---|---|---|---|
+| Shared materials (`textures/materials.dat`) | at start | 79 | **42.7 MB** |
+| Every kart (model, icon, shadow) | at start | 35 | **28.5 MB** |
+| The worst track (`startrack`) | at race start | 21 | **43.6 MB** |
+| Next: `xr591`, `islandtrack`, `racetrack` | at race start | | 15.7, 15.4, 14.0 MB |
+
+The largest single assets:
+- **`st_title_screen.rgb`, `st_title_screen2.rgb`, `menu_background.rgb`, `menu_background2.rgb`:** 1024x1024 RGBA,
+  5.3 MB each, 21.3 MB together. They are menu backgrounds, shared materials loaded at start and kept for the whole game.
+- **`wilber2neu.rgb`, `hexley2.rgb`, `elephpant-neu.rgb`:** 1024x1024 RGBA kart skins, 5.3 MB each. `puffy.rgb` is
+  1024x512, 2.7 MB.
+- **`tracks/startrack/stars.rgb` (2048x1024) and the rest of startrack:** 43.6 MB on its own. `xr591` uses the same
+  `stars.rgb`. `islandtrack/sky2.rgb` is 2048x512.
+- Sizes of all 445 `.rgb` files (largest side): 2048: 3, 1024: 26, 512: 66, 256: 231, 128 and below: 119.
+
+At start, 64 MB holds the kernel and XBE (7.4 MB), GL (8 MB), 71 MB of textures for menus and karts, and then a
+track. Nothing else is counted yet (models, Bullet, the heap). **As shipped, the data needs about 115 MB of textures at
+peak.**
+
+### Options (each estimated by the same script: shared + karts + worst track)
+| Option | Peak texture memory | Changes |
+|---|---|---|
+| As now, 32-bit | 114.8 MB | — |
+| 16-bit internal formats (R5G6B5 / A4R4G4B4) | 57.4 MB | code only (PLIB's upload); still does not fit |
+| Halve every side above 256, 32-bit | 35.8 MB | offline script |
+| DXT1/DXT5, sizes kept | 22.1 MB | code only (compress on upload, stb_dxt in XODK) or offline |
+| Halve above 512, then DXT | 11.4 MB | offline script + DXT |
+| Halve above 256, then DXT | 7.5 MB | offline script + DXT |
+
+Not done yet, by the rule "report before shrinking". The recommendation is in the Phase 2 report.
 
 ## XODK pitfalls found
 

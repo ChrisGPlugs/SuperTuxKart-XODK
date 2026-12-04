@@ -69,6 +69,7 @@
 #include "karts/kart_properties_manager.hpp"
 #include "karts/kart.hpp"
 #include "network/network_manager.hpp"
+#include "xbox/xbox_platform.hpp"
 #include "tracks/track.hpp"
 #include "tracks/track_manager.hpp"
 #include "utils/translation.hpp"
@@ -433,14 +434,17 @@ int handleCmdLine(int argc, char **argv)
 void InitTuxkart()
 {
     file_manager            = new FileManager();
+    XODK_STAGE("file manager");
     translations            = new Translations();
     loader                  = new Loader();
     loader->setCreateStateCallback(getAppState);
     // unlock manager is needed when reading the config file
     unlock_manager          = new UnlockManager();
     user_config             = new UserConfig();
+    XODK_STAGE("config");
     sound_manager           = new SoundManager();
     sfx_manager             = new SFXManager();
+    XODK_STAGE("sound");
     // The order here can be important, e.g. KartPropertiesManager needs
     // defaultKartProperties.
     history                 = new History              ();
@@ -462,6 +466,7 @@ void InitTuxkart()
     // unlock_manager->check needs GP and track manager.
     unlock_manager->check();
     sound_manager->addMusicToTracks();
+    XODK_STAGE("track and kart lists");
 
     race_manager            = new RaceManager          ();
     // default settings for Quickstart
@@ -512,6 +517,7 @@ void CleanTuxKart()
 
 int main(int argc, char *argv[] ) 
 {
+    XODK_STAGE("BOOT");
     try {
 #ifdef HAVE_GLUT
         // only needed for bullet debugging.
@@ -542,7 +548,9 @@ int main(int argc, char *argv[] )
         
         //FIXME: this needs a better organization
         inputDriver = new SDLDriver ();
+        XODK_STAGE("GL (SDL window and OpenGL context)");
         ssgInit () ;
+        XODK_STAGE("PLIB");
         
         main_loop = new MainLoop();
         // loadMaterials needs ssgLoadTextures (internally), which can
@@ -551,12 +559,15 @@ int main(int argc, char *argv[] )
         // config, which gets defined in InitTuxkart, so swapping those two
         // calls is not possible either ... so loadMaterial has to be done here :(
         material_manager        -> loadMaterial    ();
+        XODK_STAGE("materials");
         kart_properties_manager -> loadKartData    ();
+        XODK_STAGE("karts");
         projectile_manager      -> loadData        ();
         powerup_manager         -> loadPowerups    ();
         item_manager            -> loadDefaultItems();
         attachment_manager      -> loadModels      ();
         scene = new Scene();
+        XODK_STAGE("data loaded (items, powerups, attachments)");
 
         //For some reason, calling this before the material loading screws
         //the background picture.
@@ -565,6 +576,7 @@ int main(int argc, char *argv[] )
 
         widget_manager   = new WidgetManager;
         menu_manager->switchToMainMenu();
+        XODK_STAGE("fonts and menus");
 
         // Replay a race
         // =============
@@ -622,6 +634,9 @@ int main(int argc, char *argv[] )
     }  // try
     catch (std::exception &e)
     {
+#ifdef XODK
+        printf("STK: FATAL: %s\n", e.what());
+#endif
         fprintf(stderr,"%s",e.what());
         fprintf(stderr,"\nAborting SuperTuxKart\n");
     }

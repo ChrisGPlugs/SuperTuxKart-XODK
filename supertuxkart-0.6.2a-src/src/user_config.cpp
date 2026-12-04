@@ -32,7 +32,7 @@
 #else
 #  include <direct.h>
 #endif
-#if defined(WIN32) && !defined(__CYGWIN__)
+#if defined(WIN32) && !defined(__CYGWIN__) && !defined(XODK)
 #  define snprintf _snprintf
 #endif
 
@@ -108,8 +108,15 @@ void UserConfig::setDefaults()
     m_max_fps           = 120;
     m_sfx_volume        = 1.0f;
     m_use_kph           = false;
+#ifdef XODK
+    // The console's 640x480 mode, full screen (the only kind of window there is).
+    m_width             = 640;
+    m_height            = 480;
+    m_fullscreen        = true;
+#else
     m_width             = 800;
     m_height            = 600;
+#endif
     m_prev_width        = m_width;
     m_prev_height       = m_height;
     m_prev_windowed     = false;

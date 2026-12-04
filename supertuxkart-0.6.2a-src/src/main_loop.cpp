@@ -31,6 +31,7 @@
 #include "graphics/scene.hpp"
 #include "gui/menu_manager.hpp"
 #include "network/network_manager.hpp"
+#include "xbox/xbox_platform.hpp"
 
 MainLoop* main_loop = 0;
 
@@ -206,6 +207,7 @@ void MainLoop::run()
 
         glFlush();
         SDL_GL_SwapBuffers();
+        XODK_FRAME_SHOWN(!race_manager->raceIsActive() && menu_manager->isMainMenuActive());
     }  // while !m_exit
 }   // run
 
