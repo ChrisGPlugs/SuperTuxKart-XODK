@@ -621,6 +621,30 @@ Results (xemu, serial kernel):
 - **snowmountain**, 4 karts, the player 3rd, through the finish delay to the results and back: average 40.8 fps,
   slowest second 20.2 fps, worst frame 81 ms, 10.7% of frames over 33 ms, lowest free 8.9 MB.
 
+## The kernel panic after a 3-lap race (fixed, 2026-12-04)
+- **On the console:** sandtrack, 3 laps, the player finished first. OXOS showed bug check 0x1E, an access violation at
+  0x0011AB73 reading 0x33383433, right after `STK: menu 8` (building the results screen). 0x11AB73 is `free` in
+  dlmalloc. 0x33383433 is the text "3483".
+- **Reproduced in xemu every time**: through the menus, 3 laps, `--xodk-finish-early`. Same address, 0x33383433.
+  - The race results showed the AI karts' estimated finish times as 1.8e26 s.
+  - The stack held pieces of "-2147483648".
+- **Cause, two upstream bugs:**
+  - `LinearWorld::terminateRace` gave each kart still racing the time in `KartInfo::m_estimated_finish`. That is only
+    computed during a kart's last lap, and was never initialised, so a kart a lap or more behind got garbage. The
+    1-lap tests before never hit it: there every kart is on its last lap.
+  - `BaseGUI::TimeToString` printed that time with `%d` minutes (-2147483648) into the results screen's 20-byte
+    `sTime`, overflowing the stack. That included the pointer the screen later frees, and `free` faulted on it.
+- **Fixes (unconditional, as for the other upstream bugs):**
+  - `terminateRace` calls `estimateFinishTimeForKart()`. That function exists for this: average speed so far over
+    the distance left, and its comment says it keeps the karts' order.
+  - `m_estimated_finish` starts at -1 at race start and restart. The faster-music check already ignores values of 0
+    or below.
+  - `TimeToString` clamps the time to 0-999 minutes, so its text is at most "999:59:9".
+- **Tested in xemu:** the reproducer, 2 runs of 2 races each through the menus, all passed. The estimated times were
+  356-510 s and in position order.
+- **The teardown use-after-free** (quit, `ItemManager`) is a different bug and stays open: it happened at quit with no
+  race played.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`

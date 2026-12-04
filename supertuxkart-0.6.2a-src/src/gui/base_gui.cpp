@@ -128,9 +128,13 @@ BaseGUI::update(float dt)
 void
 BaseGUI::TimeToString(const double TIME, char *s) const
 {
-    int min     = (int) floor ( TIME / 60.0 ) ;
-    int sec     = (int) floor ( TIME - (double) ( 60 * min ) ) ;
-    int tenths  = (int) floor ( 10.0f * (TIME - (double)(sec + 60* min)));
+    // The callers' buffers are 20 bytes or so: a time outside 0 to 999
+    // minutes (a garbage estimate gave -2147483648 minutes, whose text
+    // overflowed the buffer) is shown clamped, at most "999:59:9".
+    const double T = TIME < 0.0 ? 0.0 : (TIME > 999*60.0+59.9 ? 999*60.0+59.9 : TIME);
+    int min     = (int) floor ( T / 60.0 ) ;
+    int sec     = (int) floor ( T - (double) ( 60 * min ) ) ;
+    int tenths  = (int) floor ( 10.0f * (T - (double)(sec + 60* min)));
     sprintf ( s, "%d:%02d:%d", min,  sec,  tenths ) ;
 }   // TimeToString
 //-----------------------------------------------------------------------------
