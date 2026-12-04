@@ -72,6 +72,7 @@
 #include "xbox/xbox_platform.hpp"
 #ifdef XODK
 #  include "xbox/run_log.hpp"
+#  include <xodk/title/title.hpp>
 #endif
 #ifdef XODK
 #  include <vector>
@@ -670,6 +671,18 @@ int main(int argc, char *argv[] )
         user_config->saveConfig();
     }
     if(inputDriver) delete inputDriver;  // if early crash avoid delete NULL
+
+#ifdef XODK
+    // On the Xbox, quitting goes back to the dashboard (an XODK title that
+    // returns from main quick-reboots into it). STK's teardown below is
+    // skipped: the kernel takes all memory back when the dashboard starts,
+    // and the teardown crashes in ItemManager's destructor (a model pointer
+    // that points into read-only data: memory freed and reused before it,
+    // PORT_NOTES.md). The config was saved above.
+    printf("STK: quit: back to the dashboard\n");
+    XboxRunLog::flush();
+    xodk::title::LaunchDashboard(xodk::title::DashboardPage::MAIN);
+#endif
     
     if (user_config && user_config->m_log_errors) //close logfiles
     {

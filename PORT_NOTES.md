@@ -536,8 +536,56 @@ Results (xemu, serial kernel):
     allocations, but not counted.
   - Whether a second race fits needs a test: two races in a row.
 
+## Second console run (the user's log file, 2026-12-04, with the race-end fix)
+- **Two races in a row**, startrack, then lighthouse, both won on the finish-delay path, results screen and back:
+  no crash. Positions were unique in both, so this run does not show whether the first crash had a duplicate.
+- **startrack:** average 48.4 fps, 2.7% of frames over 33 ms, worst frame 74 ms, lowest free 2.8 MB (at the results
+  screen). The track took 19 s to load.
+- **lighthouse after startrack:** average 39.2 fps, 14.3% of frames over 33 ms, worst frame 110 ms, lowest free
+  5.4 MB.
+  - It loaded in 2 s with only 0.5 MB of new memory: what startrack freed was reused, as the C heap keeps freed memory
+    without the kernel counting it free.
+  - The GPU heap stays at 27.6 MB reserved after startrack (it only gives back whole free 1 MB regions).
+  - Whether a second startrack race fits is still untested.
+- **Boot to the main menu:** 30 s on the console (17.7 s of it materials, 10 s karts), against about 18 s in xemu.
+- **Statistics bug, fixed:** the race summary's "slowest second" included the second that ends on the race's first
+  frame, which still holds the track's loading (0.3 fps on startrack). Only seconds that start after the race does
+  count now.
+
+## The kernel crash on the in-game reset (fixed)
+- **Cause:** not the reset itself.
+  - In STK's main menu, B and Back mean "leave", which exits the title at once (`MainMenu::handle`, `GA_LEAVE`).
+  - BACK is part of OXOS's reset combination (LT + RT + BACK + BLACK), so pressing it at the main menu quit the title.
+  - STK's teardown (`CleanTuxKart`, after the main loop) then crashed: `*** unhandled exception 0xc0000005` writing
+    0x2a4b6c in `ItemManager::~ItemManager` (`ssgBase::deRef`), then bug check 0x1E. The console's log ended with
+    `STK: menu 14` (MENUID_EXITGAME).
+  - Reproduced in xemu by holding the combination at the main menu.
+- **The teardown bug (open, upstream):**
+  - A model pointer in `ItemManager::m_all_models` held 0x2a4b68, an address in the image's read-only data
+    (`.rdata`, where vtables are).
+  - So the map's memory was freed and reused by something else before the destructor ran. Nothing deletes the item
+    manager twice; the cause is not found.
+  - A heap corruption earlier in the run is not ruled out. The debugger (a watchpoint on that map node) would find it.
+- **Fix, under XODK:**
+  - **Quit:** after the main loop, the config is saved as before, then the title calls
+    `xodk::title::LaunchDashboard(MAIN)` and skips STK's teardown. An XODK title returning from main quick-reboots
+    into the dashboard anyway, and the kernel takes all memory back.
+    - The teardown is skipped, not fixed: it only frees memory the dashboard's start frees anyway.
+  - **Main menu:** B and Back no longer quit the title; the Quit entry still does. One press would end the title on a
+    console, and BACK is part of the reset combination.
+- **Tested in xemu:**
+  - LT + RT + BACK + BLACK held at the main menu: the title stays up, and OXOS's kernel power-cycles the console
+    after 3 s (its fallback; the xemu disk has no reset extension) to a clean cold boot.
+  - B and Back at the main menu: nothing happens.
+  - Quit: `STK: quit: back to the dashboard`, then a quick boot, no crash.
+  - Not tested: OXOS's 1 s reset with its toast (the extension) during a race. The next console run will show it.
+
 ## XODK pitfalls found
 
+- `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
+  with no path, which lists the whole title folder (`.git` and data included) on every make. A file there with a `:`
+  in its name (a log saved as `stk-log-4-12-9:55.txt`) stops every build with `*** multiple target patterns`. Worth
+  an XODK fix; until then, no colons in file names in the title folder.
 - `WIN32` is predefined, so every `#ifdef WIN32` in 2009 code is taken, including `<windows.h>` includes.
 - `_XBOX` is predefined too: 2008-era code (Bullet) reads it as the Xbox 360 and includes `ppcintrinsics.h`.
 - **SDK gap (v0.1.7): `opendir`, `readdir` and `closedir` are declared in `<dirent.h>` but not in any library.** Use

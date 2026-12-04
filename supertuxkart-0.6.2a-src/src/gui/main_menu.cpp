@@ -142,9 +142,16 @@ void MainMenu::handle(GameAction ga, int value)
     switch ( ga )
     {
     case GA_LEAVE:
+#ifdef XODK
+        // On the Xbox, B and Back do not quit from the main menu (the Quit
+        // entry still does): one press would end the title, and Back is part
+        // of OXOS's in-game reset combination.
+        break;
+#else
         if(!value) break;
         menu_manager->pushMenu(MENUID_EXITGAME);
         break;
+#endif
 
     default:
         BaseGUI::handle(ga, value);

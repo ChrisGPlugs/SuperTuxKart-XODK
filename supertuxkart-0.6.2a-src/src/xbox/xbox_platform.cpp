@@ -224,7 +224,9 @@ void frameShown(bool main_menu_active, bool race_active)
         float fps     = frames / seconds;
         printf("STK: fps %.1f frame %.1f ms free %.1f MB worst %.1f ms lowest %.1f MB\n", fps,
                1000.0f * seconds / frames, free, worst_frame_ms, lowest_free);
-        if (g_race.running && fps < g_race.slowest_second) g_race.slowest_second = fps;
+        // Only whole seconds of racing: the second that ends on the race's first frame still holds the loading.
+        if (g_race.running && second_start >= g_race.start && fps < g_race.slowest_second)
+            g_race.slowest_second = fps;
         // Test builds (STK_ARGS=--xodk-log-audio-level): the loudest sample the mixer sent out in that second.
         if (testFlag("log-audio-level"))
             printf("STK: audio peak %.3f\n", XboxAudio::takePeakLevel());
