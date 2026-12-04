@@ -498,6 +498,43 @@ Results (xemu, serial kernel):
   - In that second the game also sees those buttons (brake, accelerate, look back, nitro).
   - Not yet known what the crash looked like. OXOS logs the shortcut in `C:\OXOS\log\extensions.log`; the game's
     log shows what it was doing up to the reset.
+- **startrack, won, then a crash at the end** (the user's log file, 2026-12-04). The race ran to 361 s, then the 10 s
+  finish delay (`delay-finish-time`) ran at 60 fps, and the log stopped at 371 s, where the results step starts. It
+  had 2.5 MB free.
+
+## The crash at the end of a won race (fixed)
+- **Reproduced in xemu** with the test switch `--xodk-finish-early`: the player's kart finishes 20 s into the race
+  while the others race on, which is the path after crossing the line first. The serial log showed
+  `assertion "kartId >= 0 && kartId < int(m_kart.size())" failed` (`World::getKart`), then the title stopped and the
+  console restarted, three times in one run.
+  - The console's log file had no assertion line: it was printed less than a second before the stop and never
+    written. stderr lines now go to the file at once.
+- **Cause, an upstream bug:**
+  - `LinearWorld::raceResultOrder` filled `order[position - 1]` for each kart, in an uninitialised array.
+  - Two karts can end with the same position: a kart's position freezes when it finishes, at its value from the
+    frame before, and `LinearWorld::update` has upstream's own debug check for "the double position error".
+  - A position nobody had then left an entry unset, and the results screen (`RaceResultsGUI::displayKartList`) read a
+    kart with that garbage id.
+  - Only the finish-delay path (the player done, others still racing) hit it in the tests. When every kart has
+    finished, the positions were unique.
+- **Fix (unconditional, as for `getInputDeviceName`):** `raceResultOrder` lists each kart once, sorted by position,
+  then finish time.
+  - Positions, points and highscores are unchanged.
+  - Two karts with the same position show the same number, as the race had them.
+- **Markers:** each race-end step is now a marker that goes to the log file at once (race over, highscores, unlocks,
+  estimated times, results screen built). Each kart's result is logged as `STK: race result: 2. nolok, 60.92 s`, with a
+  note on a duplicate position.
+- **Tested in xemu:**
+  - The finish-first path on lighthouse and on startrack (2.8 MB free when the results screen is built): results,
+    then back to the main menu, no restart. The log showed the duplicate (`3. tux`, `3. wilber2`, nobody 1st).
+  - The normal path (every kart finished): positions 1-4, back to the menu.
+- **Not known:** whether the console's race had a duplicate position. The next log file shows it in the
+  `race result` lines.
+- **Open:**
+  - After a startrack race, the main menu has 8.1 MB free against 22 MB at boot, though the world and track are
+    deleted. "Free" counts the kernel's free pages; memory the C heap freed stays in the heap and is reused by later
+    allocations, but not counted.
+  - Whether a second race fits needs a test: two races in a row.
 
 ## XODK pitfalls found
 

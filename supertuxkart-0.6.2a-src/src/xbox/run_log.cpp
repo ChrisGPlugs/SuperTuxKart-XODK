@@ -10,6 +10,8 @@
 namespace XboxRunLog
 {
 
+void flush();
+
 namespace
 {
     // What was printed since the last flush. Written under stdout's lock (picolibc holds it around every call to the
@@ -61,7 +63,11 @@ namespace
         flockfile(stdout);
         copy(character);
         funlockfile(stdout);
-        return g_error_put(character, stream);
+        int result = g_error_put(character, stream);
+        // stderr has errors, and a failed assertion's message right before the
+        // title stops: each line goes to the file at once.
+        if (character == '\n') flush();
+        return result;
     }   // putError
 }
 

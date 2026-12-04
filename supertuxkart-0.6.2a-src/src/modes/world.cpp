@@ -224,10 +224,15 @@ World::~World()
 //-----------------------------------------------------------------------------
 void World::terminateRace()
 {
+    // XODK: each step of the race's end is a marker, written to the log file at
+    // once, so a crash here shows which step it was in.
+    XODK_STAGE("race end: saving highscores");
     updateHighscores();
+    XODK_STAGE("race end: highscores saved");
     TimedRace::pause();
     menu_manager->pushMenu(MENUID_RACERESULT);
     unlock_manager->raceFinished();
+    XODK_STAGE("race end: unlocks checked");
 }
 //-----------------------------------------------------------------------------
 /** Waits till each kart is resting on the ground

@@ -281,6 +281,17 @@ void PlayerKart::update(float dt)
 {
 #ifdef XODK
     if(XboxPlatform::testFlag("autopilot")) autopilot(dt);
+    // Test builds (STK_ARGS=--xodk-finish-early): the player's kart finishes
+    // 20 s into the race, while the computer's karts race on, as when the
+    // player crosses the line first (the finish delay, then the estimated
+    // finish times of the others).
+    if(XboxPlatform::testFlag("finish-early") && !hasFinishedRace() &&
+       RaceManager::getWorld()->isRacePhase() &&
+       RaceManager::getWorld()->getTime() > 20.0f)
+    {
+        printf("STK: test: the player's kart finishes now\n");
+        raceFinished(RaceManager::getWorld()->getTime());
+    }
 #endif
     // Don't do steering if it's replay. In position only replay it doesn't 
     // matter, but if it's physics replay the gradual steering causes 
