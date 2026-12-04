@@ -127,7 +127,7 @@ removed anything.
   The XODK Makefile is at the repo root (for `xodk-run.sh ports/supertuxkart`), port code is in
   `supertuxkart-0.6.2a-src/src/xbox/`, and vendored PLIB is in `third_party/plib/`.
 - Platform guard: `XODK` (XODK's own define).
-- Title: "SuperTuxKart". **Proposed title ID `53544B06`** ("ST", then 0x4B06 for "K" and 0.6). It is not 0 and is
+- Title: "SuperTuxKart". **Title ID `53544B06`** (approved by the user, 2026-12-04) ("ST", then 0x4B06 for "K" and 0.6). It is not 0 and is
   outside XODK's sample and test ranges.
 
 ## Phase 1: the build
@@ -462,6 +462,42 @@ Results (xemu, serial kernel):
   and 45 fps with the karts' position on the track.
 - **Not seen:** xemu offscreen takes no pictures, so the overlay's placement and legibility are unchecked. The
   console run will show them.
+
+## The log file (for consoles without a serial port)
+- **Where:** `E:\UDATA\53544b06\stk-log.txt`, next to the save, fetched over FTP. The run before is kept as
+  `stk-log-previous.txt`. It's plain text with CR LF line ends, and each line starts with the seconds since boot.
+- **What:** everything the game prints to stdout and stderr: the stage markers, menu changes, music, errors, the
+  per-second line, and a summary per race. Lines XODK writes straight to the kernel's debug output (`SDL audio:`,
+  `OpenGL:` notices) are not in it.
+- **How** (`src/xbox/run_log.cpp`):
+  - It wraps the put function of picolibc's stdout and stderr streams (XODK's console streams, which still go to the
+    debug output as before) and keeps what was printed in a 16 KB buffer.
+  - At each stage marker and once a second, the buffer goes to the file.
+  - OXOS's file system cache is write-through, so a crash or a reset loses at most the last second.
+  - The file stops at 4 MB; an hour of racing is about 250 KB.
+- **The per-second line** now also has that second's worst frame and its lowest free memory, both measured on
+  every frame: `STK: fps 33.1 frame 30.2 ms free 5.1 MB worst 45.0 ms lowest 4.8 MB`.
+- **Race summary**, when a race ends (or restarts):
+  `STK: race summary: lighthouse, 4 karts, 45 s, average 27.1 fps, slowest second 15.5 fps, worst frame 103.0 ms,
+  51.4% of frames over 33 ms, lowest free 15.5 MB`. The frame that loaded the race is not counted, but the results
+  screen is.
+- **Tested in xemu:**
+  - The game's lines in the file match the serial log.
+  - Two boots on one disk image keep the first run's log as `stk-log-previous.txt`.
+  - The menus stay at 60 fps with a worst frame of 18 ms, including the seconds with a write.
+- **Test tooling:** `tools/pad_test.py --fetch 'E:\UDATA\53544B06'` copies the folder off the virtual disk after a
+  run, and `--hdd IMAGE` keeps a disk between runs.
+
+## First hardware results (reported by the user, 2026-12-04)
+- **startrack**, from the frame rate display (updated every 50 frames):
+  - lowest frame rate 30 fps;
+  - lowest free memory 0.8 MB, against 5.1-5.7 MB in xemu. Why the console has less is not known yet; the log file's
+    per-frame lows will show when and where it happens.
+- **A crash when using the in-game reset** (OXOS's LT + RT + BACK + BLACK: a toast, then a cold boot after 1 s).
+  - Neither STK nor XODK has an in-game reset of its own.
+  - In that second the game also sees those buttons (brake, accelerate, look back, nitro).
+  - Not yet known what the crash looked like. OXOS logs the shortcut in `C:\OXOS\log\extensions.log`; the game's
+    log shows what it was doing up to the reset.
 
 ## XODK pitfalls found
 

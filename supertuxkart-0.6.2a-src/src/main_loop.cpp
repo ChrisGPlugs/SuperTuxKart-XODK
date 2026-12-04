@@ -213,7 +213,8 @@ void MainLoop::run()
 
         glFlush();
         SDL_GL_SwapBuffers();
-        XODK_FRAME_SHOWN(!race_manager->raceIsActive() && menu_manager->isMainMenuActive());
+        XODK_FRAME_SHOWN(!race_manager->raceIsActive() && menu_manager->isMainMenuActive(),
+                         race_manager->raceIsActive());
     }  // while !m_exit
 }   // run
 

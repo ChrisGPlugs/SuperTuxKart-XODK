@@ -2,6 +2,7 @@
 
 #include "xbox/xbox_platform.hpp"
 #include "xbox/audio_mixer.hpp"
+#include "xbox/run_log.hpp"
 
 #include <xodk/console/saves.hpp>
 #include <xodk/runtime/memory.hpp>
@@ -39,6 +40,9 @@ const std::string &saveDir()
                 path.pop_back();
             dir = path;
             printf("STK: saves in %s\n", dir.c_str());
+            // The log goes in the title's folder (E:\UDATA\<title ID>), next to the save.
+            size_t slash = dir.find_last_of("\\/");
+            if (slash != std::string::npos) XboxRunLog::openFile(dir.substr(0, slash));
         }
         else
         {
@@ -104,8 +108,11 @@ std::vector<char*> testArguments(char *argv0, const char *args)
 void logStage(const char *name)
 {
     if (std::strcmp(name, "BOOT") == 0)
+    {
+        XboxRunLog::start();
         printf("STK: BOOT: free %.1f MB of %.1f MB\n", freeMegabytes(),
                xodk::runtime::memory::GetTotalMemoryBytes() / (1024.0f * 1024.0f));
+    }
     else
     {
         // The GPU heap (textures, buffers) keeps freed space for its next allocations and gives memory back to the
@@ -115,13 +122,59 @@ void logStage(const char *name)
                gpu.usedBytes / 1048576.0, gpu.reservedBytes / 1048576.0, SDL_GetTicks() / 1000.0);
     }
     fflush(stdout);
+    XboxRunLog::flush();
 }   // logStage
 
-void frameShown(bool main_menu_active)
+namespace
 {
-    static bool ready = false;
-    static Uint64 second_start = 0;
-    static int frames = 0;
+    /** One race's numbers, for its summary line. */
+    struct RaceStatistics
+    {
+        bool        running         = false;
+        bool        starting        = false;  // the race is ready: counting starts at its next frame
+        std::string track;
+        int         karts           = 0;
+        Uint64      start           = 0;
+        Uint64      frames          = 0;
+        Uint64      slow_frames     = 0;      // longer than 33.3 ms: under 30 fps
+        float       slowest_second  = 0;      // the lowest per-second frame rate
+        float       worst_frame_ms  = 0;
+        float       lowest_free     = 0;
+    };
+    RaceStatistics g_race;
+
+    void printRaceSummary(Uint64 now)
+    {
+        if (!g_race.running) return;
+        g_race.running = false;
+        float seconds = (now - g_race.start) / 1000.0f;
+        if (g_race.frames == 0 || seconds <= 0) return;
+        printf("STK: race summary: %s, %d karts, %.0f s, average %.1f fps, slowest second %.1f fps, worst frame %.1f ms, "
+               "%.1f%% of frames over 33 ms, lowest free %.1f MB\n", g_race.track.c_str(), g_race.karts, seconds,
+               g_race.frames / seconds, g_race.slowest_second, g_race.worst_frame_ms,
+               100.0f * g_race.slow_frames / g_race.frames, g_race.lowest_free);
+    }   // printRaceSummary
+}
+
+void raceReady(const char *track, int karts)
+{
+    Uint64 now = SDL_GetTicks();
+    printRaceSummary(now);   // a restarted race: the one before it ends here
+    printf("STK: race on %s with %d karts\n", track, karts);
+    g_race          = RaceStatistics();
+    g_race.track    = track;
+    g_race.karts    = karts;
+    g_race.starting = true;
+}   // raceReady
+
+void frameShown(bool main_menu_active, bool race_active)
+{
+    static bool   ready          = false;
+    static Uint64 second_start   = 0;
+    static Uint64 last_frame     = 0;
+    static int    frames         = 0;
+    static float  worst_frame_ms = 0;
+    static float  lowest_free    = 0;
 
     Uint64 now = SDL_GetTicks();
     if (!ready && main_menu_active)
@@ -133,21 +186,54 @@ void frameShown(bool main_menu_active)
     }
     if (second_start == 0)
     {
-        second_start = now;
+        second_start = last_frame = now;
+        lowest_free  = freeMegabytes();
         return;
     }
+
+    // Every frame: its time and the free memory (MmQueryStatistics: cheap), so the lows between the per-second lines
+    // are seen too.
+    float frame_ms = (float)(now - last_frame);
+    float free     = freeMegabytes();
+    last_frame = now;
     frames++;
+    if (frame_ms > worst_frame_ms) worst_frame_ms = frame_ms;
+    if (free < lowest_free)        lowest_free    = free;
+
+    if (!race_active) printRaceSummary(now);
+    else if (g_race.starting)
+    {
+        // The frame that loaded the race is not counted.
+        g_race.starting       = false;
+        g_race.running        = true;
+        g_race.start          = now;
+        g_race.slowest_second = 1000.0f;
+        g_race.lowest_free    = free;
+    }
+    else if (g_race.running)
+    {
+        g_race.frames++;
+        if (frame_ms > 1000.0f / 30.0f)     g_race.slow_frames++;
+        if (frame_ms > g_race.worst_frame_ms) g_race.worst_frame_ms = frame_ms;
+        if (free < g_race.lowest_free)      g_race.lowest_free    = free;
+    }
+
     if (now - second_start >= 1000)
     {
         float seconds = (now - second_start) / 1000.0f;
-        printf("STK: fps %.1f frame %.1f ms free %.1f MB\n", frames / seconds, 1000.0f * seconds / frames,
-               freeMegabytes());
+        float fps     = frames / seconds;
+        printf("STK: fps %.1f frame %.1f ms free %.1f MB worst %.1f ms lowest %.1f MB\n", fps,
+               1000.0f * seconds / frames, free, worst_frame_ms, lowest_free);
+        if (g_race.running && fps < g_race.slowest_second) g_race.slowest_second = fps;
         // Test builds (STK_ARGS=--xodk-log-audio-level): the loudest sample the mixer sent out in that second.
         if (testFlag("log-audio-level"))
             printf("STK: audio peak %.3f\n", XboxAudio::takePeakLevel());
         fflush(stdout);
-        frames = 0;
-        second_start = now;
+        XboxRunLog::flush();
+        frames         = 0;
+        worst_frame_ms = 0;
+        lowest_free    = free;
+        second_start   = now;
     }
 }   // frameShown
 

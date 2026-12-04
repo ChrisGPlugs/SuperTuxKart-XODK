@@ -71,6 +71,9 @@
 #include "network/network_manager.hpp"
 #include "xbox/xbox_platform.hpp"
 #ifdef XODK
+#  include "xbox/run_log.hpp"
+#endif
+#ifdef XODK
 #  include <vector>
 #  include "stk_args.h"
 #endif
@@ -653,6 +656,9 @@ int main(int argc, char *argv[] )
 #endif
         fprintf(stderr,"%s",e.what());
         fprintf(stderr,"\nAborting SuperTuxKart\n");
+#ifdef XODK
+        XboxRunLog::flush();
+#endif
     }
 
     /* Program closing...*/

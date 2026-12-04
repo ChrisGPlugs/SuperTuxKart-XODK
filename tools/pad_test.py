@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drive SuperTuxKart in xemu with a virtual controller, offscreen, and judge it from the serial log.
 
-    pad_test.py ISO STEPS [--timeout SECONDS] [--kernel serial|release]
+    pad_test.py ISO STEPS [--timeout SECONDS] [--kernel serial|release] [--fetch DRIVE:\\FOLDER] [--hdd IMAGE]
 
 Boots ISO on OXOS (the serial kernel by default) as tools/xodk-run.sh does, with OXOS's uinput test pad bound to
 controller port 1 (OXOS/tests/virtual_gamepad.py). No window is opened. STEPS, comma-separated, run in order:
@@ -12,6 +12,9 @@ controller port 1 (OXOS/tests/virtual_gamepad.py). No window is opened. STEPS, c
                           LEFT_STICK_RIGHT, LEFT_STICK_UP, LEFT_STICK_DOWN) for SECONDS, then let go
   hold+:CONTROL           press and keep holding; release:CONTROL lets go
 Any OXOS crash line or "STK: FATAL" fails the run at once. Everything lands in $XODK_WS/logs/pad-<time>/.
+--fetch copies the files of a folder on the virtual hard disk (e.g. E:\\UDATA\\53544B06, the log file's) into
+<logs>/fetched/ once xemu has stopped, whatever the result. --hdd IMAGE boots with that disk image (made from OXOS's
+xemu dashboard disk when it does not exist) and keeps it, so a run can see the files of the one before.
 Exit codes: 0 every step passed, 3 crash or failed step, 4 overall timeout, 5 xemu died.
 """
 
@@ -27,6 +30,8 @@ WS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".
 OXOS = os.environ.get("XODK_TEST_OXOS", os.path.join(WS, "OXOS"))
 sys.path.insert(0, os.path.join(OXOS, "tests"))
 from virtual_gamepad import XEMU_PORT1_BINDING, VirtualPad, VPAD_VENDOR, VPAD_PRODUCT  # noqa: E402
+from fatx import FATX  # noqa: E402
+from qcow2 import Qcow2  # noqa: E402
 
 CRASH = re.compile(r"^\*\*\* (bug check|fatal error|unhandled exception|unexpected exception|machine check|interrupt storm)"
                    r"|STK: FATAL")
@@ -60,6 +65,8 @@ def main():
     iso, steps = os.path.abspath(sys.argv[1]), [s.strip() for s in sys.argv[2].split(",") if s.strip()]
     timeout = float(sys.argv[sys.argv.index("--timeout") + 1]) if "--timeout" in sys.argv else 900
     kernel = sys.argv[sys.argv.index("--kernel") + 1] if "--kernel" in sys.argv else "serial"
+    fetch = sys.argv[sys.argv.index("--fetch") + 1] if "--fetch" in sys.argv else None
+    hdd = os.path.abspath(sys.argv[sys.argv.index("--hdd") + 1]) if "--hdd" in sys.argv else None
     bios = os.path.join(OXOS, "build/kernel", "trace_basic" if kernel == "serial" else "release", "bios.bin")
     work = os.path.join(WS, "logs", "pad-" + time.strftime("%Y%m%d-%H%M%S"))
     os.makedirs(work)
@@ -68,11 +75,15 @@ def main():
         os.remove(latest)
     os.symlink(work, latest)
     shutil.copy(bios, os.path.join(work, "bios.bin"))
-    shutil.copy(os.path.join(OXOS, "third_party/xemu_dashboard/xemu_dashboard.qcow2"), os.path.join(work, "hdd.qcow2"))
+    if hdd is None:
+        hdd = os.path.join(work, "hdd.qcow2")
+        shutil.copy(os.path.join(OXOS, "third_party/xemu_dashboard/xemu_dashboard.qcow2"), hdd)
+    elif not os.path.exists(hdd):
+        shutil.copy(os.path.join(OXOS, "third_party/xemu_dashboard/xemu_dashboard.qcow2"), hdd)
     with open(os.path.join(work, "xemu.toml"), "w") as f:
         f.write("[general]\nshow_welcome = false\nskip_boot_anim = true\n[sys.files]\n"
                 f"flashrom_path = '{work}/bios.bin'\neeprom_path = '{work}/eeprom.bin'\n"
-                f"hdd_path = '{work}/hdd.qcow2'\ndvd_path = '{iso}'\n" + XEMU_PORT1_BINDING
+                f"hdd_path = '{hdd}'\ndvd_path = '{iso}'\n" + XEMU_PORT1_BINDING
                 + "\n[net]\nenable = true\nbackend = 'nat'\n")
     serial = os.path.join(work, "serial.log")
     open(serial, "w").close()
@@ -155,11 +166,30 @@ def main():
                 xemu.kill()
                 xemu.wait(5)
         pad.close()
+        if fetch:
+            fetch_folder(hdd, fetch, os.path.join(work, "fetched"))
         for name in ("xemu.pid", "hdd.qcow2"):
             if os.path.exists(os.path.join(work, name)):
                 os.remove(os.path.join(work, name))
     print(f"[logs] {work}")
     sys.exit(result)
+
+
+def fetch_folder(hdd, folder, target):
+    """Copies the files (not the subfolders) of DRIVE:\\FOLDER on the disk image hdd into target."""
+    drive, path = folder[0].upper(), folder[2:].strip("\\")
+    disk = FATX(Qcow2(hdd), drive)
+    entry = disk.lookup(path)
+    if entry is None:
+        print(f"[fetch] {folder}: not on the disk")
+        return
+    os.makedirs(target, exist_ok=True)
+    for name, attr, first, size, _ in disk.listdir(entry[2]):
+        if attr & 0x10:  # a folder
+            continue
+        with open(os.path.join(target, name), "wb") as f:
+            f.write(disk.read_chain(first, size))
+        print(f"[fetch] {folder}\\{name}: {size} bytes")
 
 
 class Failure(Exception):

@@ -182,6 +182,9 @@ void World::init()
     if(!history->replayHistory()) history->initRecording();
     network_manager->worldLoaded();
     XODK_STAGE("race: ready");
+#ifdef XODK
+    XboxPlatform::raceReady(race_manager->getTrackName().c_str(), race_manager->getNumKarts());
+#endif
 }   // World
 
 //-----------------------------------------------------------------------------
