@@ -609,6 +609,17 @@ Results (xemu, serial kernel):
   - At the main menu 23.4 MB is free (22.4 before) and the GPU heap has 20.0 MB used (20.6 before): the second copy
     of the font is gone.
 - **Not checked:** how it looks on screen (layout, legibility at STK's small sizes). The console run will show it.
+- **On the console** (the user, 2026-12-04): the finish message was too long. "You finished the race!" is drawn at size
+  60, 48 points at 640x480 (`Font::Print` scales by width/800), so 466 of 640 pixels wide, reaching into the HUD's
+  sides; upstream sized it for 800x600.
+  - Under XODK it is now two centred lines, "You won" / "You finished" over "the race!" (`PlayerKart::raceFinished`;
+    `RaceGUI` stacks consecutive messages top to bottom). The widest line is 267 pixels.
+  - The other race messages measure 226-381 pixels at 640x480 and are unchanged.
+
+## Third console run (the user's log file, 2026-12-04)
+- OXOS's in-game reset at the main menu worked (B and Back no longer quit there).
+- **snowmountain**, 4 karts, the player 3rd, through the finish delay to the results and back: average 40.8 fps,
+  slowest second 20.2 fps, worst frame 81 ms, 10.7% of frames over 33 ms, lowest free 8.9 MB.
 
 ## XODK pitfalls found
 
