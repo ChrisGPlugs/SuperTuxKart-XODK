@@ -22,6 +22,7 @@
 
 #include <assert.h>
 #include <fstream>
+#ifndef XODK
 #ifdef __APPLE__
 #  include <OpenAL/al.h>
 #  include <OpenAL/alc.h>
@@ -29,11 +30,14 @@
 #  include <AL/al.h>
 #  include <AL/alc.h>
 #endif
+#endif
 
 #include "user_config.hpp"
 #include "file_manager.hpp"
+#ifndef XODK
 #include "audio/music_ogg.hpp"
 #include "audio/sfx_openal.hpp"
+#endif
 #include "utils/string_utils.hpp"
 
 SoundManager* sound_manager= NULL;
@@ -43,6 +47,11 @@ SoundManager::SoundManager()
     m_current_music= NULL;
     setMasterMusicVolume(0.7f);
 
+#ifdef XODK
+    // No audio backend yet (PORT_NOTES.md): STK then loads no sounds and plays none.
+    printf("STK: audio disabled (no audio backend in this build)\n");
+    m_initialized = false;
+#else
     ALCdevice* device = alcOpenDevice ( NULL ); //The default sound device
     if( device == NULL )
     {
@@ -67,6 +76,7 @@ SoundManager::SoundManager()
     }
 
     alGetError(); //Called here to clear any non-important errors found
+#endif
 
     loadMusicInformation();
 }  // SoundManager
@@ -76,6 +86,7 @@ SoundManager::~SoundManager()
 {
     stopMusic();
 
+#ifndef XODK
     if(m_initialized)
     {
         ALCcontext* context = alcGetCurrentContext();
@@ -86,6 +97,7 @@ SoundManager::~SoundManager()
 
         alcCloseDevice( device );
     }
+#endif
 }   // ~SoundManager
 
 //-----------------------------------------------------------------------------
@@ -194,7 +206,9 @@ void SoundManager::positionListener(const Vec3 &position, const Vec3 &front)
     m_listenerVec[4] = 0;
     m_listenerVec[5] = 1;
 
+#ifndef XODK
     alListener3f(AL_POSITION, position.getX(), position.getY(), position.getZ());
     alListenerfv(AL_ORIENTATION, m_listenerVec);
+#endif
 }
 

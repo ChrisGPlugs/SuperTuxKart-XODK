@@ -23,7 +23,11 @@
 #include <sstream>
 
 #include "user_config.hpp"
-#include "audio/music_ogg.hpp"
+#ifdef XODK
+#  include "xbox/audio_null.hpp"
+#else
+#  include "audio/music_ogg.hpp"
+#endif
 #include "lisp/lisp.hpp"
 #include "lisp/parser.hpp"
 #include "tracks/track.hpp"
@@ -126,7 +130,11 @@ void MusicInformation::startMusic()
                 m_normal_filename.c_str());
         return;
     }
+#ifdef XODK
+    m_normal_music = new MusicNull();
+#else
     m_normal_music = new MusicOggStream();
+#endif
 
     if((m_normal_music->load(m_normal_filename)) == false)
     {
@@ -154,7 +162,11 @@ void MusicInformation::startMusic()
                 m_fast_filename.c_str());
         return;
     }
+#ifdef XODK
+    m_fast_music= new MusicNull();
+#else
     m_fast_music= new MusicOggStream();
+#endif
 
     if((m_fast_music->load(m_fast_filename)) == false)
     {

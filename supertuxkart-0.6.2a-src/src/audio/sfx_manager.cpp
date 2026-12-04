@@ -23,6 +23,9 @@
 #include <stdexcept>
 #include <algorithm>
 
+#ifdef XODK
+#  include "xbox/audio_null.hpp"
+#else
 #ifdef __APPLE__
 #  include <OpenAL/al.h>
 #  include <OpenAL/alc.h>
@@ -30,8 +33,8 @@
 #  include <AL/al.h>
 #  include <AL/alc.h>
 #endif
-
 #include "audio/sfx_openal.hpp"
+#endif
 #include "user_config.hpp"
 #include "file_manager.hpp"
 #include "race_manager.hpp"
@@ -63,10 +66,12 @@ SFXManager::~SFXManager()
     }   // for i in m_all_sfx
 
     //the unbuffer all of the buffers
+#ifndef XODK
     for(unsigned int ii = 0; ii != m_sfx_buffers.size(); ii++)
     {
         alDeleteBuffers(1, &(m_sfx_buffers[ii]));
     } 
+#endif
 }   // ~SFXManager
 
 //----------------------------------------------------------------------------
@@ -146,6 +151,7 @@ void SFXManager::loadSingleSfx(const lisp::Lisp* lisp,
 
     std::string path = file_manager->getSFXFile(wav);
 
+#ifndef XODK
     alGenBuffers(1, &(m_sfx_buffers[item]));
     if (!checkError("generating a buffer")) return;
 
@@ -191,6 +197,7 @@ void SFXManager::loadSingleSfx(const lisp::Lisp* lisp,
     if (!checkError("buffering data")) return;
 
     SDL_FreeWAV(data);
+#endif
 
 }   // loadSingleSfx
 
@@ -207,7 +214,12 @@ SFXBase *SFXManager::newSFX(SFXType id)
     if(race_manager->getNumLocalPlayers() < 2)
         positional = m_sfx_positional[id]!=0;
 
+#ifdef XODK
+    (void)positional;
+    SFXBase *p=new SFXNull();
+#else
     SFXBase *p=new SFXOpenAL(m_sfx_buffers[id], positional, m_sfx_rolloff[id], m_sfx_gain[id]);
+#endif
     m_all_sfx.push_back(p);
     return p;
 }   // newSFX
@@ -264,6 +276,10 @@ void SFXManager::resumeAll()
 //----------------------------------------------------------------------------
 bool SFXManager::checkError(const std::string &context)
 {
+#ifdef XODK
+    (void)context;
+    return true;
+#else
     // Check (and clear) the error flag
     int error = alGetError();
 
@@ -274,11 +290,16 @@ bool SFXManager::checkError(const std::string &context)
         return false;
     }
     return true;
+#endif
 }   // checkError
 
 //-----------------------------------------------------------------------------
 const std::string SFXManager::getErrorString(int err)
 {
+#ifdef XODK
+    (void)err;
+    return std::string("UNKNOWN");
+#else
     switch(err)
     {
         case AL_NO_ERROR:          return std::string("AL_NO_ERROR"         );
@@ -289,6 +310,7 @@ const std::string SFXManager::getErrorString(int err)
         case AL_OUT_OF_MEMORY:     return std::string("AL_OUT_OF_MEMORY"    );
         default:                   return std::string("UNKNOWN");
     };
+#endif
 }   // getErrorString
 
 //-----------------------------------------------------------------------------

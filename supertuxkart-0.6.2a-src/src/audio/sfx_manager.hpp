@@ -21,7 +21,10 @@
 #define HEADER_SFX_MANAGER_HPP
 
 #include <vector>
-#ifdef __APPLE__
+#ifdef XODK
+// No OpenAL on the Xbox: only the buffer handles' type is kept (src/xbox/audio_null.hpp).
+typedef unsigned int ALuint;
+#elif defined(__APPLE__)
 #  include <OpenAL/al.h>
 #else
 #  include <AL/al.h>
