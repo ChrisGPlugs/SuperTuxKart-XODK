@@ -4,6 +4,7 @@
 
 #include <xodk/console/saves.hpp>
 #include <xodk/runtime/memory.hpp>
+#include <xodk/graphics/gpu.hpp>
 
 #include <SDL3/SDL_timer.h>
 
@@ -52,6 +53,19 @@ float freeMegabytes()
     return xodk::runtime::memory::GetAvailableMemoryBytes() / (1024.0f * 1024.0f);
 }   // freeMegabytes
 
+static std::vector<std::string> &testFlags()
+{
+    static std::vector<std::string> flags;
+    return flags;
+}
+
+bool testFlag(const char *name)
+{
+    for (const std::string &f : testFlags())
+        if (f == name) return true;
+    return false;
+}
+
 std::vector<char*> testArguments(char *argv0, const char *args)
 {
     static std::vector<std::string> words;
@@ -72,6 +86,12 @@ std::vector<char*> testArguments(char *argv0, const char *args)
     printf("STK: test arguments:");
     for (std::string &w : words)
     {
+        if (w.compare(0, 7, "--xodk-") == 0)
+        {
+            testFlags().push_back(w.substr(7));
+            printf(" %s", w.c_str());
+            continue;
+        }
         argv.push_back(&w[0]);
         printf(" %s", w.c_str());
     }
@@ -86,7 +106,13 @@ void logStage(const char *name)
         printf("STK: BOOT: free %.1f MB of %.1f MB\n", freeMegabytes(),
                xodk::runtime::memory::GetTotalMemoryBytes() / (1024.0f * 1024.0f));
     else
-        printf("STK: stage %s: free %.1f MB, at %.1f s\n", name, freeMegabytes(), SDL_GetTicks() / 1000.0);
+    {
+        // The GPU heap (textures, buffers) keeps freed space for its next allocations and gives memory back to the
+        // system only in whole 1 MB regions, so "free" alone does not show texture memory that was freed.
+        xodk::graphics::gpu::MemoryStatistics gpu = xodk::graphics::gpu::GetMemoryStatistics();
+        printf("STK: stage %s: free %.1f MB, GPU heap %.1f of %.1f MB used, at %.1f s\n", name, freeMegabytes(),
+               gpu.usedBytes / 1048576.0, gpu.reservedBytes / 1048576.0, SDL_GetTicks() / 1000.0);
+    }
     fflush(stdout);
 }   // logStage
 

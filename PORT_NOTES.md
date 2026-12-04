@@ -309,12 +309,43 @@ NULL and the pool's constructor wrote through it.
 | xr591 | 7.6 s | 5.0 MB | 40-43 fps |
 | startrack (the heaviest) | 13.6 s | **2.4 MB** | 47-49 fps |
 
-- **Open: startrack leaves 2.4 MB free.** Free memory also drifts down slowly during a race (0.3 MB in 30 s on
+- **Was open, now improved (next section): startrack left 2.4 MB free.** Free memory also drifts down slowly during a race (0.3 MB in 30 s on
   lighthouse, probably skidmarks and history recording). A full race there may run out. The main lever is loading only
   the karts in the race instead of all eleven (11.4 MB at start), but that changes the kart-selection screen, so it
   waits for a decision.
 - xemu's frame rates say nothing about the console.
 - Not yet tested: a race started from the menu with the controller, which belongs to Phase 3 (the controller map).
+
+## Only the racing karts' textures during a race (option 3, chosen by the user)
+
+STK loads all eleven karts at start, so the kart-selection screen can turn any of them in 3D. The menus keep them
+all, but a race does not need them.
+- **During a race:** `World::init` calls `XboxKartTextures::keepOnly` (`src/xbox/kart_textures.cpp`) before the track
+  loads. It frees the GL images of the textures that come from a `karts/` folder and that no kart in the race uses,
+  then calls `glFinish` so XODK releases them before the track's textures load.
+- **Back to the menus:** `CharSel`'s constructor calls `restoreAll`, which loads those images again from their files.
+  The kart-selection screen looks and behaves as before.
+- **Not touched:** kart models, physics sizes (computed once at load), icons and shadows.
+- **Safety net:** if a race ever starts without passing through kart selection, `keepOnly` also reloads any freed
+  texture a racing kart needs.
+- **PLIB:** gains `ssgTexture::unloadImage`, `reloadImage` and `isImageLoaded` in a `UL_XODK` branch. The reload uses
+  the same steps as the constructor that loads from a file.
+
+**Measured in xemu:**
+- **What is freed:** 2.7-4.8 MB of the GPU heap, depending on the karts in the race (the AI karts are random). The
+  big ones are the 1024x1024 skins of hexley2, wilber2 and elephpant (1.3 MB each as DXT5) and puffy (0.7 MB).
+- **How it shows:** the "free" figure rises less than that, because XODK's GPU heap gives memory back to the system
+  only in whole 1 MB regions. The track's textures reuse the space, so the stage markers now also print the GPU
+  heap's used and reserved size.
+- **Startrack:** 5.2-6.5 MB free at `race: ready`, against 2.4 MB before. Lighthouse: 18.5 MB.
+- **Reload test** (`make STK_ARGS=-N,--track,lighthouse,--xodk-kart-texture-test`): 5 s into the race, every freed
+  texture is reloaded (10 of 10, 4.8 MB back), then freed again (4.8 MB). The race keeps running.
+- **Reload limit:** a 1024x1024 RGBA texture needs about 5.3 MB of CPU memory for a moment while PLIB builds its
+  mipmaps and XODK compresses it. The same test on startrack (6.5 MB free mid-race) ran out of memory. In real play
+  the reload happens on the kart-selection screen after the track has been freed (about 20 MB free), so this limit
+  applies only to the test.
+- **Not tested:** the real menu path after a race (results → kart selection) needs controller input, which is Phase
+  3. The added load time on the kart-selection screen needs a console.
 
 ## XODK pitfalls found
 

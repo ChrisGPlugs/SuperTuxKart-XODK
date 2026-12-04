@@ -190,6 +190,28 @@ void ssgTexture::free_handle ()
 }
 
 
+#ifdef UL_XODK
+void ssgTexture::unloadImage ()
+{
+  if ( filename != NULL && own_handle )
+    free_handle () ;
+}
+
+
+void ssgTexture::reloadImage ()
+{
+  if ( filename == NULL || handle != 0 )
+    return ;
+  /* The same steps as the constructor that loads from a file. */
+  alloc_handle () ;
+  ssgTextureInfo info ;
+  ssgLoadTexture( filename, &info ) ;
+  has_alpha = (info.alpha != 0) ;
+  setDefaultGlParams(wrapu, wrapv, mipmap);
+}
+#endif
+
+
 void ssgTexture::setHandle ( GLuint _handle )
 {
   free_handle () ;

@@ -50,6 +50,9 @@
 #include "utils/constants.hpp"
 #include "utils/translation.hpp"
 #include "xbox/xbox_platform.hpp"
+#ifdef XODK
+#  include "xbox/kart_textures.hpp"
+#endif
 
 #if defined(WIN32) && !defined(__CYGWIN__)
 #  define snprintf  _snprintf
@@ -86,6 +89,14 @@ void World::init()
         throw std::runtime_error(msg.str());
     }
 
+#ifdef XODK
+    {
+        std::vector<std::string> racing_karts;
+        for(unsigned int i=0; i<race_manager->getNumKarts(); i++)
+            racing_karts.push_back(race_manager->getKartName(i));
+        XboxKartTextures::keepOnly(racing_karts);
+    }
+#endif
     XODK_STAGE("race: world created");
     // Create the physics
     m_physics = new Physics();

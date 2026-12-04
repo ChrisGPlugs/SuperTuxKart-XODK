@@ -738,6 +738,13 @@ public:
   bool hasAlpha () const { return has_alpha ; }
 
   GLuint getHandle () { return handle ; }
+#ifdef UL_XODK
+  /* XODK (SuperTuxKart port): free the GL image of a texture loaded from a file, and load it again later. Until
+     reloadImage(), the texture's handle is 0 (no texture). */
+  bool isImageLoaded () const { return handle != 0 ; }
+  void unloadImage () ;
+  void reloadImage () ;
+#endif
 
   /*
     WARNING - setHandle() IS DEPRECATED

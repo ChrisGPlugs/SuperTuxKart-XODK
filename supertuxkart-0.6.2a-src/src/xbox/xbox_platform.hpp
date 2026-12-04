@@ -28,6 +28,8 @@ namespace XboxPlatform
     void frameShown(bool main_menu_active);
     /** argv for built-in test arguments (make STK_ARGS=...): argv0, the words of args, then NULL. */
     std::vector<char*> testArguments(char *argv0, const char *args);
+    /** True when the test arguments had --xodk-<name> (those are taken out before STK reads the rest). */
+    bool testFlag(const char *name);
     /** Free memory, in MB. */
     float freeMegabytes();
 }
