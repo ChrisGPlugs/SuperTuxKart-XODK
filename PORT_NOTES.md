@@ -580,6 +580,36 @@ Results (xemu, serial kernel):
   - Quit: `STK: quit: back to the dashboard`, then a quick boot, no crash.
   - Not tested: OXOS's 1 s reset with its toast (the extension) during a race. The next console run will show it.
 
+## Fonts: Cantarell, as in STK 1.5 (requested by the user, 2026-12-04)
+- **Before:** STK 0.6 draws all text with PLIB texture fonts (TXF), and loaded `DomesticMannersLatin1.txf` (512x512,
+  153 characters) twice, as two separate textures for the menus (`font_gui`) and the race screen (`font_race`).
+- **The font:**
+  - STK 1.5 uses Cantarell for text and Sigmar One for the HUD's digits (`data/stk_config.xml`, `fonts-list`).
+  - The user chose Cantarell everywhere: a second font would cost another texture in races, which had 2.8 MB free on
+    startrack.
+  - `third_party/fonts/Cantarell-Regular.otf` is Cantarell 0.303 from stk-code's tag `1.5`, with SHA-256 in its
+    README.
+  - **Licence:** SIL OFL 1.1, copyright 2019 The Cantarell Project Authors, with no Reserved Font Name. stk-code's
+    OFL file carries Sigmar One's copyright header, so `third_party/fonts/OFL.txt` has Cantarell's own notice from
+    the font's name table. The disc carries it as `data/fonts/Cantarell-OFL.txt`.
+- **The conversion** (`tools/make_txf.py`, run by `tools/stage_data.py` when its inputs change; upstream data is
+  untouched):
+  - It draws each character of `DomesticMannersLatin1.txf` with FreeType (Pillow) at the largest size that packs
+    into 512x512 with a 3-texel margin for PLIB's mipmaps: 58 px, 153 glyphs.
+  - It writes PLIB's byte-format TXF.
+  - **Size:** PLIB scales text by the header's height. Matching the old font's capital height made text 26% wider,
+    and the menus and HUD are laid out for the old widths. So the height (57) is chosen to match the old font's
+    average letter width. Strings now take 95-101% of their old width ("Single Player" 5.84 vs 6.12 heights,
+    "0:42.7" 2.84 vs 2.80).
+  - `make_txf.py --preview OUT.png A.txf B.txf` reads TXF files back and draws sample text, for checking without a
+    console (xemu offscreen takes no pictures).
+- **In the code** (`gui/font.cpp`, under XODK): both `Font`s use `Cantarell-Latin1.txf` and share one `fntTexFont`.
+- **Results in xemu:**
+  - The font loads with no PLIB warning; menus, a race, pause and resume all ran.
+  - At the main menu 23.4 MB is free (22.4 before) and the GPU heap has 20.0 MB used (20.6 before): the second copy
+    of the font is gone.
+- **Not checked:** how it looks on screen (layout, legibility at STK's small sizes). The console run will show it.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
