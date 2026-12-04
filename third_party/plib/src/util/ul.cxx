@@ -29,6 +29,11 @@
 
 #ifdef UL_MSVC
 #include <direct.h>
+#elif defined(UL_XODK)
+/* XODK v0.1.7 declares opendir() and readdir() but does not implement them:
+   its MSVC-style _findfirst() lists folders instead. */
+#include <io.h>
+#include <stdint.h>
 #else
 #include <dirent.h>
 #endif
@@ -48,6 +53,11 @@ struct _ulDir
 #ifdef UL_MSVC
   WIN32_FIND_DATA data ;
   HANDLE hFind ;
+  bool first ;
+  bool done ;
+#elif defined(UL_XODK)
+  struct _finddata_t data ;
+  intptr_t search ;
   bool first ;
   bool done ;
 #else
@@ -88,6 +98,22 @@ ulDir* ulOpenDir ( const char* dirname )
       delete dir;
       dir = NULL;
     }
+#elif defined(UL_XODK)
+    char search[UL_NAME_MAX+3];
+    strcpy(search,dirname);
+    int len = strlen(search);
+    if ( len>0 && strchr("/\\",search[len-1]) )
+      search[len-1] = 0;
+    strcat(search,"/*");
+
+    dir->first = true;
+    dir->done = false;
+    dir->search = _findfirst(search, &dir->data);
+    if (dir->search == -1)
+    {
+      delete dir;
+      dir = NULL;
+    }
 #else
     dir->dirp = opendir(dirname) ;
 
@@ -115,6 +141,15 @@ ulDirEnt* ulReadDir ( ulDir* dir )
     return NULL ;
 
   strcpy( dir->curr.d_name, dir->data.cFileName ) ;
+#elif defined(UL_XODK)
+  if ( dir->first )
+    dir->first = false ;
+  else if ( !dir->done && _findnext(dir->search,&dir->data) != 0 )
+    dir->done = true ;
+  if ( dir->done )
+    return NULL ;
+
+  strcpy( dir->curr.d_name, dir->data.name ) ;
 #else
   struct dirent* direntp = readdir( dir->dirp );
   if ( !direntp )
@@ -126,6 +161,8 @@ ulDirEnt* ulReadDir ( ulDir* dir )
   //determine if this entry is a directory
 #ifdef UL_MSVC
   dir->curr.d_isdir = ( dir->data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ) != 0;
+#elif defined(UL_XODK)
+  dir->curr.d_isdir = ( dir->data.attrib & _A_SUBDIR ) != 0;
  #else
   char path[ 1000 + UL_NAME_MAX+1 ];
   sprintf( path, "%s/%s", dir->dirname, dir->curr.d_name );
@@ -147,6 +184,8 @@ void ulCloseDir ( ulDir* dir )
   {
 #ifdef UL_MSVC
     FindClose(dir->hFind);
+#elif defined(UL_XODK)
+    _findclose(dir->search);
 #else
     closedir ( dir->dirp ) ;
 #endif

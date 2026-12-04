@@ -50,7 +50,13 @@
 *                      *
 \**********************/
 
-#if defined(__CYGWIN__)
+#if defined(XODK)
+
+/* The original Xbox with XODK: _WIN32 is defined there, but titles have no
+   <windows.h>; the C library is POSIX (picolibc). */
+#define UL_XODK      1
+
+#elif defined(__CYGWIN__)
 
 #define UL_WIN32     1
 #define UL_CYGWIN    1    /* Windoze AND Cygwin. */
@@ -114,6 +120,11 @@
 #ifdef UL_CYGWIN
 #include <unistd.h>
 #define  UL_WGL     1
+#endif
+
+#ifdef UL_XODK
+#include <unistd.h>
+#include <fcntl.h>
 #endif
 
 #ifdef UL_BEOS
@@ -690,6 +701,24 @@ public:
 
     delete handle ;
   }
+} ;
+
+#  elif defined (UL_XODK)
+
+/*
+  XODK: titles are linked whole, there is nothing to load.
+*/
+
+class ulDynamicLibrary
+{
+public:
+
+  ulDynamicLibrary ( const char *libname )
+  {
+    ulSetError ( UL_WARNING, "ulDynamicLibrary: %s: no dynamic libraries on XODK\n", libname ) ;
+  }
+
+  void *getFuncAddress ( const char * ) { return NULL ; }
 } ;
 
 #  else

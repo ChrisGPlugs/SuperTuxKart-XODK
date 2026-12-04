@@ -52,7 +52,7 @@ void ulSetError ( enum ulSeverity severity, const char *fmt, ... )
        _ulSeverityText[ severity ], _ulErrorBuffer ) ;
     if ( severity == UL_FATAL )
     {
-#ifdef WIN32
+#if defined(WIN32) && !defined(XODK)
       // A Windows user that does not start the program from the command line
       // will not see output to stderr
       ::MessageBox(0, _ulErrorBuffer, "fatal error!:", 0);

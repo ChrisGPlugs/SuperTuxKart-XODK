@@ -219,7 +219,7 @@ int ssgSaveASC ( const char *filename, ssgEntity *ent )
   if(calledByTheHuman)
     if(save_scale!=1.0f)
     {
-#ifdef WIN32
+#if defined(WIN32) && !defined(XODK)
       char temp[999];
       sprintf(temp, "Applying a scale factor of %f", save_scale);
       ::MessageBox(0, temp, "For your info:", 0);

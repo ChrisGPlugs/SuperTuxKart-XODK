@@ -28,7 +28,7 @@
 #  include <agl.h>
 #elif defined(UL_MAC_OSX)
 #  include <OpenGL/CGLCurrent.h>
-#elif defined(UL_WIN32)
+#elif defined(UL_WIN32) || defined(UL_XODK)
    /* Nothing */
 #else
 #  include <GL/glx.h>
@@ -36,7 +36,7 @@
 
 static bool glIsValidContext ( void )
 {
-#if defined(CONSOLE)
+#if defined(CONSOLE) || defined(UL_XODK)
   return true ;
 #elif defined(UL_WIN32)
   return ( wglGetCurrentContext () != NULL ) ;
