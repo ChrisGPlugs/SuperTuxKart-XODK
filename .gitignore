@@ -2,3 +2,4 @@ build/
 *.iso
 /local.mk
 .vscode/
+__pycache__/
