@@ -52,6 +52,34 @@ float freeMegabytes()
     return xodk::runtime::memory::GetAvailableMemoryBytes() / (1024.0f * 1024.0f);
 }   // freeMegabytes
 
+std::vector<char*> testArguments(char *argv0, const char *args)
+{
+    static std::vector<std::string> words;
+    words.clear();
+    std::string word;
+    for (const char *c = args; ; c++)
+    {
+        if (*c == 0 || *c == ' ')
+        {
+            if (!word.empty()) words.push_back(word);
+            word.clear();
+            if (*c == 0) break;
+        }
+        else
+            word += *c;
+    }
+    std::vector<char*> argv(1, argv0);
+    printf("STK: test arguments:");
+    for (std::string &w : words)
+    {
+        argv.push_back(&w[0]);
+        printf(" %s", w.c_str());
+    }
+    printf("\n");
+    argv.push_back(nullptr);
+    return argv;
+}   // testArguments
+
 void logStage(const char *name)
 {
     if (std::strcmp(name, "BOOT") == 0)

@@ -29,7 +29,12 @@ PLIB_SOURCES := $(wildcard $(PLIB)/src/util/*.cxx $(PLIB)/src/sg/*.cxx $(PLIB)/s
 XODK_SOURCES := $(STK_SOURCES) $(BULLET_SOURCES) $(PLIB_SOURCES)
 
 PORT_DEFINES := -DVERSION=\"0.6.2a\" -DPACKAGE=\"supertuxkart\" -DBT_NO_PROFILE
-XODK_CXXFLAGS_EXTRA := $(PORT_DEFINES) -I$(CURDIR)/$(STK)/xbox/compat -I$(CURDIR)/$(STK)/xbox/enet_offline -I$(CURDIR)/$(STK) -I$(CURDIR)/$(STK)/bullet/src \
+# A test build: make STK_ARGS="-N --track jungle --numkarts 4" builds those arguments in (an Xbox title has no command
+# line), e.g. to start a race at boot. Commas also separate them (STK_ARGS=-N,--track,jungle, for xodk-run.sh's
+# --make-args). They go in build/generated/stk_args.h, rewritten only when they change.
+STK_ARGS ?=
+stk_comma := ,
+XODK_CXXFLAGS_EXTRA := $(PORT_DEFINES) -I$(CURDIR)/build/generated -I$(CURDIR)/$(STK)/xbox/compat -I$(CURDIR)/$(STK)/xbox/enet_offline -I$(CURDIR)/$(STK) -I$(CURDIR)/$(STK)/bullet/src \
     -I$(CURDIR)/$(PLIB) -I$(CURDIR)/$(PLIB)/plib
 
 include $(XODK_SDK)/xodk.mk
@@ -49,3 +54,11 @@ stage-data:
 	@mkdir -p $(XBOX_DIR) && ln -sfn $(STAGE_DATA) $(XBOX_DIR)/data
 all: stage-data
 $(ISO): stage-data
+
+STK_ARGS_HEADER := $(CURDIR)/build/generated/stk_args.h
+.PHONY: stk-args-header
+stk-args-header:
+	@mkdir -p $(dir $(STK_ARGS_HEADER))
+	@printf '%s\n' $(if $(strip $(STK_ARGS)),'#define XODK_STK_ARGS "$(subst $(stk_comma), ,$(subst ",,$(STK_ARGS)))"','/* no built-in arguments */') > $(STK_ARGS_HEADER).new
+	@cmp -s $(STK_ARGS_HEADER).new $(STK_ARGS_HEADER) && rm $(STK_ARGS_HEADER).new || mv $(STK_ARGS_HEADER).new $(STK_ARGS_HEADER)
+$(BUILD)/objects/$(STK)/main.cpp.o: stk-args-header

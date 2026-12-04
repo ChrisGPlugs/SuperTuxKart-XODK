@@ -70,6 +70,10 @@
 #include "karts/kart.hpp"
 #include "network/network_manager.hpp"
 #include "xbox/xbox_platform.hpp"
+#ifdef XODK
+#  include <vector>
+#  include "stk_args.h"
+#endif
 #include "tracks/track.hpp"
 #include "tracks/track_manager.hpp"
 #include "utils/translation.hpp"
@@ -525,6 +529,12 @@ int main(int argc, char *argv[] )
 #endif
         InitTuxkart();
 
+#if defined(XODK) && defined(XODK_STK_ARGS)
+        // A test build (make STK_ARGS="..."): an Xbox title has no command line, so the arguments are built in.
+        std::vector<char*> xodk_argv = XboxPlatform::testArguments(argv[0], XODK_STK_ARGS);
+        argc = (int)xodk_argv.size() - 1;
+        argv = xodk_argv.data();
+#endif
         //handleCmdLine() needs InitTuxkart() so it can't be called first
         if(!handleCmdLine(argc, argv)) exit(0);
         

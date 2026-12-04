@@ -13,6 +13,7 @@
 #ifdef XODK
 
 #include <string>
+#include <vector>
 
 namespace XboxPlatform
 {
@@ -25,6 +26,8 @@ namespace XboxPlatform
     void logStage(const char *name);
     /** Called after each frame is shown: prints READY on the first main-menu frame and the per-second line. */
     void frameShown(bool main_menu_active);
+    /** argv for built-in test arguments (make STK_ARGS=...): argv0, the words of args, then NULL. */
+    std::vector<char*> testArguments(char *argv0, const char *args);
     /** Free memory, in MB. */
     float freeMegabytes();
 }

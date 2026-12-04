@@ -8,7 +8,7 @@ Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept c
 |---|---|---|---|
 | 0 Import and baseline | done | n/a | n/a |
 | 1 It builds | **done**: links clean, `default.xbe` 3.2 MB; 93 warnings, every one explained below | not run yet | everything |
-| 2 Boots to the menu | **done in xemu**: READY at the main menu after 17.8 s, 22.9 MB free, a steady 60 fps on the menu. Textures are DXT-compressed on upload | boot, paths, saves, stage markers, memory, menu frame rate | everything; above all DXT image quality and load time (stb_dxt on the 733 MHz CPU) |
+| 2 Boots to the menu | **done in xemu**: READY at the main menu after 17.8 s, 22.9 MB free, a steady 60 fps on the menu. Textures are DXT-compressed on upload. The crash at race start (Bullet's 41 MB of pools) is fixed: races load on lighthouse, xr591 and startrack | boot, paths, saves, stage markers, memory, menu frame rate | everything; above all DXT image quality and load time (stb_dxt on the 733 MHz CPU) |
 | 3 One race, input, audio | not started | | |
 | 4 Speed | not started | | |
 | 5 Split-screen, IGR, saves (ask first) | not started | | |
@@ -270,6 +270,51 @@ STK: fps 60.0 frame 16.7 ms free 22.9 MB     (ten seconds of these, memory stead
 - **Not seen yet:** a picture. xemu takes no screenshots offscreen, so the image quality of DXT (banding, alpha edges
   on the menu and kart textures) has not been looked at. It needs `--window` or a console.
 - A frame rate on the menu only. Races are Phase 3 and 4.
+
+## Phase 2 follow-up: the crash at race start
+
+**Reported:** the game crashed in xemu when a race was started from the menu.
+
+**Reproduced** with a test build that starts a race at boot: `make STK_ARGS=-N,--track,lighthouse` builds those
+arguments in (an Xbox title has no command line; commas or spaces separate them). New serial markers cover race
+loading: `race: world created`, `physics`, `items`, `track loaded`, `karts created`, `ready`.
+```
+STK: stage race: world created: free 23.1 MB
+*** unhandled exception 0xc0000005 at 0x8edd3 (vector 14, error 0x2, address 0x0)
+```
+`llvm-symbolizer-21 --obj=build/bin/main.exe 0x8edd3`: `btPoolAllocator::btPoolAllocator`, called from
+`btDefaultCollisionConfiguration` in `Physics::Physics()`.
+
+**Cause:** Bullet 2.68 allocates its pools up front:
+- 65535 persistent manifolds at 496 bytes each on i386 (31 MB);
+- 65535 collision algorithms at 80 bytes (5 MB);
+- a 5 MB stack allocator.
+
+That is 41 MB. A PC only pays for the pages it touches, but the Xbox commits all of it, so `btAlignedAlloc` returned
+NULL and the pool's constructor wrote through it.
+
+**Fix (fit to the hardware, no behaviour change):** under `XODK`, `btDefaultCollisionConfiguration.cpp` uses
+1024-entry pools and a 1 MB stack allocator.
+- Both pools fall back to `btAlignedAlloc` when full (`btCollisionDispatcher.cpp`), so their size changes nothing in
+  the simulation.
+- The stack allocator serves only GJK/EPA, which is bounded by 256 EPA iterations (about 120 KB a call, freed per
+  block). It has no fallback, so 1 MB leaves a wide margin.
+- Physics constants, AI and gameplay are unchanged.
+
+**After the fix, in xemu** (one player against the default AI karts, no input, 15-30 s of racing):
+
+| Track | Load to `race: ready` | Free at `race: ready` | Frame rate |
+|---|---|---|---|
+| lighthouse | 1.2 s after the menu data | 15.8 MB | 19-35 fps at the start, then 60 |
+| xr591 | 7.6 s | 5.0 MB | 40-43 fps |
+| startrack (the heaviest) | 13.6 s | **2.4 MB** | 47-49 fps |
+
+- **Open: startrack leaves 2.4 MB free.** Free memory also drifts down slowly during a race (0.3 MB in 30 s on
+  lighthouse, probably skidmarks and history recording). A full race there may run out. The main lever is loading only
+  the karts in the race instead of all eleven (11.4 MB at start), but that changes the kart-selection screen, so it
+  waits for a decision.
+- xemu's frame rates say nothing about the console.
+- Not yet tested: a race started from the menu with the controller, which belongs to Phase 3 (the controller map).
 
 ## XODK pitfalls found
 
