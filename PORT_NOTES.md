@@ -1135,10 +1135,13 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
 - **The menu backgrounds stretch** over the screen, as upstream's (the user's choice: cropping cut the title picture's
   logo, and bars at the sides were not wanted). The loading picture keeps its shape between black bars
   (`xbox/loading_screen.cpp`).
-- **720x480 memory.** It takes 0.9 MB more than 640x480 (XODK's table). Separately, a console with the HD AV pack and
-  480p on starts the game with 2.1 MB less free (54.0 against 56.1 MB at boot, even at 640x480). With both, tuxtollway
-  had 3.0-3.4 MB free after loading and ran out of memory in one race of two (`std::bad_alloc`); at 640x480 on the
-  same settings it had 3.9 MB. So 720x480 is offered on 128 MB consoles only for now.
+- **720x480 memory.** It takes 0.9 MB more than 640x480 (XODK's table). tuxtollway at 720x480 on 64 MB ran out of
+  memory (`std::bad_alloc`) in two of four races and fell to 0.4 MB free in a third; 2.0-4.5 MB free after loading.
+  So 720x480 is offered on 128 MB consoles only.
+- **Free memory at the start varies by 2.1 MB** (56.1 or 54.0 MB at `STK: BOOT` on 64 MB), cause unknown. Not the AV
+  pack or the video settings: fresh boots with every combination (none, 480p, 720p, both, widescreen) gave 56.1 MB
+  with one disc image; another image, from fresh state, gave 54.0 in both runs. The game's code is the same. Worth
+  narrowing down (it decides whether tuxtollway fits at 640x480 with room to spare: 3.9 against 6.5 MB after loading).
 - xemu shows an anamorphic picture squeezed in its 4:3 window; screenshots were stretched to 16:9 to judge them.
 
 ## XODK pitfalls found
