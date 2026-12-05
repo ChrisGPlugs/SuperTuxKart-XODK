@@ -862,6 +862,7 @@ Results (xemu, serial kernel):
 | startrack, after lighthouse | 59.6 | 51.3 | 85 ms | 0.0% | 4.9 ms | 164 | 5.5 / 5.3 MB |
 - Before the merge: lighthouse 40.9 fps with 11.7% of frames over 33 ms, startrack 44.4 fps with 3.9%.
 - startrack after lighthouse loaded and finished (it ran out of memory twice before).
+- **The user checked on the TV:** the merged karts look right, and the frame rate line at the timer's size reads well.
 - **Open:** startrack's track took 42 s to load (`items` to `track physics mesh`), against about 16-20 s in the
   earlier console runs. This was the first run on the new drive and with gdb attached; the next runs will show
   which.
