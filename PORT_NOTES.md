@@ -117,8 +117,9 @@ kart-selection screen. The memory budget is measured in Phase 2.
 | `tracks/mines/` music | "use this music only for Supertuxkart", CC-SA | The use restriction is not free. We are still STK, so this is probably acceptable. |
 | `sfx/bowling_roll, gp_end, horn, parachute, shoot, engine_small.wav` | CC Sampling Plus 1.0 | Retired by Creative Commons; Debian treats it as non-free. |
 | `music/kart_grand_prix.ogg`, `Lava_Lagoon_2`, `Ethereal_Spectrum`, `KingArthursCastle` | "CC" with no variant named | Unclear. |
+| `Images/Just tux in his kart.png` (the loading screen's Tux; not in 0.6.2a, added by the user) | None named | STK's application icon: identical to stk-code's `data/supertuxkart_256.png` (added 2020-08-16, "Update SuperTuxKart icon files") and the GitHub organisation's avatar. stk-code names no licence or author for it; its `CREDITS` says only "Assets are released under Creative Commons and other licenses". |
 
-These files are all in the official 0.6.2a release. Upstream later replaced several of them. I have not changed or
+These files, except the icon, are all in the official 0.6.2a release. Upstream later replaced several of them. I have not changed or
 removed anything.
 
 ## Decisions
@@ -697,7 +698,8 @@ Results (xemu, serial kernel):
   - The display exists from 2.5 s into the title; then materials take 15 s, karts 10 s, and items and the rest 2 s.
 - **The picture** (`tools/make_loading.py`, run by `stage_data.py`; the source art is untouched):
   - It is composed from the sky, clouds and logo of STK's `st_title_screen.rgb`, and Tux in his kart from
-    `Images/Just tux in his kart.png` (256x256 with transparency, supplied by the user, 2026-12-05).
+    `Images/Just tux in his kart.png` (256x256 with transparency, supplied by the user, 2026-12-05). It is STK's
+    application icon from stk-code (`data/supertuxkart_256.png`); its licence is open (Licences).
   - The first version cut Tux out of `st_title_screen2.rgb`'s green circle instead (a key on greenness inside a
     fitted rim). The user's picture replaced it: more detail, and no keying edges.
   - Tux is drawn 250 pixels high (enlarged from 197), with a soft shadow, and "Loading" in Cantarell above an empty bar slot.
