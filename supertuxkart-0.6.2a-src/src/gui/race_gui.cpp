@@ -989,9 +989,16 @@ void RaceGUI::drawStatusText(const float dt)
             {
                 GLfloat const COLORS[] = { 0.78f, 0.025f, 0.025f, 1.0f };
 
+#ifdef XODK
+                // Halfway between the bottom and upstream's height (200), below the countdown's words.
+                font_race->PrintShadow( _("Penalty time!!"), 80,
+                                       Font::CENTER_OF_SCREEN, 100,
+                                        COLORS );
+#else
                 font_race->PrintShadow( _("Penalty time!!"), 80,
                                        Font::CENTER_OF_SCREEN, 200,
                                         COLORS );
+#endif
             }   // if penalty
         }  // for i < getNumPlayers
     }  // if not RACE_PHASE
