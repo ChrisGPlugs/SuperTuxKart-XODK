@@ -854,6 +854,18 @@ Results (xemu, serial kernel):
   - Stage lines show malloc's use, and `malloc_trim` runs before each race loads. It gave back 0-0.1 MB: the space
     malloc keeps is not at its heap's top.
 
+## Console run after the merge and the memory fixes (2026-12-05, new FATX drive, gdb attached)
+`console-logs/stk-log-5-12-gdb-14-00.txt` (the gdb session's output). Audio on.
+| Race | fps | slowest second | worst frame | frames over 33 ms | scene | draws a frame | free at `ready` / lowest |
+|---|---|---|---|---|---|---|---|
+| lighthouse | 59.2 | 47.4 | 80 ms | 0.0% | 5.2 ms | 177 | 23.0 / 20.6 MB |
+| startrack, after lighthouse | 59.6 | 51.3 | 85 ms | 0.0% | 4.9 ms | 164 | 5.5 / 5.3 MB |
+- Before the merge: lighthouse 40.9 fps with 11.7% of frames over 33 ms, startrack 44.4 fps with 3.9%.
+- startrack after lighthouse loaded and finished (it ran out of memory twice before).
+- **Open:** startrack's track took 42 s to load (`items` to `track physics mesh`), against about 16-20 s in the
+  earlier console runs. This was the first run on the new drive and with gdb attached; the next runs will show
+  which.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
