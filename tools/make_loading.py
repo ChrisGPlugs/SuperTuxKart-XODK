@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Compose the Xbox loading screen from STK's own title art (PORT_NOTES.md, loading screen).
 
-    make_loading.py DATA_DIR FONT OUT.bin [--preview OUT.png]
+    make_loading.py DATA_DIR FONT TUX.png OUT.bin [--preview OUT.png]
 
-The picture is the sky, clouds and logo of textures/st_title_screen.rgb, with Tux driving head-on cut out of the
-green circle of textures/st_title_screen2.rgb, enlarged in the middle, and "Loading" over a slot left for the bar,
+The picture is the sky, clouds and logo of textures/st_title_screen.rgb, with TUX.png (Tux in his kart, with
+transparency: the user's Images/Just tux in his kart.png) in the middle, and "Loading" over a slot left for the bar,
 which the title draws itself (src/xbox/loading_screen.cpp, whose BAR_* constants must match the ones here).
 
 OUT.bin is what the title reads without PLIB, before anything else is loaded: the magic "XLS1", width and height as
@@ -40,86 +40,15 @@ def sky_and_logo(data):
     return canvas
 
 
-def tux(data):
-    """Tux in his kart, head-on, cut out of title screen 2's green circle (a key on greenness), as RGBA."""
-    art = Image.open(os.path.join(data, "textures", "st_title_screen2.rgb")).convert("RGB")
-    box = (0, 700, 300, 1024)
-    crop = art.crop(box)
-    alpha = Image.new("L", crop.size, 0)
-    rgb, a = crop.load(), alpha.load()
-    cx, cy, radius = rim_circle(crop)
-    radius -= 4                                               # inside the light rim
-    for y in range(crop.height):
-        for x in range(crop.width):
-            if (x - cx) ** 2 + (y - cy) ** 2 > radius ** 2:
-                continue
-            r, g, b = rgb[x, y]
-            greenness = g - max(r, b)
-            a[x, y] = 255 if greenness < 12 else 0 if greenness > 50 else round(255 * (50 - greenness) / 38)
-            if greenness > 0:
-                rgb[x, y] = (r, max(r, b), b)                 # no green fringe on the edges
-    alpha = largest_shape(alpha.filter(ImageFilter.MinFilter(3)))
-    crop.putalpha(alpha.filter(ImageFilter.GaussianBlur(0.6)))
-    return crop.crop(crop.getbbox())
+def tux(path):
+    """Tux in his kart, cropped to its opaque part, as RGBA."""
+    picture = Image.open(path).convert("RGBA")
+    return picture.crop(picture.getchannel("A").getbbox())
 
 
-def rim_circle(image):
-    """Centre and radius of the circle's light green rim (99dd99), by a least-squares fit of its pixels."""
-    px = image.load()
-    points = [(x, y) for y in range(image.height) for x in range(image.width)
-              if all(abs(c - t) < 12 for c, t in zip(px[x, y], (0x99, 0xdd, 0x99)))]
-    # x^2 + y^2 = 2ax + 2by + c, solved by the normal equations.
-    sums = [[0.0] * 4 for _ in range(3)]
-    for x, y in points:
-        row, rhs = (2 * x, 2 * y, 1), x * x + y * y
-        for i in range(3):
-            for j in range(3):
-                sums[i][j] += row[i] * row[j]
-            sums[i][3] += row[i] * rhs
-    for i in range(3):                                        # Gauss-Jordan on the 3x4 system
-        pivot = sums[i][i]
-        sums[i] = [v / pivot for v in sums[i]]
-        for k in range(3):
-            if k != i:
-                sums[k] = [vk - sums[k][i] * vi for vk, vi in zip(sums[k], sums[i])]
-    a, b, c = (sums[i][3] for i in range(3))
-    return a, b, (c + a * a + b * b) ** 0.5
-
-
-def largest_shape(alpha):
-    """Only the largest connected opaque area (Tux and the kart): drops bits of palm trees at the circle's edge."""
-    w, h = alpha.size
-    a = alpha.load()
-    seen, best = set(), set()
-    for start in ((x, y) for y in range(h) for x in range(w)):
-        if start in seen or a[start] < 128:
-            continue
-        shape, todo = set(), [start]
-        seen.add(start)
-        while todo:
-            x, y = todo.pop()
-            shape.add((x, y))
-            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                if 0 <= n[0] < w and 0 <= n[1] < h and n not in seen and a[n] >= 128:
-                    seen.add(n)
-                    todo.append(n)
-        if len(shape) > len(best):
-            best = shape
-    out = Image.new("L", alpha.size, 0)
-    o = out.load()
-    for x, y in best:
-        o[x, y] = a[x, y]
-    # Keep the soft edge pixels that touch the shape.
-    for y in range(h):
-        for x in range(w):
-            if 0 < a[x, y] < 128 and any((x + dx, y + dy) in best for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
-                o[x, y] = a[x, y]
-    return out
-
-
-def compose(data, font):
+def compose(data, font, tux_path):
     canvas = sky_and_logo(data)
-    kart = tux(data)
+    kart = tux(tux_path)
     height = 250
     kart = kart.resize((round(kart.width * height / kart.height), height), Image.Resampling.LANCZOS)
     # A soft shadow under the kart, then the kart, centred between the logo and the text.
@@ -139,8 +68,8 @@ def compose(data, font):
     return canvas
 
 
-def compose_file(data, font, out, preview=None):
-    picture = compose(data, font)
+def compose_file(data, font, tux_path, out, preview=None):
+    picture = compose(data, font, tux_path)
     if preview:
         picture.save(preview)
     texture = picture.resize((TEXTURE, TEXTURE), Image.Resampling.LANCZOS)
@@ -157,7 +86,7 @@ def main():
         i = args.index("--preview")
         preview = args[i + 1]
         del args[i:i + 2]
-    if len(args) != 3:
+    if len(args) != 4:
         sys.exit(__doc__)
     compose_file(*args, preview=preview)
 

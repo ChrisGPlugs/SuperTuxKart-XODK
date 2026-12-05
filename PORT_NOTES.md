@@ -696,11 +696,11 @@ Results (xemu, serial kernel):
     the title cannot draw over.
   - The display exists from 2.5 s into the title; then materials take 15 s, karts 10 s, and items and the rest 2 s.
 - **The picture** (`tools/make_loading.py`, run by `stage_data.py`; the source art is untouched):
-  - It is composed from STK's two title screens: the sky, clouds and logo of `st_title_screen.rgb`, and Tux driving
-    head-on from `st_title_screen2.rgb`.
-  - Tux is cut out of that picture's green circle by a key on greenness, inside the circle's rim, which is found
-    by a least-squares fit; only the largest connected shape is kept, which drops bits of palm trees.
-  - It is enlarged to 250 pixels high, with a soft shadow, and "Loading" in Cantarell above an empty bar slot.
+  - It is composed from the sky, clouds and logo of STK's `st_title_screen.rgb`, and Tux in his kart from
+    `Images/Just tux in his kart.png` (256x256 with transparency, supplied by the user, 2026-12-05).
+  - The first version cut Tux out of `st_title_screen2.rgb`'s green circle instead (a key on greenness inside a
+    fitted rim). The user's picture replaced it: more detail, and no keying edges.
+  - Tux is drawn 250 pixels high (enlarged from 197), with a soft shadow, and "Loading" in Cantarell above an empty bar slot.
   - It is stored as `textures/xodk-loading.bin` (786 KB, 512x512 RGB with a 12-byte header), which the title reads
     without PLIB.
 - **In the title** (`src/xbox/loading_screen.cpp`, hooked under XODK):
@@ -713,7 +713,8 @@ Results (xemu, serial kernel):
   - The fill is a yellow-to-orange gradient like the logo's.
   - **Memory:** the texture (about 1 MB of GPU memory) is deleted before the menu. At the main menu the GPU heap is
     the same as before (20.0 MB used) and main memory is 23.2 MB free (23.4 before).
-- **xemu:** 28 pictures in 11.7 s, then menus and a race as before. The console shows how it looks.
+- **xemu:** 28 pictures in 11.7 s, then menus and a race as before; xemu screenshots show the picture and the bar
+  filling. The console shows how it looks on a TV.
 
 ## XODK pitfalls found
 

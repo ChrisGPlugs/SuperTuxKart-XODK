@@ -11,7 +11,8 @@ never edited.
 
 Generated files: fonts/Cantarell-Latin1.txf, from third_party/fonts/Cantarell-Regular.otf by tools/make_txf.py, with
 its licence as fonts/Cantarell-OFL.txt (remade when the font, the reference font or the converter changes); and
-textures/xodk-loading.bin, the start-up loading screen, from the two title screens by tools/make_loading.py.
+textures/xodk-loading.bin, the start-up loading screen, from the title screen and Images/Just tux in his kart.png by
+tools/make_loading.py.
 """
 
 import os
@@ -67,10 +68,10 @@ def generate(source, stage):
     licence = os.path.join(stage, "fonts", "Cantarell-OFL.txt")
     shutil.copy2(os.path.join(FONTS, "OFL.txt"), licence)
     loading = os.path.join(stage, "textures", "xodk-loading.bin")
-    inputs = (font, make_loading.__file__, os.path.join(source, "textures", "st_title_screen.rgb"),
-              os.path.join(source, "textures", "st_title_screen2.rgb"))
+    tux = os.path.join(PORT, "Images", "Just tux in his kart.png")
+    inputs = (font, tux, make_loading.__file__, os.path.join(source, "textures", "st_title_screen.rgb"))
     if not os.path.exists(loading) or os.path.getmtime(loading) < max(os.path.getmtime(p) for p in inputs):
-        make_loading.compose_file(source, font, loading)
+        make_loading.compose_file(source, font, tux, loading)
     return [os.path.relpath(p, stage) for p in (txf, licence, loading)]
 
 
