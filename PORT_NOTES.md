@@ -803,11 +803,34 @@ Results (xemu, serial kernel):
   - Each draw costs about 13 microseconds on the console, and the scene time follows the draw count. Seconds with
     2,200 draws took 28 ms of draws, seconds with 800 took 11 ms. The texture changes are few (about 35 a frame), so
     the draws are many small pieces of the track sharing a handful of textures.
-  - **The next change:** merge the static track's leaves that share a state into larger pieces, in spatial chunks so
-    culling still works, after the physics mesh is built.
+  - **The next change:** merge the leaves that share a state (below).
   - startrack after lighthouse: 1.8 MB free at `ready` and at the lowest, with no crash.
 - **Next:** the user's console runs, then changes where the numbers point (from `PERFORMANCE.md`: 16-bit colour,
   swap interval, draw submission, first-use costs).
+
+## Phase 4: merging draws (2026-12-05)
+- **Where the draws were** (test flag `--xodk-dump-scene`: the scene graph's top-level entries, 5 s into a race): not
+  the track. lighthouse's track model is 24 leaves. Each kart is 427-663 leaves of 5-9 triangles:
+  `KartModel::loadModels` runs PLIB's `ssgStripify`, which turns the model into hundreds of short strips, each its
+  own draw. Strips of one triangle got no display list either (`SSGHelp::createDisplayLists` skips them), so they
+  were drawn from client arrays. 4 karts in view were about 2,100 of the 2,250 draws a frame.
+- **`src/xbox/merge_draws.cpp`:**
+  - `mergeSiblings`, for kart models after `ssgStripify`: in each branch, the leaves that share a state, draw
+    callbacks and face culling become one indexed leaf (`ssgVtxArray`, `GL_TRIANGLES`). They stay in the branch's
+    own space, so the wheels' transforms and anything moving are untouched. Selectors' kids are left alone (they
+    pick by number). Example: tux.ac, 634 leaves into 6.
+  - `mergeTrack`, after the track's physics mesh is built (so the materials of the physics triangles are unchanged):
+    the static leaves are moved into the track's space through plain transforms (no user data: moving textures and
+    physics objects have some) and range selectors that show everything inside the far plane. They are joined by
+    state and cut by place into pieces of about 1,000 triangles, so view culling still works. The originals are
+    freed group by group. lighthouse: 18 of 24 leaves into 11.
+  - **Left as they were in both:** translucent leaves (drawn last, in tree order), leaves without normals or texture
+    coordinates, lines and points, nodes with traversal callbacks or cull traversal off, and everything under
+    selectors, animations, billboards and moving textures.
+  - Normals go through the inverse transpose, without normalising, so lighting is what it was under the transform.
+  - `--xodk-no-merge` (test builds) turns both off, to compare.
+- **xemu, lighthouse:** draws 2,250 to about 80 a frame, scene 40 ms to 3 ms; it now holds 60 fps (the swap waits for
+  the refresh). Screenshots of the start, with and without the merge: the same picture.
 
 ## XODK pitfalls found
 

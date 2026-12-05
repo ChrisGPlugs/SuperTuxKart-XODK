@@ -45,6 +45,7 @@
 #include "utils/string_utils.hpp"
 #ifdef XODK
 #include "xbox/xbox_platform.hpp"
+#include "xbox/merge_draws.hpp"
 #endif
 
 const float Track::NOHIT           = -99999.9f;
@@ -1454,6 +1455,12 @@ void Track::loadTrackModel()
     SSGHelp::MinMax(m_model, &m_aabb_min, &m_aabb_max);
     RaceManager::getWorld()->getPhysics()->init(m_aabb_min, m_aabb_max);
     createPhysicsModel();
+#ifdef XODK
+    // After the physics mesh (built from these leaves and their materials): fewer, larger draws (merge_draws.hpp).
+    // Test builds (STK_ARGS=...,--xodk-no-merge) keep the leaves as they are, to compare.
+    if(!XboxPlatform::testFlag("no-merge"))
+        XboxMergeDraws::mergeTrack(m_model, useFog() ? getFogEnd() : 1000.0f);
+#endif
 }   // loadTrack
 
 //-----------------------------------------------------------------------------

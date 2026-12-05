@@ -24,6 +24,10 @@
 #include "user_config.hpp"
 #include "utils/constants.hpp"
 #include "utils/ssg_help.hpp"
+#ifdef XODK
+#include "xbox/merge_draws.hpp"
+#include "xbox/xbox_platform.hpp"
+#endif
 
 float KartModel::UNDEFINED = -99.9f;
 
@@ -91,6 +95,11 @@ void KartModel::loadModels()
     m_root->ref();
     m_root->addKid(obj);
     ssgStripify(obj);
+#ifdef XODK
+    // ssgStripify leaves hundreds of strips of a few triangles, each its own draw (merge_draws.hpp).
+    if(!XboxPlatform::testFlag("no-merge"))
+        XboxMergeDraws::mergeSiblings(obj, m_model_filename.c_str());
+#endif
     Vec3 min, max;
     SSGHelp::MinMax(obj, &min, &max);
     m_z_offset    = min.getZ();

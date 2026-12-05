@@ -18,6 +18,9 @@
 
 #define _WINSOCKAPI_
 #include <plib/ssg.h>
+#ifdef XODK
+#include "xbox/xbox_platform.hpp"
+#endif
 #include "material_manager.hpp"
 #include "material.hpp"
 #include "camera.hpp"
@@ -133,6 +136,29 @@ void Scene::draw(float dt)
 
     glClear      ( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT ) ;
 
+#ifdef XODK
+    // Test builds (STK_ARGS=...,--xodk-dump-scene): 5 s into the race, the scene graph's top-level entries with their
+    // leaves and triangles, to see what the draws are.
+    static float dump_time = 0;
+    if(XboxPlatform::testFlag("dump-scene") && dump_time >= 0 && (dump_time += dt) > 5.0f)
+    {
+        dump_time = -1;
+        struct Count { static void leaves(ssgEntity *e, int *l, int *t)
+        {
+            if(e->isAKindOf(ssgTypeLeaf())) { (*l)++; *t += ((ssgLeaf*)e)->getNumTriangles(); return; }
+            if(!e->isAKindOf(ssgTypeBranch())) return;
+            for(int k=0; k<((ssgBranch*)e)->getNumKids(); k++) leaves(((ssgBranch*)e)->getKid(k), l, t);
+        } };
+        for(int k=0; k<m_scenegraph->getNumKids(); k++)
+        {
+            ssgEntity *e = m_scenegraph->getKid(k);
+            int l = 0, t = 0;
+            Count::leaves(e, &l, &t);
+            printf("STK: scene %d: %s '%s', %d leaves, %d triangles\n", k, e->getTypeName(),
+                   e->getName() ? e->getName() : "", l, t);
+        }
+    }
+#endif
     for (Cameras::iterator i = m_cameras.begin(); i != m_cameras.end(); ++i)
     {
         (*i)->update(dt);
