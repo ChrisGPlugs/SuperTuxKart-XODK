@@ -831,13 +831,27 @@ Results (xemu, serial kernel):
   `PERFORMANCE.md` suggests for titles drawing from display lists).
 - **Memory, xemu:** 26.5 MB free when the first race starts (21.4 MB before: hundreds of small leaves cost more than a
   few large ones). startrack after lighthouse: 10.5 MB free at `ready` (3.7 MB before), no `GL_OUT_OF_MEMORY`.
-- **Still open: a race leaves memory behind.** malloc had 4.1 MB in use when lighthouse started and 7.1 MB at the same
-  point of the next race. The stage lines now show malloc's use, and `malloc_trim` runs before each race loads (it
-  gave back 0-0.1 MB: the space kept is not at the heap's top).
-- **xemu, lighthouse:** draws 2,250 to about 80 a frame, scene 40 ms to 3 ms; it now holds 60 fps (the swap waits for
-  the refresh). Screenshots of the start, with and without the merge: the same picture.
-- **Console, lighthouse** (with the track merge too): 59.3 fps average, 0% of frames over 33 ms, worst frame 50 ms
-  (41 fps and 12% before); scene 5.3 ms a frame, 188 draws.
+- **Memory a race left behind (found and fixed, xemu):** malloc had 4.1 MB in use when lighthouse started and 7.4 MB at
+  the same point of the next race.
+  - **How:** `src/xbox/alloc_trace.cpp`. In test builds it replaces operator new and delete and records each live
+    allocation's size and caller. With `--xodk-trace-allocations`, as each race after the first loads, it lists by
+    caller what the previous race allocated and never freed. The callers are symbolised against
+    `build/bin/main.exe` with `llvm-symbolizer`. Normal builds leave operator new alone.
+  - **Found:** 2.29 MB still alive from race 1.
+    - **1.9 MB: STK's race history** (`History`). It records each kart's controls, position and rotation for the
+      last 10,000 frames, for replaying a race on a PC (`--history`). The vectors are sized at the first race and
+      kept: 0.5 MB a kart, 3.8 MB with 8 karts. Nothing on the Xbox saves or replays it, so under XODK
+      `initRecording` frees them and records nothing unless `--xodk-history` is given (test builds). No gameplay
+      change.
+    - **300 KB: the particle systems' arrays** (smoke and nitro, 2 a kart). They were made from memory PLIB's arrays
+      don't own (`new sgVec3[]`), so they were never freed; upstream marks it "FIXME LEAK". Fixed unconditionally:
+      the arrays allocate their own memory, full size, and go with the leaf.
+    - **Left:** about 90 KB of display lists of the kart models (kept with the models, rebuilt each race) and the GPU
+      heap's bookkeeping.
+  - **After:** 0.14 MB still alive from race 1. malloc has 5.2 MB in use when the second race starts (7.4 MB before),
+    and 2 MB more is free there.
+  - Stage lines show malloc's use, and `malloc_trim` runs before each race loads. It gave back 0-0.1 MB: the space
+    malloc keeps is not at its heap's top.
 
 ## XODK pitfalls found
 

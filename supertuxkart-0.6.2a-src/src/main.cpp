@@ -70,6 +70,7 @@
 #include "karts/kart.hpp"
 #include "network/network_manager.hpp"
 #include "xbox/xbox_platform.hpp"
+#include "xbox/alloc_trace.hpp"
 #ifdef XODK
 #  include "xbox/loading_screen.hpp"
 #endif
@@ -547,6 +548,8 @@ int main(int argc, char *argv[] )
 #ifdef XODK
         // Test builds (STK_ARGS=--xodk-show-fps): the frame rate in races from the start.
         if(XboxPlatform::testFlag("show-fps")) user_config->m_display_fps = true;
+        // Test builds (STK_ARGS=...,--xodk-trace-allocations): what each race leaves alive (alloc_trace.hpp).
+        if(XboxPlatform::testFlag("trace-allocations")) XboxAllocTrace::start();
 #endif
         
         if (user_config->m_log_errors) //Enable logging of stdout and stderr to logfile

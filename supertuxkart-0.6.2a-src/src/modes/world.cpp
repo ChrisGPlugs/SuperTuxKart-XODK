@@ -50,6 +50,7 @@
 #include "utils/constants.hpp"
 #include "utils/translation.hpp"
 #include "xbox/xbox_platform.hpp"
+#include "xbox/alloc_trace.hpp"
 #ifdef XODK
 #  include "xbox/kart_textures.hpp"
 #endif
@@ -95,6 +96,7 @@ void World::init()
         for(unsigned int i=0; i<race_manager->getNumKarts(); i++)
             racing_karts.push_back(race_manager->getKartName(i));
         XboxKartTextures::keepOnly(racing_karts);
+        XboxAllocTrace::raceLoading();
         XboxPlatform::releaseHeap("race: before loading");
     }
 #endif

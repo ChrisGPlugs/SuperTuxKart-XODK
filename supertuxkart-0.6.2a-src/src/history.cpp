@@ -25,6 +25,7 @@
 #include "karts/kart.hpp"
 #include "modes/world.hpp"
 #include "tracks/track.hpp"
+#include "xbox/xbox_platform.hpp"
 
 History* history = 0;
 
@@ -50,6 +51,22 @@ void History::startReplay()
  */
 void History::initRecording()
 {
+#ifdef XODK
+    // The history is a debugging aid (saved for replays on a PC with --history); on the Xbox nothing saves or replays
+    // it, and its 10,000 frames cost 0.5 MB a kart (1.9 MB for 4 karts), kept from the first race on (PORT_NOTES.md,
+    // Phase 4: memory a race leaves behind). Test builds (STK_ARGS=...,--xodk-history) still record it.
+    if(!XboxPlatform::testFlag("history"))
+    {
+        std::vector<float>().swap(m_all_deltas);
+        std::vector<KartControl>().swap(m_all_controls);
+        std::vector<Vec3>().swap(m_all_xyz);
+        std::vector<btQuaternion>().swap(m_all_rotations);
+        m_current = -1;
+        m_wrapped = false;
+        m_size    = 0;
+        return;
+    }
+#endif
     allocateMemory(stk_config->m_max_history);
     m_current = -1;
     m_wrapped = false;
@@ -88,6 +105,9 @@ void History::update(float dt)
  */
 void History::updateSaving(float dt)
 {
+#ifdef XODK
+    if(m_all_deltas.empty()) return;   // not recording (initRecording)
+#endif
     m_current++;
     if(m_current>=(int)m_all_deltas.size())
     {

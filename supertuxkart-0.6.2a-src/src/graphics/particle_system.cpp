@@ -26,14 +26,23 @@
 #include "scene.hpp"
 #include "utils/vec3.hpp"
 
+// Fix (unconditional, as for the other upstream bugs): the arrays were made from memory given to them (new sgVec3[]),
+// which PLIB's arrays do not own and never free, so every particle system (2 a kart, each race) leaked its arrays.
+// Arrays that allocate their own memory, set to their full size, free it with the leaf.
+template <class Array> static Array *fullArray(int n)
+{
+    Array *array = new Array(n);
+    array->rawSetNum(n);
+    return array;
+}
+
 ParticleSystem::ParticleSystem ( int num, float create_rate, int ttf, float sz)
         : ssgVtxTable(GL_QUADS,
-                      new ssgVertexArray  (num*4, new sgVec3[num*4] ),
-                      new ssgNormalArray  (num*4, new sgVec3[num*4] ),
-                      new ssgTexCoordArray(num*4, new sgVec2[num*4] ),
-                      new ssgColourArray  (num*4, new sgVec4[num*4] )
+                      fullArray<ssgVertexArray>  (num*4),
+                      fullArray<ssgNormalArray>  (num*4),
+                      fullArray<ssgTexCoordArray>(num*4),
+                      fullArray<ssgColourArray>  (num*4)
                      )
-                     //FIXME LEAK: these arrays are never freed!
 {
 #ifdef DEBUG
     setName("particle-system");
