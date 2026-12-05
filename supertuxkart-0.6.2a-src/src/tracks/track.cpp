@@ -83,6 +83,10 @@ Track::~Track()
  */
 void Track::cleanup()
 {
+#ifdef XODK
+    if (m_map_list) glDeleteLists(m_map_list, 1);
+    m_map_list = 0;
+#endif
     delete m_non_collision_mesh;
     delete m_track_mesh;
 
@@ -712,6 +716,26 @@ void Track::draw2Dview (float x_offset, float y_offset) const
     const unsigned int DRIVELINE_SIZE = (unsigned int)m_driveline.size();
 
     glPushAttrib ( GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT );
+#ifdef XODK
+    // The Xbox: the outline doesn't change during a race, but sending its 8 vertices a driveline point each frame cost
+    // about 5 ms of CPU (PORT_NOTES.md, Phase 4: the HUD). It is compiled into a display list the first time and
+    // replayed after that, as upstream's FIXME below suggests. The same commands, so the same picture.
+    if (m_map_list && (m_map_x != x_offset || m_map_y != y_offset))
+    {
+        glDeleteLists(m_map_list, 1);
+        m_map_list = 0;
+    }
+    if (m_map_list)
+    {
+        glCallList(m_map_list);
+        glPopAttrib();
+        return;
+    }
+    m_map_list = glGenLists(1);
+    m_map_x = x_offset;
+    m_map_y = y_offset;
+    if (m_map_list) glNewList(m_map_list, GL_COMPILE_AND_EXECUTE);
+#endif
 
     glEnable ( GL_BLEND );
     glBlendFunc ( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -825,6 +849,9 @@ void Track::draw2Dview (float x_offset, float y_offset) const
     }
     glEnd () ;
 
+#ifdef XODK
+    if (m_map_list) glEndList();
+#endif
     glPopAttrib();
 
 }   // draw2Dview

@@ -130,6 +130,11 @@ public:
     float m_scale_x,        // Scaling to fit track into the size determined by
           m_scale_y;        // track2dWidth/Heightheigth
     bool m_do_stretch;      // 2d track display might be stretched to fit better
+#ifdef XODK
+    // The minimap's outline, compiled once into a display list (draw2Dview), and the place it was compiled for.
+    mutable unsigned int m_map_list = 0;
+    mutable float        m_map_x = 0, m_map_y = 0;
+#endif
 
                        Track             (std::string filename,float w=100,
                                           float h=100, bool stretch=1);

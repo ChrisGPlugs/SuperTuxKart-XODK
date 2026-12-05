@@ -20,6 +20,9 @@
 
 #include "gui/race_gui.hpp"
 
+#include <cstdio>
+#include <cstring>
+
 #include "input.hpp"
 #include "sdldrv.hpp"
 #include "user_config.hpp"
@@ -36,9 +39,36 @@
 #  include "xbox/xbox_platform.hpp"
 #endif
 
+#ifdef XODK
+// Test builds (--xodk-hud-profile): each HUD piece's time, averaged over 120 race frames, for
+// the HUD's cost (PORT_NOTES.md, Phase 4: the HUD).
+namespace
+{
+    enum HudPiece { HUD_SETUP, HUD_POWERUP, HUD_ENERGY, HUD_SPEED, HUD_LAPS, HUD_MESSAGES, HUD_TIMER, HUD_MAP, HUD_FPS,
+                    HUD_ICONS, HUD_REST, HUD_WIDGETS, HUD_PIECES };
+    const char *const HUD_NAMES[HUD_PIECES] = { "setup", "powerup", "energy", "speed", "lap", "messages", "timer",
+                                                "map", "fps", "icons", "rest", "widgets" };
+    unsigned long long g_hud_cycles[HUD_PIECES];
+    unsigned long long g_hud_mark;
+    int g_hud_frames;
+    int g_hud_on = -1;
+    inline void hudLap(HudPiece piece)
+    {
+        if (g_hud_on <= 0) return;
+        unsigned long long now = __builtin_ia32_rdtsc();
+        g_hud_cycles[piece] += now - g_hud_mark;
+        g_hud_mark = now;
+    }
+}
+#  define HUD_LAP(piece) hudLap(piece)
+#else
+#  define HUD_LAP(piece)
+#endif
+
 #undef USE_WIDGET_MANAGER
 #ifdef USE_WIDGET_MANAGER
 #include "gui/widget_manager.hpp"
+
 #endif
 
 
@@ -235,10 +265,28 @@ RaceGUI::handle(GameAction ga, int value)
 //-----------------------------------------------------------------------------
 void RaceGUI::update(float dt)
 {
+#ifdef XODK
+    if (g_hud_on < 0) g_hud_on = XboxPlatform::testFlag("hud-profile") ? 1 : 0;
+    if (g_hud_on) g_hud_mark = __builtin_ia32_rdtsc();
+#endif
     drawStatusText(dt);
     cleanupMessages(dt);
+    HUD_LAP(HUD_REST);
 
     BaseGUI::update( dt );
+    HUD_LAP(HUD_WIDGETS);
+#ifdef XODK
+    if (g_hud_on && RaceManager::getWorld()->isRacePhase() && ++g_hud_frames == 120)
+    {
+        char line[400];
+        int n = snprintf(line, sizeof(line), "STK: hud parts:");
+        for (int i = 0; i < HUD_PIECES; i++)
+            n += snprintf(line + n, sizeof(line) - n, " %s %.2f", HUD_NAMES[i], g_hud_cycles[i] / 733000.0 / 120);
+        printf("%s ms a frame\n", line);
+        memset(g_hud_cycles, 0, sizeof(g_hud_cycles));
+        g_hud_frames = 0;
+    }
+#endif
 }   // update
 
 //-----------------------------------------------------------------------------
@@ -949,6 +997,7 @@ void RaceGUI::drawStatusText(const float dt)
     }  // if not RACE_PHASE
 
 
+    HUD_LAP(HUD_SETUP);
     if ( RaceManager::getWorld()->isRacePhase() )
     {
         KartIconDisplayInfo* info = RaceManager::getWorld()->getKartsDisplayInfo(this);
@@ -989,14 +1038,19 @@ void RaceGUI::drawStatusText(const float dt)
             Kart* player_kart = RaceManager::getWorld()->getLocalPlayerKart(pla);
             drawPowerupIcons(player_kart, offset_x, offset_y,
                                  split_screen_ratio_x, split_screen_ratio_y );
+            HUD_LAP(HUD_POWERUP);
             drawEnergyMeter     (player_kart, offset_x, offset_y,
                                  split_screen_ratio_x, split_screen_ratio_y );
+            HUD_LAP(HUD_ENERGY);
             drawSpeed           (player_kart, offset_x, offset_y,
                                  split_screen_ratio_x, split_screen_ratio_y );
+            HUD_LAP(HUD_SPEED);
             drawLap             (info, player_kart, offset_x, offset_y,
                                  split_screen_ratio_x, split_screen_ratio_y );
+            HUD_LAP(HUD_LAPS);
             drawAllMessages     (player_kart, offset_x, offset_y,
                                  split_screen_ratio_x, split_screen_ratio_y );
+            HUD_LAP(HUD_MESSAGES);
             
             if(player_kart->hasViewBlockedByPlunger())
             {
@@ -1017,7 +1071,9 @@ void RaceGUI::drawStatusText(const float dt)
             }
         }   // next player
         
+        HUD_LAP(HUD_REST);
         drawTimer();
+        HUD_LAP(HUD_TIMER);
         
         if(RaceManager::getWorld()->getPhase() == GO_PHASE ||
            RaceManager::getWorld()->getPhase() == MUSIC_PHASE)
@@ -1026,10 +1082,14 @@ void RaceGUI::drawStatusText(const float dt)
         }
 
             
+        HUD_LAP(HUD_REST);
         drawMap();
+        HUD_LAP(HUD_MAP);
         if ( user_config->m_display_fps ) drawFPS();
+        HUD_LAP(HUD_FPS);
         
         drawPlayerIcons(info);
+        HUD_LAP(HUD_ICONS);
         
     }   // if RACE_PHASE
 

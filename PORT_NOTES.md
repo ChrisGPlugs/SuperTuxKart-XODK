@@ -867,6 +867,19 @@ Results (xemu, serial kernel):
   earlier console runs. This was the first run on the new drive and with gdb attached; the next runs will show
   which.
 
+## Phase 4: the HUD
+- **Measured** with `--xodk-hud-profile` (test builds): `STK: hud parts:` every 120 race frames, each piece's time a
+  frame. In xemu on startrack the HUD took about 8 ms, 5 of them the minimap.
+- **The minimap** (`Track::draw2Dview`) sent the track's outline in immediate mode every frame: a filled strip, the
+  two edges as lines and a point at each joint, 8 vertices a driveline point. Upstream's FIXME there says it should
+  be prebuilt. Under XODK the outline is compiled into a display list the first time it is drawn and replayed after
+  that; it is rebuilt if its place changes and deleted with the track (`Track::cleanup`). The same GL commands, so
+  the same picture (checked in a screenshot). The karts' dots are still drawn each frame.
+- **After (xemu, startrack):** the map 5.0 to 0.2 ms, the HUD 8 to 3.3 ms, the push buffer 106 to 80 KB a frame.
+- **What's left** is text, about 0.1-0.3 ms a string (each `PrintShadow` draws it twice): kart icons 1.0 ms, the
+  frame rate line 0.8 ms (only when shown), lap 0.4, energy meter 0.3, timer 0.3.
+- **Console:** not measured yet.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
