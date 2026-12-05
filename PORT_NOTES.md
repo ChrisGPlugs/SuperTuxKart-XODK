@@ -1072,6 +1072,12 @@ Results (xemu, serial kernel):
 - "Penalty time!!" (STK's early-start penalty) is drawn at y 100 instead of 200, below "Ready!" and "Go!"; its right
   end touches the speedometer's top left corner.
 
+## xemu versions draw 3D differently (2026-12-05)
+- xemu 0.8.136 (the AppImage the workspace used until now) draws the karts' tyres grey; 0.8.139 (Debian package, the
+  app menu's) draws them black, as STK's models are. Same ISO and BIOS; 2D (menus, HUD) identical to the pixel. The
+  workspace now uses 0.8.139 (`~/.local/bin/xemu` links to `/usr/bin/xemu`). Screenshots in these notes from before
+  this date were taken with 0.8.136; each comparison used one version throughout.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
