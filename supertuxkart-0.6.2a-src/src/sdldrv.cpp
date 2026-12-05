@@ -81,8 +81,10 @@ SDLDriver::SDLDriver()
     {
         //STK crashed last time
         user_config->m_crashed = false;  //reset flag
+#ifndef XODK
         // set window mode as a precaution
         user_config->m_fullscreen = false;
+#endif
         // blacklist the res if not already done
         std::ostringstream o;
         o << user_config->m_width << "x" << user_config->m_height;
@@ -111,6 +113,22 @@ SDLDriver::SDLDriver()
         }
     }
     
+#ifdef XODK
+    // A size this console does not offer (720p saved on a 128 MB console, then the disk moved to a 64 MB one, or 720p
+    // turned off in the console's video settings): back to 640x480.
+    {
+        bool offered = false;
+        SDL_Rect **modes = SDL_ListModes(NULL, SDL_OPENGL | SDL_FULLSCREEN | SDL_HWSURFACE);
+        for (int i = 0; modes && modes != (SDL_Rect **)-1 && modes[i]; i++)
+            offered |= modes[i]->w == user_config->m_width && modes[i]->h == user_config->m_height;
+        if (!offered)
+        {
+            printf("STK: %dx%d is not offered on this console: 640x480\n", user_config->m_width, user_config->m_height);
+            user_config->m_width = user_config->m_prev_width = 640;
+            user_config->m_height = user_config->m_prev_height = 480;
+        }
+    }
+#endif
     if(user_config->m_fullscreen)
         m_flags |= SDL_FULLSCREEN;
         
@@ -319,7 +337,9 @@ void SDLDriver::setVideoMode(bool resetTextures)
         }   // !m_main_surface
     }   // !m_main_surface
 
-#if defined(WIN32) || defined(__APPLE__)
+// XODK (which defines WIN32) keeps the context, its textures and display
+// lists when the video mode changes (xbox/sdl12_compat.cpp).
+#if (defined(WIN32) || defined(__APPLE__)) && !defined(XODK)
     if(resetTextures)
     {
         // Clear plib internal texture cache

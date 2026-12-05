@@ -46,6 +46,10 @@ namespace XboxPlatform
     /** An allocation of BYTES for WHAT failed: logs it (serial and stk-log.txt) and returns to the dashboard's error
      *  page, instead of carrying on with NULL. Does not return. */
     [[noreturn]] void outOfMemory(const char *what, size_t bytes);
+
+    /** Starts the game again from its own image (a new screen size takes effect only at a start: XODK cannot change
+     *  the video mode while the GPU shows frames). WHY: for the log line. Returns only when it cannot. */
+    void restart(const char *why);
 }
 
 #define XODK_STAGE(name) XboxPlatform::logStage(name)

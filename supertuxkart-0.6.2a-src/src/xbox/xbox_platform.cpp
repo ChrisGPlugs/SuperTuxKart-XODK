@@ -77,6 +77,18 @@ void outOfMemory(const char *what, size_t bytes)
     xodk::title::LaunchDashboard(xodk::title::DashboardPage::ERROR);
 }   // outOfMemory
 
+void restart(const char *why)
+{
+    char path[260];
+    if (!xodk::title::GetImagePath(path, sizeof(path)))
+        return;
+    printf("STK: restart (%s): %s\n", why, path);
+    fflush(stdout);
+    XboxRunLog::flush();
+    if (!xodk::title::LaunchTitle(path, nullptr))
+        printf("STK: restart failed\n");
+}   // restart
+
 static std::vector<std::string> &testFlags()
 {
     static std::vector<std::string> flags;

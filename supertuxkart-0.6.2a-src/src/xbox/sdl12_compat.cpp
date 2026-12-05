@@ -94,6 +94,7 @@ constexpr Key KEYS12[] = {sdl12::SDLK_KP_ENTER, sdl12::SDLK_UP, sdl12::SDLK_DOWN
 #undef AUDIO_S16MSB
 
 #include <SDL3/SDL.h>
+#include <xodk/runtime/memory.hpp>
 
 #include <cstdio>
 #include <cstring>
@@ -281,7 +282,14 @@ c12::Rect **stk_sdl12_ListModes(const void *, Uint32)
     list.clear();
     int count = 0;
     SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
+    // The sizes STK offers: 640x480, and 720p (when the AV pack and the console's video settings allow it) on a console
+    // with 128 MB. At 720p the screen takes 7.3 MB more, which 64 MB cannot spare on the larger tracks (PORT_NOTES.md,
+    // 720p). 720x480 (stretched) and 1080i are left out.
+    const bool upper_memory = xodk::runtime::memory::GetTotalMemoryBytes() > (64u << 20);
     for (int i = 0; modes && i < count; i++) {
+        const bool offered = (modes[i]->w == 640 && modes[i]->h == 480) || (upper_memory && modes[i]->w == 1280 && modes[i]->h == 720);
+        if (!offered)
+            continue;
         bool seen = false;
         for (const c12::Rect &r : rects)
             seen |= r.w == modes[i]->w && r.h == modes[i]->h;
