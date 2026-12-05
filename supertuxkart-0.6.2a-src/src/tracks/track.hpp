@@ -205,6 +205,9 @@ private:
     void  readDrivelineFromFile          (std::vector<Vec3>& line,
                                          const std::string& file_ext);
     void  convertTrackToBullet           (ssgEntity *track, sgMat4 m);
+#ifdef XODK
+    void  countTrackTriangles            (ssgEntity *track, int *collide, int *zipper);
+#endif
 
     float pointSideToLine(const Vec3& L1, const Vec3& L2,
                           const Vec3& P ) const;

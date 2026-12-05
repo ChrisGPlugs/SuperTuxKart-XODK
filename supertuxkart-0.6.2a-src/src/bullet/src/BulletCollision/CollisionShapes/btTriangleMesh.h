@@ -53,7 +53,18 @@ class btTriangleMesh : public btTriangleIndexVertexArray
 		
 		int getNumTriangles() const;
 
+#ifdef XODK
+		// The track's mesh has tens of thousands of triangles: growing its vertex array by doubling needs the old and
+		// the new array (1.5 to 3 times the final size) in one piece each, which a fragmented 64 MB cannot always
+		// give (PORT_NOTES.md, hardware crash 2). The track counts its triangles first and reserves them.
+		virtual void	preallocateVertices(int numverts)
+		{
+			if (m_use4componentVertices) m_4componentVertices.reserve(numverts);
+			else                         m_3componentVertices.reserve(numverts*3);
+		}
+#else
 		virtual void	preallocateVertices(int numverts){(void) numverts;}
+#endif
 		virtual void	preallocateIndices(int numindices){(void) numindices;}
 
 		

@@ -40,6 +40,9 @@ namespace XboxPlatform
     bool testFlag(const char *name);
     /** Free memory, in MB. */
     float freeMegabytes();
+    /** An allocation of BYTES for WHAT failed: logs it (serial and stk-log.txt) and returns to the dashboard's error
+     *  page, instead of carrying on with NULL. Does not return. */
+    [[noreturn]] void outOfMemory(const char *what, size_t bytes);
 }
 
 #define XODK_STAGE(name) XboxPlatform::logStage(name)

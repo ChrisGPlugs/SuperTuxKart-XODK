@@ -718,6 +718,41 @@ Results (xemu, serial kernel):
 - **xemu:** 28 pictures in 11.7 s, then menus and a race as before; xemu screenshots show the picture and the bar
   filling. The console shows how it looks on a TV.
 
+## Hardware crash 2: starting startrack after another race (fixed, 2026-12-05)
+- **On the console** (the Phase 4 build, 5a03b8f): lighthouse to the finish, back through the menus, then startrack.
+  OXOS showed bug check 0x1E, an access violation at 0x0009E527 writing to 0x0000000C. The log stops after
+  `STK: stage race: items` (12.0 MB free), so it happened while the track loaded.
+- **Symbolised** (`llvm-symbolizer` on that build's `build/bin/main.exe`): `btAlignedObjectArray<btVector3>::copy`,
+  inlined into `reserve` and `push_back`, from `btTriangleMesh::addTriangle`. That's Bullet building the track's
+  collision mesh. Bullet grows the vertex array by doubling. `btAlignedAllocInternal` returned NULL, Bullet never
+  checks, and copying the first vertex wrote its 4th float to NULL + 12.
+- **Why there was no memory:** startrack's mesh is 25,322 triangles, 1.2 MB of vertices. The last doubling asks for
+  1.5 MB in one piece while the old 0.75 MB array is still held. After a race the heap is fragmented: on the console
+  free memory at the same stage was 20.4 MB for the first race and 12.0 MB for the second. Loading startrack's model
+  and textures takes about 8 MB of that before the physics mesh is built.
+- **xemu does not reproduce it.** I added the test flag `--xodk-then-startrack`: 3 s into the results of the first
+  race, it goes back to the menus and starts startrack (`make STK_ARGS=-N,--track,lighthouse,--laps,1,--xodk-finish-early,--xodk-then-startrack`).
+  Even without the fix startrack loads, with 17.3 MB free at `items` against the console's 12.0 MB. xemu skips the
+  menus and kart texture reloads the user went through, and its memory is laid out differently.
+- **Fixes (XODK only):**
+  - `Track::createPhysicsModel` counts the triangles first (`countTrackTriangles`, the same filter as
+    `convertTrackToBullet`) and reserves each mesh at its final size. Bullet's own hook does it:
+    `btTriangleMesh::preallocateVertices`, a no-op upstream. Building the mesh is now one allocation of exactly 1.2 MB,
+    with no doublings and no old array held. In xemu the mesh step cost 2.6 MB of free memory instead of 3.6 MB.
+  - Bullet's allocator (`btAlignedAllocInternal`) now calls `XboxPlatform::outOfMemory` when `malloc` fails. That logs
+    `STK: out of memory: <what> needs N MB in one piece, M MB free in all` to serial and `stk-log.txt`, flushes the log
+    and returns to the dashboard's error page. Untested: no run has run out of memory there since.
+  - New log lines: `STK: track physics: N triangles (MB of vertices) ... free` and the stage
+    `race: track physics mesh`.
+- **Tested in xemu:** the two-race reproducer with the fix. startrack loads and the race starts, 5.8 MB free at
+  `ready`.
+- **Found while testing, still open:** in the second race XODK's OpenGL printed
+  `OpenGL: out of memory: the command stops with GL_OUT_OF_MEMORY` once while startrack loaded. That's a C++
+  allocation failing inside a GL call (`GuardAllocations`), most likely a display list or an array copy of the track.
+  It doesn't crash, but some of the track may not be drawn. It doesn't happen when startrack is the first race. Both
+  issues come from memory being short after a race, which is the next thing to look at: what a finished race leaves
+  allocated.
+
 ## Phase 4: profiling on the console (started 2026-12-05)
 - **What the console has shown so far** (race summaries): startrack 48.4 fps with 2.8 MB free at the lowest;
   lighthouse 39.2 fps and snowmountain 40.8 fps, with 10-14% of frames over 33 ms and worst frames of 80-110 ms.
@@ -741,6 +776,9 @@ Results (xemu, serial kernel):
     sound effects off (STK's options) shows its share.
 - **xemu** (only that the lines work; its speed is not the console's): on mines the parts add up to the frame time,
   the scene takes most of it, and no GPU waits are reported.
+- **First console race with the profile** (lighthouse, 4 karts): `input 0.1 logic 3.7 scene 18.0 hud 3.7 sound 0.0
+  swap 0.2 ms a frame; push buffer 163 KB a frame; frames over 33 ms by largest part: input 1, logic 3, scene 822`.
+  There are no GPU waits and the swap is short, so the CPU is the limit, and almost all of it is drawing the scene.
 - **Next:** the user's console runs, then changes where the numbers point (from `PERFORMANCE.md`: 16-bit colour,
   swap interval, draw submission, first-use costs).
 

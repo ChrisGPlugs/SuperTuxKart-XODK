@@ -319,6 +319,22 @@ void RaceResultsGUI::update(float dt)
         network_manager->sendRaceResultAck(m_selected_widget);
     }
 
+#ifdef XODK
+    // Test builds (STK_ARGS=...,--xodk-then-startrack): 3 s into the results of the first race, start a race on
+    // startrack, as a player going back to the menus and picking it does (PORT_NOTES.md, hardware crash 2).
+    static bool second_race_started = false;
+    if(XboxPlatform::testFlag("then-startrack") && !second_race_started && m_waiting_time < -3.0f &&
+       m_selected_widget==WTOK_NONE)
+    {
+        second_race_started = true;
+        printf("STK: test: back to the menus, then a race on startrack\n");
+        RaceManager::getWorld()->unpause();
+        race_manager->exit_race();
+        race_manager->setTrack("startrack");
+        menu_manager->pushMenu(MENUID_START_RACE_FEEDBACK);
+        return;
+    }
+#endif
     switch(m_selected_widget)
     {
     case WTOK_CONTINUE:

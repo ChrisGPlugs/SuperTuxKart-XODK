@@ -8,6 +8,7 @@
 #include <xodk/console/saves.hpp>
 #include <xodk/runtime/memory.hpp>
 #include <xodk/graphics/gpu.hpp>
+#include <xodk/title/title.hpp>
 
 #include <SDL3/SDL_timer.h>
 
@@ -58,6 +59,15 @@ float freeMegabytes()
 {
     return xodk::runtime::memory::GetAvailableMemoryBytes() / (1024.0f * 1024.0f);
 }   // freeMegabytes
+
+void outOfMemory(const char *what, size_t bytes)
+{
+    printf("STK: out of memory: %s needs %.2f MB in one piece, %.1f MB free in all; going back to the dashboard\n", what,
+           bytes / 1048576.0, freeMegabytes());
+    fflush(stdout);
+    XboxRunLog::flush();
+    xodk::title::LaunchDashboard(xodk::title::DashboardPage::ERROR);
+}   // outOfMemory
 
 static std::vector<std::string> &testFlags()
 {

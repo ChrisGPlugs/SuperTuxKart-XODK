@@ -43,6 +43,10 @@ public:
         ~TriangleMesh();
     void addTriangle(const btVector3 &t1, const btVector3 &t2, 
                      const btVector3 &t3, const Material* m);
+#ifdef XODK
+    /** Room for N triangles in one allocation each, before addTriangle (btTriangleMesh::preallocateVertices). */
+    void reserve(int n) { m_triangleIndex2Material.reserve(n); m_mesh.preallocateVertices(3*n); }
+#endif
     void createBody(btCollisionObject::CollisionFlags flags=
                          (btCollisionObject::CollisionFlags)0);
     const Material* getMaterial(int n) const {return m_triangleIndex2Material[n];}

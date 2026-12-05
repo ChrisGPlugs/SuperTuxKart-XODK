@@ -43,6 +43,9 @@
 #include "race_manager.hpp"
 #include "utils/ssg_help.hpp"
 #include "utils/string_utils.hpp"
+#ifdef XODK
+#include "xbox/xbox_platform.hpp"
+#endif
 
 const float Track::NOHIT           = -99999.9f;
 const int   Track::QUAD_TRI_NONE   = -1;
@@ -1089,15 +1092,50 @@ void Track::createPhysicsModel()
 
     m_track_mesh         = new TriangleMesh();
     m_non_collision_mesh = new TriangleMesh();
+#ifdef XODK
+    // Count the triangles first, so each mesh's arrays are allocated once at their final size (PORT_NOTES.md,
+    // hardware crash 2).
+    int collide = 0, zipper = 0;
+    countTrackTriangles(m_model, &collide, &zipper);
+    printf("STK: track physics: %d triangles (%.1f MB of vertices), %d zipper triangles, free %.1f MB\n", collide,
+           collide*3*sizeof(btVector3)/1048576.0, zipper, XboxPlatform::freeMegabytes());
+    m_track_mesh->reserve(collide);
+    m_non_collision_mesh->reserve(zipper);
+#endif
     
     // Collect all triangles in the track_mesh
     sgMat4 mat;
     sgMakeIdentMat4(mat);
     convertTrackToBullet(m_model, mat);
     m_track_mesh->createBody();
+#ifdef XODK
+    XODK_STAGE("race: track physics mesh");
+#endif
     m_non_collision_mesh->createBody(btCollisionObject::CF_NO_CONTACT_RESPONSE);
     
 }   // createPhysicsModel
+
+#ifdef XODK
+// -----------------------------------------------------------------------------
+/** The triangles convertTrackToBullet will add to the track mesh (COLLIDE) and the zipper mesh (ZIPPER). */
+void Track::countTrackTriangles(ssgEntity *track, int *collide, int *zipper)
+{
+    if(!track || dynamic_cast<MovingPhysics*>(track)) return;
+    if(track->isAKindOf(ssgTypeLeaf()))
+    {
+        ssgLeaf  *leaf     = (ssgLeaf*)(track);
+        Material *material = material_manager->getMaterial(leaf);
+        if(!material || material->isIgnore()) return;
+        *(material->isZipper() ? zipper : collide) += leaf->getNumTriangles();
+    }
+    else if(track->isAKindOf(ssgTypeBranch()))   // transforms are branches too
+    {
+        ssgBranch *b = (ssgBranch*)track;
+        for(ssgEntity *e = b->getKid(0); e != NULL; e = b->getNextKid())
+            countTrackTriangles(e, collide, zipper);
+    }
+}   // countTrackTriangles
+#endif
 
 // -----------------------------------------------------------------------------
 //* Convert the ssg track tree into its physics equivalents.
