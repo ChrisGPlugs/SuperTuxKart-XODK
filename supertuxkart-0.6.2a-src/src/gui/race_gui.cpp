@@ -262,6 +262,9 @@ void RaceGUI::drawFPS ()
     }
 #ifdef USE_WIDGET_MANAGER
     widget_manager->setWgtText( WTOK_FPS, m_fps_string );
+#elif defined(XODK)
+    // The race timer's size (40, drawTimer) and height, instead of upstream's 48 (the user, 2026-12-05).
+    font_race->PrintShadow(m_fps_string, 40, 0, user_config->m_height-48);
 #else
     font_race->PrintShadow(m_fps_string,48, 0, user_config->m_height-50);
 #endif

@@ -457,6 +457,7 @@ Results (xemu, serial kernel):
 - **Test builds:** `STK_ARGS=--xodk-show-fps` turns it on from the start.
 - **On the Xbox** it also shows the average frame time and free memory: `33 fps 30.1 ms 16.1 MB`. Like upstream, it
   is updated every 50 frames.
+- **Size:** 40, the race timer's size, on the timer's line (upstream 48; the user, 2026-12-05).
 - **The state is saved** with the rest of the config (`displayFPS`), as upstream does.
 - **Cost:** a handful of font quads and a `snprintf` every 50 frames. In xemu on lighthouse, alternating 20 s blocks
   with it on and off showed no difference: 33.1 fps on, 30.9 off. The difference is noise; both swing between 15
