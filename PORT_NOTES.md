@@ -655,6 +655,28 @@ Results (xemu, serial kernel):
 - **The teardown use-after-free** (quit, `ItemManager`) is a different bug and stays open: it happened at quit with no
   race played.
 
+## Race HUD inside the TV's safe area (the user, 2026-12-05)
+- **On the console:** the energy (nitro) meter was off the screen's right edge, the kart icons sat close to the left
+  edge, and each position number ("1st") covered part of its icon.
+- **Cause:** upstream places the HUD for a PC monitor. At 640x480 the meter is 8-24 pixels from the right edge, the
+  icons 5 pixels from the left, the map 10 pixels from the bottom, and the speedometer 10 pixels from the right and
+  bottom. A TV hides 5-10% of each edge (overscan).
+  - The position digit started 7 pixels left of its icon, and its suffix was drawn inside the icon. Cantarell's
+    heavier digits made that cover more than the old script font did.
+- **Fixes** (`gui/race_gui.cpp`, under XODK):
+  - `drawStatusText` widens the HUD's projection, so the whole HUD (messages, map, fps, splitscreen views) keeps its
+    layout but is drawn into the middle 90% of the screen, 32 pixels in from the sides and 24 from the top and
+    bottom. The HUD's elements and text are 10% smaller. If the console's TV still cuts something, `SAFE` is the one
+    number to raise (0.075 is the common "title safe" area).
+  - `drawPlayerIcons` gives positions a column of their own, 31 pixels wide, left of the icons: the digit, then its
+    suffix raised just after the digit's width, at upstream's heights. The widest ("4"/"8" with "nd"/"th") is 28
+    pixels, and races have at most 8 karts, so always one digit.
+- **Checked:**
+  - A drawing of the HUD's rectangles and text from the code's coordinates, upstream against XODK, with the 5% band
+    marked.
+  - A race in xemu through the results and back to the menu.
+  - Only the console shows the real picture.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`

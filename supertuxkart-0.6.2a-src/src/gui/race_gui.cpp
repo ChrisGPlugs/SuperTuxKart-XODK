@@ -336,7 +336,16 @@ void RaceGUI::drawPlayerIcons (const KartIconDisplayInfo* info)
 {
     assert(RaceManager::getWorld() != NULL);
 
+#ifdef XODK
+    // The position (a digit and "st", "nd"...) has a column of its own left of
+    // the icons, instead of being drawn over the icon's corner: with the
+    // Cantarell font it covered part of the icon. The widest, "4" or "8" and
+    // "nd" or "th", is 28 pixels at 640x480 (up to 8 karts: one digit).
+    const int POSITION_X = 5;
+    int x = POSITION_X + 31;
+#else
     int x = 5;
+#endif
     int y;
     int ICON_WIDTH=40;
     int ICON_PLAYER_WIDTH=50;
@@ -412,6 +421,17 @@ void RaceGUI::drawPlayerIcons (const KartIconDisplayInfo* info)
         if(position != -1)
         {
             sprintf(str, "%d", position);
+#ifdef XODK
+            // The digit, then its suffix raised beside it, both left of the icon.
+            const int number_x = POSITION_X;
+            float number_left, number_right;
+            font_race->getBBox(str, 33, false, &number_left, &number_right, NULL, NULL);
+            const int suffix_x = number_x + (int)(number_right + 1.5f);
+            font_race->PrintShadow(str, 33, number_x, y-4);
+            const char *suffix = position == 1 ? "st" : position == 2 ? "nd"
+                               : position == 3 ? "rd" : "th";
+            font_race->PrintShadow(suffix, 13, suffix_x, y-4+17);
+#else
             font_race->PrintShadow(str, 33, x-7, y-4);
             
             // FIXME: translation
@@ -423,6 +443,7 @@ void RaceGUI::drawPlayerIcons (const KartIconDisplayInfo* info)
                 font_race->PrintShadow("rd", 13, x-7+17, y-4+17);
             else
                 font_race->PrintShadow("th", 13, x-7+17, y-4+17);
+#endif
         }
     } // next kart
     
@@ -816,7 +837,20 @@ void RaceGUI::drawStatusText(const float dt)
     glAlphaFunc    ( GL_GREATER, 0.1f);
     glEnable       ( GL_BLEND        );
 
+#ifdef XODK
+    // A TV hides the picture's edges (overscan), which cut off the energy
+    // meter, 24 pixels from the right edge. The HUD keeps its layout but is
+    // drawn into the middle 90% of the screen: the projection is widened so
+    // its 0..width and 0..height land 5% in from each edge (PORT_NOTES.md).
+    {
+        const float SAFE = 0.05f;
+        const float mx = user_config->m_width  * SAFE / (1.0f - 2.0f*SAFE);
+        const float my = user_config->m_height * SAFE / (1.0f - 2.0f*SAFE);
+        glOrtho    ( -mx, user_config->m_width+mx, -my, user_config->m_height+my, 0, 100 ) ;
+    }
+#else
     glOrtho        ( 0, user_config->m_width, 0, user_config->m_height, 0, 100 ) ;
+#endif
     switch (RaceManager::getWorld()->getPhase())
     {
     case READY_PHASE:
