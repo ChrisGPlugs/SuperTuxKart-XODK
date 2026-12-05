@@ -45,6 +45,7 @@
 #include "utils/string_utils.hpp"
 #ifdef XODK
 #include "xbox/xbox_platform.hpp"
+#include "xbox/merge_draws.hpp"
 #endif
 
 const float Track::NOHIT           = -99999.9f;
@@ -1264,6 +1265,11 @@ void Track::loadTrackModel()
         throw std::runtime_error(msg.str());
     }
 
+#ifdef XODK
+    // The models' display lists are made after the merge (below), so the GPU heap holds each vertex once.
+    const bool merge = !XboxPlatform::testFlag("no-merge") && !XboxPlatform::testFlag("no-track-merge");
+    std::vector<ssgEntity*> models;
+#endif
     // Start building the scene graph
     m_model = new ssgBranch ;
     scene->add(m_model);
@@ -1458,6 +1464,11 @@ void Track::loadTrackModel()
                 file_manager->popModelSearchPath  ();
                 throw std::runtime_error(msg.str());
             }
+#ifdef XODK
+            if(merge)
+                models.push_back(obj);
+            else
+#endif
             SSGHelp::createDisplayLists(obj);
             ssgRangeSelector *lod   = new ssgRangeSelector ;
             ssgTransform     *trans = new ssgTransform ( & loc ) ;
@@ -1486,6 +1497,18 @@ void Track::loadTrackModel()
     SSGHelp::MinMax(m_model, &m_aabb_min, &m_aabb_max);
     RaceManager::getWorld()->getPhysics()->init(m_aabb_min, m_aabb_max);
     createPhysicsModel();
+#ifdef XODK
+    if(XboxPlatform::testFlag("track-census"))
+        XboxMergeDraws::describeTrack(m_model, useFog() ? getFogEnd() : 1000.0f);
+    // After the physics mesh (built from these leaves and their materials): fewer, larger draws (merge_draws.hpp).
+    // Test builds (STK_ARGS=...,--xodk-no-merge) keep the leaves as they are, to compare.
+    if(merge)
+    {
+        XboxMergeDraws::mergeTrack(m_model, useFog() ? getFogEnd() : 1000.0f);
+        for(ssgEntity *obj : models)
+            SSGHelp::createDisplayLists(obj);
+    }
+#endif
 }   // loadTrack
 
 //-----------------------------------------------------------------------------

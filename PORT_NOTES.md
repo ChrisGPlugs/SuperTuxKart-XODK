@@ -1024,6 +1024,43 @@ Results (xemu, serial kernel):
   mriceblock identical to the pixel; gnu the same to the eye (the difference covers the road behind it too: gnu
   floats and settles slightly differently each run).
 
+## Phase 4: the track merge, done carefully
+- **Measured first (`--xodk-track-census`, test builds):** xr591's model is 264 leaves; 262 opaque ones could join, in
+  about 71 states. 122 of them are untextured (a colour each, no texture coordinates), which the first track merge
+  (removed earlier, see "Phase 4: merging draws") refused. Every leaf has exactly one colour. tuxtollway: 527 leaves,
+  196 translucent, 21 moving physics objects.
+- **What went wrong with the first track merge, and the fixes:**
+  - *Memory.* Its merged copies were made while the originals' display lists already sat in the GPU heap, and the
+    large new arrays could not reuse malloc's small freed holes: malloc's area grew and kept the space. Now the track's
+    display lists are made after the merge (`loadTrackModel` keeps the models and makes their lists last), and each
+    merged leaf is a display list compiled from one scratch array reused for every piece, so nothing merged stays in
+    main memory and malloc does not grow. Merged pieces also keep a leaf's one colour as one colour, not 16 bytes a
+    vertex.
+  - *Drawing order.* With `GL_LESS`, of two coplanar surfaces the first drawn shows (the start lines on the road).
+    Appending merged pieces at the end put the road over lighthouse's, mines' and beach's start lines. Now a merged
+    piece is drawn where its first leaf was, in that leaf's parent's space, and a leaf joins a piece only if nothing
+    drawn between the piece's place and its own overlaps it (boxes, 5 cm margin); otherwise it starts a new piece.
+    Leaves join within cells of 100 m (by their centre) and pieces of about 1,000 triangles, so view culling works.
+  - *An XODK or xemu problem found on the way (open):* merged pieces drawn from buffer objects
+    (`glVertexPointer` into a `GL_ARRAY_BUFFER`, interleaved position, normal, texture coordinates, stride 32,
+    `glDrawRangeElements`) did not show for some pieces in xemu (olivermath's backpack); the same data from client
+    arrays did. With an element array buffer for the indices as well, things drawn after them went missing too. Not yet
+    narrowed down to a small test; display lists are used instead.
+- **Checked:** screenshots of every track's start, merged against three unmerged runs (two unmerged runs differ too:
+  the computer karts are random, boxes get taken). All 21 tracks the same; differences are the camera's sway and skid
+  marks.
+- **xemu, joined (track loaded, race start):** xr591 155 leaves into 57; tuxtollway 243 into 65; olivermath 224 into
+  70; lighthouse 8 into 3; startrack none (its 19 leaves do not pair).
+- **Memory, the track's own cost (free at "world created" minus at "track loaded", so the random karts cancel):**
+  xr591 10.6 MB with and without; tuxtollway 20.7 against 21.7 MB. lighthouse then startrack (the console's earlier
+  out-of-memory case): startrack's load costs 13.9 MB with and 14.0 MB without, counting the GPU heap's spare space;
+  8.6 MB free in the race.
+- **xemu, xr591, 3 laps behind a computer kart:** the track's draws in the busiest frames 129-157 (were 191-245);
+  busiest frames 307-335 (were 324-433); scene 6.7 ms a frame (was 7.1). Console: not measured yet.
+- `--xodk-no-track-merge` (test builds) turns only this off; `--xodk-no-merge` turns off both merges.
+- **Also fixed:** PLIB's `getColour` reads before the array when a leaf has no colours; the kart merge now gives such
+  leaves white, as they draw.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
