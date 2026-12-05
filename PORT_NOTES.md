@@ -1008,6 +1008,22 @@ Results (xemu, serial kernel):
 
 - Marks checked in screenshots: they show as before (dark, fading). Console: not measured yet.
 
+## Phase 4: translucent kart leaves merged in order
+- **Found:** the kart merge kept every translucent leaf as it was: mriceblock 155 (its ice block), gnu 197. Each is
+  a draw when that kart is in view (159 of xr591's busiest frames' translucent draws). The merge's log line now says
+  why leaves were kept (`kept: N translucent, M other`).
+- **Change (`xbox/merge_draws.cpp`):** PLIB draws translucent leaves after the rest in the scene's order, without
+  sorting, so only runs of consecutive translucent siblings with the same state, callbacks and face culling are
+  joined, their triangles in the same order, and each merged leaf takes its run's first leaf's place
+  (`replaceKid`). The drawing order is the same as before. Opaque siblings in between do not break a run (they are
+  drawn in the other pass); anything else does. A run longer than 30,000 vertices becomes several leaves, each at
+  its own first leaf's place.
+- **Result:** gnu 235 leaves into 2 (was 38 into 1 plus 197 kept), mriceblock 1,068 into 12 (was 913 into 10 plus
+  155 kept). No kart keeps a translucent leaf now.
+- **Same picture (xemu screenshots, the player's kart standing at the start, merged against `--xodk-no-merge`):**
+  mriceblock identical to the pixel; gnu the same to the eye (the difference covers the road behind it too: gnu
+  floats and settles slightly differently each run).
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`

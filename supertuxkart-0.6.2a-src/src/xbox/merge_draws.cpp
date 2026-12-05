@@ -49,14 +49,19 @@ namespace
                type == GL_QUADS || type == GL_QUAD_STRIP;
     }
 
-    bool isMergeableLeaf(ssgEntity *e)
+    // Why leaves were kept (the merge's log line).
+    int g_kept_translucent, g_kept_other;
+
+    /** Whether E is a leaf merge can join: triangles with normals and texture coordinates, a state, no traversal
+     *  callbacks, and opaque (or translucent, when TRANSLUCENT). */
+    bool isMergeableLeaf(ssgEntity *e, bool translucent = false)
     {
         if (e->getType() != ssgTypeVtxTable() && e->getType() != ssgTypeVtxArray()) return false;
         if (!(e->getTraversalMask() & SSGTRAV_CULL) || e->getTravCallback(SSG_CALLBACK_PRETRAV) ||
             e->getTravCallback(SSG_CALLBACK_POSTTRAV))
             return false;
         ssgVtxTable *leaf = (ssgVtxTable*)e;
-        return leaf->hasState() && !leaf->isTranslucent() && isTrianglePrimitive(leaf->getPrimitiveType()) &&
+        return leaf->hasState() && leaf->isTranslucent() == translucent && isTrianglePrimitive(leaf->getPrimitiveType()) &&
                leaf->getNumVertices() > 0 && leaf->getNumNormals() > 0 && leaf->getNumTexCoords() > 0 &&
                leaf->getNumTriangles() > 0 && leaf->getNumVertices() <= MAX_VERTICES;
     }
@@ -106,12 +111,70 @@ namespace
         return merged;
     }
 
+    /** Joins RUN (consecutive translucent siblings in BRANCH with one key), in its order: each piece of up to
+     *  MAX_VERTICES replaces its first leaf, and the rest of its leaves go. */
+    void mergeRun(ssgBranch *branch, const std::vector<ssgVtxTable*> &run, Counts &counts)
+    {
+        if (run.size() < 2)
+        {
+            counts.leaves_kept += (int)run.size();
+            g_kept_translucent += (int)run.size();
+            return;
+        }
+        if (!roomFor(run))
+        {
+            counts.leaves_kept += (int)run.size();
+            g_kept_translucent += (int)run.size();
+            counts.skipped++;
+            return;
+        }
+        const Key key(run[0]->getState(), run[0]->getCallback(SSG_CALLBACK_PREDRAW),
+                      run[0]->getCallback(SSG_CALLBACK_POSTDRAW), run[0]->getCullFace());
+        std::vector<std::pair<size_t, ssgVtxArray*>> built;   // first leaf of each piece, and the piece
+        try
+        {
+            for (size_t first = 0; first < run.size(); )
+            {
+                size_t last = first;
+                int vertices = 0;
+                while (last < run.size() && vertices + run[last]->getNumVertices() <= MAX_VERTICES)
+                    vertices += run[last++]->getNumVertices();
+                built.push_back(std::make_pair(first, buildLeaf(run, first, last, key)));
+                first = last;
+            }
+        }
+        catch (const std::bad_alloc &)
+        {
+            for (auto &piece : built) delete piece.second;
+            counts.leaves_kept += (int)run.size();
+            g_kept_translucent += (int)run.size();
+            counts.skipped++;
+            return;
+        }
+        std::vector<bool> replaced(run.size(), false);
+        for (auto &piece : built)
+        {
+            branch->replaceKid(run[piece.first], piece.second);
+            replaced[piece.first] = true;
+            counts.merged_into++;
+            counts.triangles += piece.second->getNumTriangles();
+        }
+        for (size_t i = 0; i < run.size(); i++)
+            if (!replaced[i]) branch->removeKid(run[i]);
+        counts.leaves_merged += (int)run.size();
+    }   // mergeRun
+
     /** Merges the leaves of BRANCH and of every branch under it. */
     void mergeIn(ssgBranch *branch, Counts &counts)
     {
         // Selectors pick kids by number: merging them would change what they show.
         const bool keeps_order = branch->isAKindOf(ssgTypeSelector());
         std::map<Key, std::vector<ssgVtxTable*>> groups;
+        // Translucent leaves are drawn after the rest, in the scene's order (PLIB does not sort them): only runs of
+        // consecutive translucent siblings that share a key are joined, each where its first leaf was, so the order
+        // stays the same. Opaque leaves between them are drawn in the other pass and do not break a run.
+        std::vector<std::vector<ssgVtxTable*>> runs(1);
+        Key run_key;
         for (int i = 0; i < branch->getNumKids(); i++)
         {
             ssgEntity *kid = branch->getKid(i);
@@ -120,11 +183,28 @@ namespace
                 mergeIn((ssgBranch*)kid, counts);
                 continue;
             }
-            if (!kid->isAKindOf(ssgTypeLeaf())) continue;
+            if (!kid->isAKindOf(ssgTypeLeaf()))
+            {
+                if (!runs.back().empty()) runs.emplace_back();
+                continue;
+            }
             counts.leaves_seen++;
+            if (!keeps_order && isMergeableLeaf(kid, true))
+            {
+                ssgVtxTable *leaf = (ssgVtxTable*)kid;
+                const Key key(leaf->getState(), leaf->getCallback(SSG_CALLBACK_PREDRAW),
+                              leaf->getCallback(SSG_CALLBACK_POSTDRAW), leaf->getCullFace());
+                if (!runs.back().empty() && key != run_key) runs.emplace_back();
+                run_key = key;
+                runs.back().push_back(leaf);
+                continue;
+            }
+            if (((ssgLeaf*)kid)->isTranslucent() && !runs.back().empty()) runs.emplace_back();
             if (keeps_order || !isMergeableLeaf(kid))
             {
                 counts.leaves_kept++;
+                if (((ssgLeaf*)kid)->isTranslucent()) g_kept_translucent++;
+                else g_kept_other++;
                 continue;
             }
             ssgVtxTable *leaf = (ssgVtxTable*)kid;
@@ -175,6 +255,8 @@ namespace
             for (ssgVtxTable *leaf : leaves)
                 branch->removeKid(leaf);
         }
+        for (const std::vector<ssgVtxTable*> &run : runs)
+            mergeRun(branch, run, counts);
     }
 }
 
@@ -182,10 +264,11 @@ void mergeSiblings(ssgEntity *model, const char *name)
 {
     if (!model || !model->isAKindOf(ssgTypeBranch())) return;
     Counts counts;
+    g_kept_translucent = g_kept_other = 0;
     mergeIn((ssgBranch*)model, counts);
     printf("STK: draws merged in %s: %d leaves into %d (%d triangles); %d of %d leaves kept as they were; %d groups "
-           "skipped for memory\n", name, counts.leaves_merged, counts.merged_into, counts.triangles, counts.leaves_kept,
-           counts.leaves_seen, counts.skipped);
+           "skipped for memory (kept: %d translucent, %d other)\n", name, counts.leaves_merged, counts.merged_into,
+           counts.triangles, counts.leaves_kept, counts.leaves_seen, counts.skipped, g_kept_translucent, g_kept_other);
 }   // mergeSiblings
 
 }   // namespace XboxMergeDraws
