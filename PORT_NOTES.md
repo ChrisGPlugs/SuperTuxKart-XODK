@@ -1078,6 +1078,43 @@ Results (xemu, serial kernel):
   workspace now uses 0.8.139 (`~/.local/bin/xemu` links to `/usr/bin/xemu`). Screenshots in these notes from before
   this date were taken with 0.8.136; each comparison used one version throughout.
 
+## 720p on 128 MB consoles (2026-12-05)
+720p is offered only on consoles with 128 MB (upgraded ones; debug kits). The user asked for it that way after the
+tests below; not yet run on a console.
+
+- **Why not on 64 MB.** At 720p in 32-bit colour the screen (three colour buffers, 24-bit depth with stencil) takes
+  7.3 MB more than at 640x480. On 64 MB tuxtollway ran out of memory: 0 MB free after loading, then `std::bad_alloc` in
+  the race (it has about 4 MB to spare at 640x480). 16-bit colour (+4.1 MB) and 16-bit colour with double buffering
+  (+2.3 MB) still left it short (0.8 and 1.6 MB after loading, then out of memory); 16-bit depth would have cost the
+  menus' stencil. lighthouse fitted every way.
+- **On 128 MB** tuxtollway at 720p, 32-bit: 60.5 MB free after loading, the race ran through (xemu, about 57 fps,
+  which says nothing about the console: the GPU fills 2.25 times the pixels).
+- **The XBE's 64 MB flag.** XODK's cxbe always sets the header's "limit to 64 MB" init flag (bit 4 at 0x124); with it,
+  the kernel keeps the title to 64 MB on a 128 MB console (OXOS's title loader checks it, as the stock kernel does).
+  `tools/xbe_allow_128mb.py` clears it after the XBE is made (the Makefile's `xbe-128mb` step, before `make iso`).
+  A 64 MB console is not affected. Worth an XODK option.
+- **Which sizes the game offers** (`xbox/sdl12_compat.cpp`, `SDL_ListModes`): 640x480 always; 1280x720 when the console
+  has more than 64 MB (`xodk::runtime::memory::GetTotalMemoryBytes`) and its video settings and AV pack allow 720p (XODK
+  lists the modes they allow). 720x480 (stretched) and 1080i are left out. A saved size the console does not offer (the
+  disk moved to a 64 MB console, 720p turned off in the dashboard) falls back to 640x480 at start (`sdldrv.cpp`, log
+  line `STK: 1280x720 is not offered on this console: 640x480`). The default stays 640x480; 720p is picked in Options,
+  Display.
+- **Changing the size restarts the game.** XODK cannot change the video mode while the GPU shows frames (it would need
+  the context destroyed, and every texture and model loaded again). On the Xbox, Apply saves the size and starts the
+  game again from its own image (`XboxPlatform::restart`, `xodk::title::LaunchTitle`); upstream's 5-second confirm
+  screen is not used. Upstream's way, tried first: the GL buffers became 1280x720 while the TV mode stayed 640x480
+  (the top-left of the picture shown), and its texture reload (taken because XODK defines `WIN32`) crashed in
+  `ItemManager::removeTextures`; that reload is now skipped under XODK.
+- **Upstream's crash guard.** Before a size change upstream saves the config marked "crashed" and clears the mark only
+  when the game quits; a console is usually switched off, so the next start took the size for one that crashed,
+  went back to the old one and blacklisted it. The restart saves the config without the mark; after a real crash the
+  window stays full screen on the Xbox (upstream switched to window mode).
+- **The Display menu** has no "Window mode" button on the Xbox (its place is kept).
+- **HUD at 720p.** It is laid out on a screen 480 high (853x480) and stretched over the real one
+  (`RaceGUI::drawStatusText`), so the map, speedometer and icons take the share of the screen they take at 640x480 (in
+  pixels they came out at two thirds). Text scales by the smaller of width/800 and height/600 (`Font`): the same as
+  upstream at 640x480, and by the height at 16:9, so menus and HUD text keep their size against the screen's height.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
@@ -1085,6 +1122,9 @@ Results (xemu, serial kernel):
   in its name (a log saved as `stk-log-4-12-9:55.txt`) stops every build with `*** multiple target patterns`. Worth
   an XODK fix; until then, no colons in file names in the title folder.
 - `WIN32` is predefined, so every `#ifdef WIN32` in 2009 code is taken, including `<windows.h>` includes.
+- cxbe always sets the XBE's "limit to 64 MB" flag, so a title never gets a 128 MB console's upper half (720p above).
+- The video mode cannot change while the GPU shows frames (`SDL_SetWindowSize` then fails with "destroy the renderer
+  first"; through SDL 1.2's `SDL_SetVideoMode` the failure went unseen).
 - `_XBOX` is predefined too: 2008-era code (Bullet) reads it as the Xbox 360 and includes `ppcintrinsics.h`.
 - **SDK gap (v0.1.7): `opendir`, `readdir` and `closedir` are declared in `<dirent.h>` but not in any library.** Use
   `_findfirst` (`<io.h>`) or `std::filesystem`. Worth an issue upstream.
