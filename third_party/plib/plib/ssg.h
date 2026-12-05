@@ -2613,6 +2613,8 @@ struct ssgXodkLoadStatistics
   unsigned long long upload_cycles ; /* glTexImage2D: the GL's conversion and copy to GPU memory */
 } ;
 extern ssgXodkLoadStatistics ssgXodkLoading ;
+/* XODK: when set (a test build's draw census), called for each leaf drawn, translucent ones as they are drawn last. */
+extern void ( *ssgXodkLeafDrawn ) ( class ssgLeaf *leaf, int translucent ) ;
 #endif
 void ssgCullAndPick ( ssgBranch *root, sgVec2 botleft, sgVec2 topright ) ;
 int  ssgIsect       ( ssgBranch *root, sgSphere*s,sgMat4 m, ssgHit **results ) ;

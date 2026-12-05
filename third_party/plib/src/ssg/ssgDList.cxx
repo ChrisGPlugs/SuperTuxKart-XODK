@@ -106,6 +106,7 @@ public:
         ssgXodkStatistics.leaves++ ;
         ssgXodkStatistics.translucent_leaves++ ;
         ssgXodkStatistics.draw_cycles += __builtin_ia32_rdtsc () - start_cycles ;
+        if ( ssgXodkLeafDrawn != NULL ) ssgXodkLeafDrawn ( leaf, 1 ) ;
       }
 #else
         leaf -> draw () ;

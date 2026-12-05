@@ -38,6 +38,141 @@
 #endif
 
 #include "scene.hpp"
+#include "karts/kart.hpp"
+#include "race_manager.hpp"
+
+#ifdef XODK
+#include <algorithm>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+// Test builds (STK_ARGS=...,--xodk-draw-census): every 30 s of race, the frame of that window with the most draws,
+// its leaves counted by owner (the track, a kart, anything else: items, effects, the sky) and by texture, opaque and
+// translucent. To see where a track's draws come from (PORT_NOTES.md, Phase 4: xr591's draws).
+namespace
+{
+    std::vector<std::pair<ssgLeaf*, int>> g_census_frame;   // this frame's leaves (translucent or not)
+    // The window's frame with the most draws, summarised while its leaves exist (some, as smoke, are gone later).
+    std::map<std::string, int> g_census_owners, g_census_textures;
+    unsigned g_census_worst = 0;
+    float g_census_window = 0, g_census_worst_time = 0, g_census_race_time = 0;
+    unsigned g_census_frames = 0;
+    unsigned long long g_census_draws = 0;
+
+    void censusLeaf(ssgLeaf *leaf, int translucent) { g_census_frame.push_back(std::make_pair(leaf, translucent)); }
+
+    void ownersOf(ssgEntity *e, const std::string &owner, std::map<ssgLeaf*, std::string> &owners)
+    {
+        if (e->isAKindOf(ssgTypeLeaf()))
+        {
+            if (!owners.count((ssgLeaf*)e)) owners[(ssgLeaf*)e] = owner;
+            return;
+        }
+        if (!e->isAKindOf(ssgTypeBranch())) return;
+        for (int k = 0; k < ((ssgBranch*)e)->getNumKids(); k++) ownersOf(((ssgBranch*)e)->getKid(k), owner, owners);
+    }
+
+    std::string textureOf(ssgLeaf *leaf)
+    {
+        ssgState *state = leaf->getState();
+        char what[96];
+        if (!state || !state->isAKindOf(ssgTypeSimpleState()))
+        {
+            snprintf(what, sizeof(what), "(no simple state; %s, %d triangles)", leaf->getTypeName(),
+                     leaf->getNumTriangles());
+            return what;
+        }
+        ssgTexture *texture = ((ssgSimpleState*)state)->getTexture();
+        const char *name = texture ? texture->getFilename() : NULL;
+        if (!name || !*name)
+        {
+            snprintf(what, sizeof(what), "(no texture; %s, %d triangles)", leaf->getTypeName(), leaf->getNumTriangles());
+            return what;
+        }
+        const char *slash = strrchr(name, '/');
+        return slash ? slash + 1 : name;
+    }
+
+    /** Summarises this frame's leaves by owner and texture (it has the most draws of the window so far). */
+    void censusSummarise(ssgRoot *scene)
+    {
+        // Owners: the karts' transforms, the largest other entry (the track), and the rest by their top-level entry.
+        std::map<ssgLeaf*, std::string> owners;
+        for (unsigned i = 0; i < race_manager->getNumKarts(); i++)
+            ownersOf(RaceManager::getKart(i)->getModelTransform(), "kart", owners);
+        int track = -1, most = -1;
+        for (int k = 0; k < scene->getNumKids(); k++)
+        {
+            std::map<ssgLeaf*, std::string> leaves;
+            ownersOf(scene->getKid(k), "", leaves);
+            if ((int)leaves.size() > most) { most = (int)leaves.size(); track = k; }
+        }
+        if (track >= 0) ownersOf(scene->getKid(track), "track", owners);
+        for (int k = 0; k < scene->getNumKids(); k++)
+        {
+            ssgEntity *e = scene->getKid(k);
+            ownersOf(e, std::string("other:") + e->getTypeName() + (e->getName() ? std::string("'") + e->getName() + "'" : ""),
+                     owners);
+        }
+        g_census_owners.clear();
+        g_census_textures.clear();
+        for (auto &d : g_census_frame)
+        {
+            std::string owner = owners.count(d.first) ? owners[d.first] : "other:(not in the scene graph)";
+            std::string kind = owner.compare(0, 6, "other:") == 0 ? "other" : owner;
+            g_census_owners[kind + (d.second ? " translucent" : " opaque")]++;
+            g_census_textures[owner + " " + (d.second ? "T " : "O ") + textureOf(d.first)]++;
+        }
+        g_census_worst = (unsigned)g_census_frame.size();
+        g_census_worst_time = g_census_race_time;
+    }
+
+    void censusReport()
+    {
+        printf("STK: draw census: %.0f s window: average %.0f draws a frame; most %u at %.1f s:",
+               g_census_window, g_census_frames ? (double)g_census_draws / g_census_frames : 0.0,
+               g_census_worst, g_census_worst_time);
+        for (auto &o : g_census_owners) printf(" %s %d,", o.first.c_str(), o.second);
+        printf("\n");
+        std::vector<std::pair<int, std::string>> textures;
+        for (auto &t : g_census_textures) textures.push_back(std::make_pair(t.second, t.first));
+        std::sort(textures.rbegin(), textures.rend());
+        for (size_t i = 0; i < textures.size() && i < 30; i++)
+            printf("STK: draw census:   %4d  %s\n", textures[i].first, textures[i].second.c_str());
+    }
+
+    void censusFrame(ssgRoot *scene, float dt)
+    {
+        static int on = -1;
+        if (on < 0)
+        {
+            on = XboxPlatform::testFlag("draw-census") ? 1 : 0;
+            if (on) ssgXodkLeafDrawn = censusLeaf;
+        }
+        if (!on) return;
+        World *world = RaceManager::getWorld();
+        if (world && world->isRacePhase())
+        {
+            g_census_race_time += dt;
+            g_census_window += dt;
+            g_census_frames++;
+            g_census_draws += g_census_frame.size();
+            if (g_census_frame.size() > g_census_worst) censusSummarise(scene);
+            if (g_census_window >= 30.0f)
+            {
+                censusReport();
+                g_census_worst = 0;
+                g_census_window = 0;
+                g_census_frames = 0;
+                g_census_draws = 0;
+            }
+        }
+        g_census_frame.clear();
+    }
+}
+#endif
 
 Scene *scene = 0;
 
@@ -159,6 +294,21 @@ void Scene::draw(float dt)
         }
     }
 #endif
+#ifdef XODK
+    // Test builds (STK_ARGS=...,--xodk-follow-ai): the first camera follows the first computer-driven kart, so a test
+    // race shows the track as a racing kart sees it (the player's kart stands at the start).
+    if (XboxPlatform::testFlag("follow-ai") && !m_cameras.empty() && RaceManager::getWorld())
+    {
+        for (unsigned int k = 0; k < race_manager->getNumKarts(); k++)
+        {
+            if (!RaceManager::getKart(k)->isPlayerKart())
+            {
+                m_cameras[0]->setKart(RaceManager::getKart(k));
+                break;
+            }
+        }
+    }
+#endif
     for (Cameras::iterator i = m_cameras.begin(); i != m_cameras.end(); ++i)
     {
         (*i)->update(dt);
@@ -228,5 +378,8 @@ void Scene::draw(float dt)
     }
 
     glViewport ( 0, 0, user_config->m_width, user_config->m_height ) ;
+#ifdef XODK
+    censusFrame(m_scenegraph, dt);
+#endif
 }
 

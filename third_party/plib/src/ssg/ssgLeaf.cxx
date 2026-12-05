@@ -123,6 +123,7 @@ void ssgLeaf::cull ( sgFrustum *f, sgMat4 m, int test_needed )
     draw () ;
     ssgXodkStatistics.leaves++ ;
     ssgXodkStatistics.draw_cycles += __builtin_ia32_rdtsc () - start_cycles ;
+    if ( ssgXodkLeafDrawn != NULL ) ssgXodkLeafDrawn ( this, 0 ) ;
 #else
     draw () ;
 #endif

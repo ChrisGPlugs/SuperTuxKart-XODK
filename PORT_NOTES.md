@@ -958,6 +958,30 @@ Results (xemu, serial kernel):
   is one branch of 264 leaves (32,105 triangles, not merged: the track merge was removed), the karts 26-45 leaves
   each, and about 70 items of 1-3 leaves each.
 
+## Phase 4: where xr591's draws come from (measured)
+- **How:** test flags `--xodk-draw-census` (PLIB calls `ssgXodkLeafDrawn` for each leaf drawn; every 30 s of race the
+  log gives the window's average draws and its busiest frame by owner and texture) and `--xodk-follow-ai` (the camera
+  follows the first computer-driven kart, so a test race shows the track as a racing kart sees it). STK's own
+  `--profile` mode crashes (upstream: it has no player kart but `resetAllKarts` asks one for its camera), so it is not
+  used.
+- **xemu, xr591, 3 laps behind a computer kart:** the average climbs from 150 draws a frame in the first 30 s to
+  about 250-300; the busiest frames 628 at 16 s, 830-930 later, 1110 at 198 s.
+
+| Busiest frame at 198 s | draws |
+|---|---|
+| other opaque: **skid marks** (untextured leaves of 0-16 triangles at the scene's root) | about 450 |
+| other opaque: items (nitro tanks, gift boxes, bananas: 2-3 textured leaves each) | about 170 |
+| other translucent: items (the nitro tanks' glass) | 41 |
+| track opaque (264 leaves, not merged; 110 of them untextured) | 246 |
+| kart translucent: **mriceblock's 155 translucent leaves** (the merge leaves translucent leaves alone) | 159 |
+| kart opaque (after the merge) | 39 |
+
+- **Skid marks** (`graphics/skid_marks.cpp`): each skid adds two leaves (left and right wheel) to the scene, up to
+  `max-skidmarks` 100 a kart (`data/stk_config.data`), each fading over 60 s: up to 800 leaves with 4 karts. They
+  pile up as the race goes on, on any track where the karts skid; xr591's bends make the computer's karts skid a lot.
+- **mriceblock** is in the race when its 159 translucent draws show (its ice block).
+- On the console the slow seconds of xr591 had about 600 draws, 200 of them translucent: mriceblock and the items.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`

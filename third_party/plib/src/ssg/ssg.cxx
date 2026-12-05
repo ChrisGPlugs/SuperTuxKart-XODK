@@ -273,6 +273,7 @@ void ssgCullAndPick ( ssgBranch *r, sgVec2 botleft, sgVec2 topright )
 #ifdef UL_XODK
 ssgXodkDrawStatistics ssgXodkStatistics ;
 ssgXodkLoadStatistics ssgXodkLoading ;
+void ( *ssgXodkLeafDrawn ) ( ssgLeaf *leaf, int translucent ) = NULL ;
 #endif
 
 void ssgCullAndDraw ( ssgBranch *r )
