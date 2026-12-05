@@ -795,6 +795,17 @@ Results (xemu, serial kernel):
   - Audio costs about 1.5 ms a frame (39.9 vs 42.3 fps).
   - The HUD costs 3.6-5.8 ms a frame, a lot for 2D.
   - Sound loads caused 1 of 85 slow-frame reports.
+- **Console run with the draw counts** (`console-logs/stk-log-5-12-12-10.txt`, deployed over the network, audio off):
+  | Race | fps | scene | of it: tree walk | draws | draws a frame | texture binds | frames over 33 ms |
+  |---|---|---|---|---|---|---|---|
+  | lighthouse | 40.9 | 17.7 | 1.8 | 15.8 | 1200 | 35 | 11.7% |
+  | startrack | 44.4 | 14.2 | 1.4 | 12.7 | 938 | 35 | 3.9% |
+  - Each draw costs about 13 microseconds on the console, and the scene time follows the draw count. Seconds with
+    2,200 draws took 28 ms of draws, seconds with 800 took 11 ms. The texture changes are few (about 35 a frame), so
+    the draws are many small pieces of the track sharing a handful of textures.
+  - **The next change:** merge the static track's leaves that share a state into larger pieces, in spatial chunks so
+    culling still works, after the physics mesh is built.
+  - startrack after lighthouse: 1.8 MB free at `ready` and at the lowest, with no crash.
 - **Next:** the user's console runs, then changes where the numbers point (from `PERFORMANCE.md`: 16-bit colour,
   swap interval, draw submission, first-use costs).
 
