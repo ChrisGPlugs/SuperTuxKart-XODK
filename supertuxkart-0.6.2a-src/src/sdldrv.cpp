@@ -50,7 +50,13 @@
 
 #define DEADZONE_MOUSE        150
 #define DEADZONE_MOUSE_SENSE  200
+#ifdef XODK
+// 7% of the axis (upstream: 2000, 6%): the Duke's triggers and sticks do not always come back to zero, and a trigger
+// resting past the dead zone counts as held (an early-start penalty, a kart that creeps).
+#define DEADZONE_JOYSTICK    2294
+#else
 #define DEADZONE_JOYSTICK    2000
+#endif
 #define MULTIPLIER_MOUSE      750
 
 SDLDriver *inputDriver;
@@ -166,6 +172,11 @@ void SDLDriver::initStickInfos()
                 // Deadzone is taken only if its not null.
                 if ((*sc_ite)->m_deadzone)
                     (*si_ite)->m_deadzone = (*sc_ite)->m_deadzone;
+#ifdef XODK
+                // Configs saved before kept upstream's 2000; a larger one (set by hand) stays.
+                if ((*si_ite)->m_deadzone < DEADZONE_JOYSTICK)
+                    (*si_ite)->m_deadzone = DEADZONE_JOYSTICK;
+#endif
                            
                 // Restore former used index and other properties.
                 (*si_ite)->m_index = (*sc_ite)->m_preferredIndex;

@@ -376,8 +376,10 @@ all, but a race does not need them.
 - **Upstream bug fixed:** `UserConfig::getInputDeviceName` indexed the gamepad configs by pad number before SDL had
   created any, and crashed while the first config was saved. Upstream's keyboard defaults never reached it; the
   gamepad defaults do. It now checks the index.
-- **To check on a console:** STK's joystick dead zone is 2000 of 32768 (6%). The Duke's sticks are not precise, so a
-  kart that creeps while the stick is left alone means the dead zone needs raising.
+- **Dead zone 7% (2294 of 32767; upstream 6%, 2000), from the console:** "Penalty time!!" showed now and then at a
+  race's start. That is STK's early-start penalty (any race control held during "Ready, Set": one second held after
+  "Go"), and a Duke trigger resting just past the dead zone counts as held. A saved config's smaller dead zone (the old
+  default) is raised to it; a larger one, set by hand, is kept. Hardware fit only: the penalty itself is unchanged.
 - Pads are counted once, when STK starts (`SDL_NumJoysticks`). A controller plugged in later is not seen.
 - One edge case is as upstream: holding A and the right trigger together, then letting one go, stops accelerating
   until the other is pressed again. The last event wins, as with the keyboard and a stick.
