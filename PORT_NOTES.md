@@ -880,26 +880,45 @@ Results (xemu, serial kernel):
   frame rate line 0.8 ms (only when shown), lap 0.4, energy meter 0.3, timer 0.3.
 - **Console:** not measured yet.
 
-## Phase 4: slow track loads (open)
+## Phase 4: slow track loads
 - **On the console** startrack's track took 21 s to load in the morning's runs (exFAT drive), 41 s with gdb attached
   and 33 s without it on the new FATX drive (`console-logs/stk-log-5-12-tracks.txt`). In xemu it takes about 10 s.
 - **Ruled out:** the GL staging ring (2 MB and 512 KB load alike in xemu) and the drive's speed (startrack's files
   read back over FTP at 8-10 MB/s, the network's limit).
-- **Changed:** PLIB's SGI loader read an RLE texture a row and a channel at a time, seeking before each read: about
-  1,500 reads of the disk for a 1024x512 texture. Under XODK the file is read whole and decoded from memory
-  (`ssgLoadSGI.cxx`; without the memory for it, as before). No difference in xemu, where reads are cheap; the
-  console will show whether FATX made them dear.
+- **The cause: many small reads.** PLIB's SGI loader read an RLE texture a row and a channel at a time, seeking before
+  each read: about 1,500 reads of the disk for a 1024x512 texture. Each costs a trip through the kernel's file
+  system, which on the FATX drive is much dearer than on exFAT. Under XODK the file is read whole and decoded from
+  memory (`ssgLoadSGI.cxx`; without the memory for it, as before). No difference in xemu, where reads are cheap.
 - **Measured:** `STK: track textures: N loaded in T s: files F s, mipmaps M s, GL upload U s` as each track loads
-  (PLIB's `ssgXodkLoading`). xemu, startrack: 21 textures in 5.6 s of the 9.5 s load: files 0.1 s, decoding about
-  1.5 s, mipmaps 0.7 s, GL upload 3.3 s. The upload is XODK compressing each level to DXT (stb_dxt) on the CPU.
-- **If the upload dominates on the console too:** compress the textures offline to DXT with their mipmaps (an offline
-  asset script) and upload them as they are; that removes decoding, mipmaps and compression from every load.
+  (PLIB's `ssgXodkLoading`).
+
+| startrack on the console (FATX) | load (`world created` to `ready`) | textures | files | mipmaps | GL upload |
+|---|---|---|---|---|---|
+| before (row by row) | 34 s | | | | |
+| after (whole files), `stk-log-5-12-tracks2.txt` | 12 s | 8.3 s | 1.0 s | 1.1 s | 4.3 s |
+
+- xr591 after it: 6.6 s, its 39 textures 1.9 s (most of them already loaded for the menus).
+- **What's left** of startrack's 12 s is mostly the textures: the GL upload is XODK compressing each level to DXT
+  (stb_dxt) on the CPU, and decoding the RLE about 2 s. Compressing the textures offline to DXT with their mipmaps
+  (an offline asset script) and uploading them as they are would remove decoding, mipmaps and compression from every
+  load: about 7 s more on startrack.
 
 ## Music stopping (open)
 - The user heard the music stop partway through startrack on the console (after a pause and a visit to Options).
   startrack's music is 172 s long; in xemu it loops past that and keeps playing.
-- `MusicMixer::update` now logs each change of the music's state (`STK: music FILE: playing/paused/stopped`), so the
-  next console run shows when and how it stops.
+- `MusicMixer::update` now logs each change of the music's state (`STK: music FILE: playing/paused/stopped`). In the
+  next console run (startrack 418 s with a pause and Options, then xr591) the log shows the music playing, paused and
+  playing again, and never stopped.
+
+## Console run with the HUD and load fixes (2026-12-05, `console-logs/stk-log-5-12-tracks2.txt`)
+| Race | fps | slowest second | frames over 33 ms | scene | HUD | draws a frame | free at `ready` |
+|---|---|---|---|---|---|---|---|
+| startrack | 59.8 | 48.8 | 0.0% | 4.8 ms | 2.5 ms (was 5.2-5.5) | 169 | 10.3 MB |
+| xr591 | 54.9 | 33.5 | 0.0% | 9.1 ms | 2.4 ms | 294 | 9.1 MB |
+- **xr591 is the first track below 60 fps:** 103 of its 440 seconds under 50 fps. In those the scene draws about
+  600 leaves (200 translucent, 170 texture binds) and takes 20 ms. Its scene (xemu, `--xodk-dump-scene`): the track
+  is one branch of 264 leaves (32,105 triangles, not merged: the track merge was removed), the karts 26-45 leaves
+  each, and about 70 items of 1-3 leaves each.
 
 ## XODK pitfalls found
 
