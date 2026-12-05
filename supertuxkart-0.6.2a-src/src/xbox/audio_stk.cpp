@@ -154,5 +154,13 @@ void MusicMixer::updateFaster(float percent, float max_pitch)
 
 void MusicMixer::update()
 {
-    // SDL_mixer streams and loops on its own; music_ogg.cpp refilled OpenAL's buffers here.
+    // SDL_mixer streams and loops on its own; music_ogg.cpp refilled OpenAL's buffers here. The log notes when the
+    // music stops or pauses on its own account, as the user heard it stop once on the console.
+    const int status = m_voice ? (int)XboxAudio::status(m_voice) : -1;
+    if (status != m_logged_status)
+    {
+        static const char *const NAMES[] = {"initial", "playing", "paused", "stopped"};
+        printf("STK: music %s: %s\n", m_filename.c_str(), status >= 0 && status < 4 ? NAMES[status] : "none");
+        m_logged_status = status;
+    }
 }   // update

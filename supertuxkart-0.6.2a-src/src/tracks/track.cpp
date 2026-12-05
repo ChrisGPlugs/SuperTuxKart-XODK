@@ -1128,6 +1128,10 @@ void Track::createPhysicsModel()
            collide*3*sizeof(btVector3)/1048576.0, zipper, XboxPlatform::freeMegabytes());
     m_track_mesh->reserve(collide);
     m_non_collision_mesh->reserve(zipper);
+    // Where the track's textures took their time (PLIB's ssgXodkLoading, cleared as the race began loading).
+    printf("STK: track textures: %u loaded in %.1f s: files %.1f s, mipmaps %.1f s, GL upload %.1f s\n",
+           ssgXodkLoading.textures, ssgXodkLoading.total_cycles / 733e6, ssgXodkLoading.file_cycles / 733e6,
+           ssgXodkLoading.mipmap_cycles / 733e6, ssgXodkLoading.upload_cycles / 733e6);
 #endif
     
     // Collect all triangles in the track_mesh

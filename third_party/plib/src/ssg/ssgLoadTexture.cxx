@@ -83,6 +83,9 @@ bool ssgMakeMipMaps ( GLubyte *image, int xsize, int ysize, int zsize, bool free
   }
 
   GLubyte *texels [ 20 ] ;   /* One element per level of MIPmap */
+#ifdef UL_XODK
+  unsigned long long mip_t0 = __builtin_ia32_rdtsc () ;
+#endif
 
   for ( int l = 0 ; l < 20 ; l++ )
     texels [ l ] = NULL ;
@@ -139,6 +142,10 @@ else
   }
 
   texels [ lev+1 ] = NULL ;
+#ifdef UL_XODK
+  unsigned long long up_t0 = __builtin_ia32_rdtsc () ;
+  ssgXodkLoading.mipmap_cycles += up_t0 - mip_t0 ;
+#endif
 
   glPixelStorei ( GL_UNPACK_ALIGNMENT, 1 ) ;
 
@@ -203,6 +210,9 @@ else
     if ( freeData || ( i > 0 ) )
       delete [] texels [ i ] ;
   }
+#ifdef UL_XODK
+  ssgXodkLoading.upload_cycles += __builtin_ia32_rdtsc () - up_t0 ;
+#endif
 
   return true ;
 }
@@ -330,7 +340,20 @@ bool ssgConvertTexture( char * fname_output, const char * fname_input )
 
 
 
+#ifdef UL_XODK
+static bool ssgLoadTextureTimed ( const char * filename, ssgTextureInfo* info ) ;
 bool ssgLoadTexture ( const char * filename, ssgTextureInfo* info )
+{
+  unsigned long long t0 = __builtin_ia32_rdtsc () ;
+  bool result = ssgLoadTextureTimed ( filename, info ) ;
+  ssgXodkLoading.textures++ ;
+  ssgXodkLoading.total_cycles += __builtin_ia32_rdtsc () - t0 ;
+  return result ;
+}
+static bool ssgLoadTextureTimed ( const char * filename, ssgTextureInfo* info )
+#else
+bool ssgLoadTexture ( const char * filename, ssgTextureInfo* info )
+#endif
 {
   if ( info != NULL )
   {

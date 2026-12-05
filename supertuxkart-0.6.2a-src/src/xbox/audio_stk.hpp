@@ -33,6 +33,7 @@ class MusicMixer : public Music
 {
     XboxAudio::Voice *m_voice;
     std::string       m_filename;
+    int               m_logged_status = -2;   // the status last logged (update)
 public:
              MusicMixer();
     virtual ~MusicMixer();

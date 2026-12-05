@@ -98,6 +98,7 @@ void World::init()
         XboxKartTextures::keepOnly(racing_karts);
         XboxAllocTrace::raceLoading();
         XboxPlatform::releaseHeap("race: before loading");
+        ssgXodkLoading = ssgXodkLoadStatistics();
     }
 #endif
     XODK_STAGE("race: world created");

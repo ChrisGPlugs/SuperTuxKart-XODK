@@ -2602,6 +2602,16 @@ struct ssgXodkDrawStatistics
   unsigned long long graph_cycles ;  /* in ssgCullAndDraw as a whole: the rest is walking and culling the tree */
 } ;
 extern ssgXodkDrawStatistics ssgXodkStatistics ;
+/* XODK: where texture loading's time goes, summed since the caller cleared it (SuperTuxKart's track loading). */
+struct ssgXodkLoadStatistics
+{
+  unsigned int textures ;            /* ssgLoadTexture calls */
+  unsigned long long total_cycles ;  /* in ssgLoadTexture as a whole */
+  unsigned long long file_cycles ;   /* opening and reading the files (SGI) */
+  unsigned long long mipmap_cycles ; /* making the smaller levels (ssgMakeMipMaps) */
+  unsigned long long upload_cycles ; /* glTexImage2D: the GL's conversion and copy to GPU memory */
+} ;
+extern ssgXodkLoadStatistics ssgXodkLoading ;
 #endif
 void ssgCullAndPick ( ssgBranch *root, sgVec2 botleft, sgVec2 topright ) ;
 int  ssgIsect       ( ssgBranch *root, sgSphere*s,sgMat4 m, ssgHit **results ) ;
