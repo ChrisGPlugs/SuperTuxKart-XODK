@@ -33,6 +33,9 @@
 #include "karts/kart_properties_manager.hpp"
 #include "network/network_manager.hpp"
 #include "utils/translation.hpp"
+#ifdef XODK
+#  include "xbox/kart_textures.hpp"
+#endif
 
 #if defined(WIN32) && !defined(__CYGWIN__)
 #  define snprintf _snprintf
@@ -55,6 +58,10 @@ enum WidgetTokens
 CharSel::CharSel(int whichPlayer)
         : m_kart(0), m_player_index(whichPlayer)
 {
+#ifdef XODK
+    // Every kart is shown here: load the textures freed for the last race.
+    XboxKartTextures::restoreAll();
+#endif
     // First time this is called --> switch client and server
     // to character barrier mode
     // initCharacter ... must be called to clean the kart_info

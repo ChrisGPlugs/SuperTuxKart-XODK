@@ -27,10 +27,24 @@
 Font* font_gui;
 Font* font_race;
 
+#ifdef XODK
+// The Xbox: Cantarell, the text font of STK 1.5, converted at build time into
+// a texture font with the characters and widths of DomesticMannersLatin1.txf
+// (tools/make_txf.py, PORT_NOTES.md). The menus and the race screen share one
+// texture: upstream loaded the same font twice.
+static const char  *XBOX_FONT        = "Cantarell-Latin1.txf";
+static fntTexFont  *xbox_shared_font = NULL;
+#endif
+
 int init_fonts()
 {
+#ifdef XODK
+    font_gui  = new Font(XBOX_FONT);
+    font_race = new Font(XBOX_FONT);
+#else
     font_gui = new Font("DomesticMannersLatin1.txf");
     font_race = new Font("DomesticMannersLatin1.txf");
+#endif
     return ( font_gui && font_race );
 }   // init_fonts
 
@@ -45,8 +59,15 @@ int delete_fonts()
 // =============================================================================
 Font::Font(const char *fontname)
 {
+#ifdef XODK
+    if (!xbox_shared_font)
+        xbox_shared_font = new fntTexFont(file_manager->getFontFile(fontname).c_str(),
+                                          GL_LINEAR, GL_LINEAR_MIPMAP_LINEAR);
+    m_fnt      = xbox_shared_font;
+#else
     m_fnt      = new fntTexFont(file_manager->getFontFile(fontname).c_str(),
                                 GL_LINEAR, GL_LINEAR_MIPMAP_LINEAR);
+#endif
     m_text_out = new fntRenderer();
     m_text_out->setFont(m_fnt);
 }   // Font
@@ -55,7 +76,9 @@ Font::Font(const char *fontname)
 Font::~Font()
 {
     delete m_text_out;
-    delete m_fnt;
+#ifndef XODK
+    delete m_fnt;   // on the Xbox the texture font is shared and lives as long as the title
+#endif
 }   // ~Font
 
 // -----------------------------------------------------------------------------

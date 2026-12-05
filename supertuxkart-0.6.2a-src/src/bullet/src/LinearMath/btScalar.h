@@ -35,7 +35,7 @@ inline int	btGetVersion()
 #endif
 
 
-#ifdef WIN32
+#if defined(WIN32) && !defined(XODK)
 
 		#if defined(__MINGW32__) || defined(__CYGWIN__) || (defined (_MSC_VER) && _MSC_VER < 1300)
 

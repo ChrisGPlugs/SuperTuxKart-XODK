@@ -16,6 +16,7 @@
 //  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "modes/clock.hpp"
+#include "xbox/xbox_platform.hpp"
 
 #include "stk_config.hpp"
 #include "audio/sfx_manager.hpp"
@@ -70,6 +71,8 @@ void TimedRace::enterRaceOverState(const bool delay)
     }
     else
         m_phase = FINISH_PHASE;
+    XODK_STAGE(delay ? "race over: the player finished, the others race on for the finish delay"
+                     : "race over");
     
     if(network_manager->getMode()==NetworkManager::NW_SERVER)
         network_manager->sendRaceResults();

@@ -35,8 +35,17 @@ subject to the following restrictions:
 
 
 
+#ifdef XODK
+// The Xbox has 64 MB and no overcommit: 65535 pooled manifolds (496 bytes each on i386) and algorithms, plus a 5 MB
+// stack, would commit 41 MB before the first race. Both pools fall back to btAlignedAlloc when full
+// (btCollisionDispatcher), so their size changes no behaviour. The stack only serves GJK/EPA (at most 256 EPA
+// iterations, about 120 KB); 1 MB leaves room to spare. See PORT_NOTES.md.
+#define DEFAULT_MAX_OVERLAPPING_PAIRS 1024
+#define DEFAULT_STACK_ALLOCATOR_SIZE	(1024*1024)
+#else
 #define DEFAULT_MAX_OVERLAPPING_PAIRS 65535
 #define DEFAULT_STACK_ALLOCATOR_SIZE	(5*1024*1024)
+#endif
 
 
 btDefaultCollisionConfiguration::btDefaultCollisionConfiguration(btStackAlloc*	stackAlloc,btPoolAllocator*	persistentManifoldPool,btPoolAllocator*	collisionAlgorithmPool)

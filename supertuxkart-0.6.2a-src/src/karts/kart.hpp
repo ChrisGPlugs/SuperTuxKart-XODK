@@ -40,7 +40,6 @@ class Nitro;
 class SFXBase;
 class btUprightConstraint;
 class btKart;
-class btRaycastVehicle::btVehicleTuning;
 
 class Kart : public TerrainInfo, public Moveable
 {

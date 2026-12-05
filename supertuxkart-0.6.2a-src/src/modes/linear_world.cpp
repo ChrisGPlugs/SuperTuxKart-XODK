@@ -16,6 +16,9 @@
 //  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "modes/linear_world.hpp"
+
+#include <algorithm>
+#include "xbox/xbox_platform.hpp"
  
 #include <sstream>
 
@@ -71,6 +74,7 @@ void LinearWorld::init()
         info.m_race_lap             = -1;
         info.m_lap_start_time       = -1.0f;
         info.m_time_at_last_lap     = 99999.9f;
+        info.m_estimated_finish     = -1.0f;   // set during the last lap only
         
         m_kart_info.push_back(info);
     }   // next kart
@@ -122,6 +126,7 @@ void LinearWorld::restartRace()
         info.m_race_lap             = -1;
         info.m_lap_start_time       = -1.0f;
         info.m_time_at_last_lap     = 99999.9f;
+        info.m_estimated_finish     = -1.0f;   // set during the last lap only
 
         updateRacePosition(m_kart[n], info);
     }   // next kart
@@ -462,20 +467,52 @@ void LinearWorld::terminateRace()
         // Eliminated karts have already called raceFinished.
         if(!m_kart[i]->hasFinishedRace() && !m_kart[i]->isEliminated())
         {
-            const float est_finish_time = m_kart_info[i].m_estimated_finish;
+            // Upstream read m_kart_info[i].m_estimated_finish here, which is
+            // only computed during a kart's last lap and never initialised:
+            // a kart a lap or more behind got a garbage time (1.8e26 s), whose
+            // text overflowed TimeToString's buffer on the results screen and
+            // crashed the title (2026-12-04). The estimate is made here now,
+            // as this loop's comment above intends.
+            const float est_finish_time = estimateFinishTimeForKart(m_kart[i]);
             m_kart[i]->raceFinished(est_finish_time);
         }  // if !hasFinishedRace
     }   // for i
+    XODK_STAGE("race end: finish times estimated");
 }   // terminateRace
 
 // ----------------------------------------------------------------------------
 void LinearWorld::raceResultOrder( int* order )
 {
+    // Upstream filled order[position-1] for each kart, but two karts can end
+    // with the same position (the "double position error" in update(): a
+    // kart's position freezes when it finishes, at its value from the frame
+    // before). A position nobody had then left its entry unset, and the
+    // results screen read a kart with that garbage id (an assertion failure on
+    // the Xbox, 2026-12-04). Now each kart is listed once, by position, then
+    // by finish time; the positions themselves are unchanged.
     const unsigned int NUM_KARTS = race_manager->getNumKarts();
     for(unsigned int i=0; i < NUM_KARTS; i++)
+        order[i] = i;                                 // even for eliminated karts
+    std::stable_sort(order, order+NUM_KARTS, [](int a, int b)
     {
-        order[RaceManager::getKart(i)->getPosition()-1] = i; // even for eliminated karts
+        const Kart *ka = RaceManager::getKart(a);
+        const Kart *kb = RaceManager::getKart(b);
+        if(ka->getPosition() != kb->getPosition())
+            return ka->getPosition() < kb->getPosition();
+        return ka->getFinishTime() < kb->getFinishTime();
+    });
+#ifdef XODK
+    // Each kart's final position and time, for the log file.
+    for(unsigned int i=0; i < NUM_KARTS; i++)
+    {
+        const Kart *kart = RaceManager::getKart(order[i]);
+        printf("STK: race result: %d. %s, %.2f s%s\n", kart->getPosition(),
+               kart->getIdent().c_str(), kart->getFinishTime(),
+               (i > 0 && kart->getPosition() ==
+                         RaceManager::getKart(order[i-1])->getPosition())
+               ? " (the same position as the kart before)" : "");
     }
+#endif
 }   // raceResultOrder
 
 //-----------------------------------------------------------------------------

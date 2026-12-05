@@ -32,6 +32,9 @@
 #include "tracks/track.hpp"
 #include "utils/constants.hpp"
 #include "utils/translation.hpp"
+#ifdef XODK
+#  include "xbox/xbox_platform.hpp"
+#endif
 
 #undef USE_WIDGET_MANAGER
 #ifdef USE_WIDGET_MANAGER
@@ -244,8 +247,16 @@ void RaceGUI::drawFPS ()
     if (++m_fps_counter>=50)
     {
         m_fps_timer.update();
+#ifdef XODK
+        // The Xbox: also the average frame time and the free memory (as the serial log's "STK: fps" line).
+        float seconds = (float)m_fps_timer.getDeltaTime();
+        snprintf(m_fps_string, sizeof(m_fps_string), "%d fps %.1f ms %.1f MB",
+                 (int)(m_fps_counter/seconds), 1000.0f*seconds/m_fps_counter,
+                 XboxPlatform::freeMegabytes());
+#else
         sprintf(m_fps_string, "%d",
                 (int)(m_fps_counter/m_fps_timer.getDeltaTime()));
+#endif
         m_fps_counter = 0;
         m_fps_timer.setMaxDelta(1000);
     }
@@ -268,6 +279,21 @@ void RaceGUI::drawTimer ()
 #ifdef USE_WIDGET_MANAGER
     widget_manager->showWgtText( WTOK_CLOCK );
     widget_manager->setWgtText( WTOK_CLOCK, str );
+#elif defined(XODK)
+    // Two thirds of upstream's size (40, not 60), left-aligned at the place
+    // where the longest time TimeToString shows, "999:59:9", ends 10 pixels
+    // from the right edge as the speedometer does: the clock never moves as it
+    // grows. Its top stays where upstream's was (baseline 48, not 64, under
+    // the top). The user's choice, from xemu screenshots.
+    {
+        const int SIZE = 40;
+        float longest_left, longest_right;
+        font_race->getBBox("999:59:9", SIZE, false,
+                           &longest_left, &longest_right, NULL, NULL);
+        font_race->PrintShadow(str, SIZE,
+                               user_config->m_width-10-(int)(longest_right+0.99f),
+                               user_config->m_height-48);
+    }
 #else
     font_race->PrintShadow(str, 60, user_config->m_width-260,
         user_config->m_height-64);
@@ -325,7 +351,17 @@ void RaceGUI::drawPlayerIcons (const KartIconDisplayInfo* info)
 {
     assert(RaceManager::getWorld() != NULL);
 
+#ifdef XODK
+    // The position (its digit only: the "st", "nd"... were 7 pixels tall and
+    // unreadable, and the user dropped them) has a column of its own left of
+    // the icons, instead of being drawn over the icon's corner, which with the
+    // Cantarell font covered part of it. The widest digit is 16 pixels at
+    // 640x480 (up to 8 karts: one digit).
+    const int POSITION_X = 5;
+    int x = POSITION_X + 20;
+#else
     int x = 5;
+#endif
     int y;
     int ICON_WIDTH=40;
     int ICON_PLAYER_WIDTH=50;
@@ -401,6 +437,9 @@ void RaceGUI::drawPlayerIcons (const KartIconDisplayInfo* info)
         if(position != -1)
         {
             sprintf(str, "%d", position);
+#ifdef XODK
+            font_race->PrintShadow(str, 33, POSITION_X, y-4);
+#else
             font_race->PrintShadow(str, 33, x-7, y-4);
             
             // FIXME: translation
@@ -412,6 +451,7 @@ void RaceGUI::drawPlayerIcons (const KartIconDisplayInfo* info)
                 font_race->PrintShadow("rd", 13, x-7+17, y-4+17);
             else
                 font_race->PrintShadow("th", 13, x-7+17, y-4+17);
+#endif
         }
     } // next kart
     
@@ -633,9 +673,23 @@ void RaceGUI::drawSpeed(Kart* kart, int offset_x, int offset_y,
                                offset_y-(int)(10*minRatio));
     /* Show speed */
     if ( speed < 0 )
+    {
+#ifdef XODK
+        // Moved left by 1.5 times its own width: upstream's place covered the
+        // speedometer's dial (the user, from xemu screenshots).
+        float rev_left, rev_right;
+        font_race->getBBox(_("REV"), (int)(40*minRatio), false,
+                           &rev_left, &rev_right, NULL, NULL);
+        font_race->PrintShadow(_("REV"), (int)(40*minRatio), 
+                               offset_x+(int)(40*minRatio)
+                                       -(int)(1.5f*(rev_right-rev_left)), 
+                               offset_y+(int)(10*minRatio));
+#else
         font_race->PrintShadow(_("REV"), (int)(40*minRatio), 
                                offset_x+(int)(40*minRatio), 
                                offset_y+(int)(10*minRatio));
+#endif
+    }
     else
     {
         float speedRatio = speed/KILOMETERS_PER_HOUR/110.0f;
@@ -805,7 +859,21 @@ void RaceGUI::drawStatusText(const float dt)
     glAlphaFunc    ( GL_GREATER, 0.1f);
     glEnable       ( GL_BLEND        );
 
+#ifdef XODK
+    // A TV hides the picture's edges (overscan), which cut off the energy
+    // meter, 8 to 26 pixels from the right edge. The HUD keeps its layout but
+    // is drawn into the middle 95% of the screen: the projection is widened so
+    // its 0..width and 0..height land 2.5% in from each edge (16 and 12
+    // pixels at 640x480; the user found 5% too much). PORT_NOTES.md.
+    {
+        const float SAFE = 0.025f;
+        const float mx = user_config->m_width  * SAFE / (1.0f - 2.0f*SAFE);
+        const float my = user_config->m_height * SAFE / (1.0f - 2.0f*SAFE);
+        glOrtho    ( -mx, user_config->m_width+mx, -my, user_config->m_height+my, 0, 100 ) ;
+    }
+#else
     glOrtho        ( 0, user_config->m_width, 0, user_config->m_height, 0, 100 ) ;
+#endif
     switch (RaceManager::getWorld()->getPhase())
     {
     case READY_PHASE:

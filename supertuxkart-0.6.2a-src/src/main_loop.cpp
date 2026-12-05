@@ -31,6 +31,10 @@
 #include "graphics/scene.hpp"
 #include "gui/menu_manager.hpp"
 #include "network/network_manager.hpp"
+#include "xbox/xbox_platform.hpp"
+#ifdef XODK
+#  include "xbox/kart_textures.hpp"
+#endif
 
 MainLoop* main_loop = 0;
 
@@ -121,6 +125,9 @@ void MainLoop::run()
             if(!race_manager->getWorld()->isFinishPhase())
                 network_manager->sendUpdates();
             music_on = false; 
+#ifdef XODK
+            XboxKartTextures::testCycle(dt);
+#endif
             if(user_config->m_profile) dt=1.0f/60.0f;
             // In the first call dt might be large (includes loading time),
             // which can cause the camera to significantly tilt
@@ -206,6 +213,8 @@ void MainLoop::run()
 
         glFlush();
         SDL_GL_SwapBuffers();
+        XODK_FRAME_SHOWN(!race_manager->raceIsActive() && menu_manager->isMainMenuActive(),
+                         race_manager->raceIsActive());
     }  // while !m_exit
 }   // run
 

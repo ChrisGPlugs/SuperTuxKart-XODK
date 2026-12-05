@@ -27,7 +27,7 @@
 #include "tracks/track_manager.hpp"
 #include "utils/translation.hpp"
 
-#if defined(WIN32) && !defined(__CYGWIN__)
+#if defined(WIN32) && !defined(__CYGWIN__) && !defined(XODK)
 #  define snprintf _snprintf
 #endif
 

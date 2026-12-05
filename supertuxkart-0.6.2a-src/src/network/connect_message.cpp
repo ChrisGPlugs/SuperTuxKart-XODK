@@ -25,6 +25,10 @@
 #ifndef WIN32
 #  include <unistd.h>
 #endif
+#ifdef XODK
+// In XODK's C library, but <unistd.h> hides it once _WINSOCKAPI_ is defined, which STK's headers do.
+extern "C" int gethostname(char *name, size_t len);
+#endif
 
 #include "user_config.hpp"
 #include "karts/kart_properties_manager.hpp"

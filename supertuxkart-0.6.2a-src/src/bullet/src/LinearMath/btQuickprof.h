@@ -34,7 +34,7 @@ typedef uint64_t __int64;
 #include <stdio.h> 
 #endif
 
-#if defined(WIN32) || defined(_WIN32)
+#if (defined(WIN32) || defined(_WIN32)) && !defined(XODK)
 
 #define USE_WINDOWS_TIMERS 
 #define WIN32_LEAN_AND_MEAN 

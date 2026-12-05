@@ -44,6 +44,9 @@
 #include "items/attachment_manager.hpp"
 #include "items/projectile_manager.hpp"
 #include "karts/kart_properties_manager.hpp"
+#ifdef XODK
+#  include "xbox/pad_bindings.hpp"
+#endif
 
 #define DEADZONE_MOUSE        150
 #define DEADZONE_MOUSE_SENSE  200
@@ -92,8 +95,13 @@ SDLDriver::SDLDriver()
         }
         else //set 'safe' resolution to return to
         {
+#ifdef XODK
+            user_config->m_width = user_config->m_prev_width = 640;
+            user_config->m_height = user_config->m_prev_height = 480;
+#else
             user_config->m_width = user_config->m_prev_width = 800;
             user_config->m_height = user_config->m_prev_height = 600;
+#endif
         }
     }
     
@@ -459,6 +467,28 @@ void SDLDriver::input(Input::InputType type, int id0, int id1, int id2,
   * flexibility (= treat 4 directions as four buttons).
   *
   */
+#ifdef XODK
+/** The Xbox has no keyboard for STK's debug key F12: clicking both thumbsticks
+ *  of any controller during a race shows or hides the frame rate (PORT_NOTES.md).
+ *  Neither thumbstick click is bound to anything else. */
+static void xboxThumbClick(int stick, int button, bool down)
+{
+    static bool held[8][2];
+    if (stick < 0 || stick >= 8) return;
+    if (button != XboxPad::LEFT_THUMB && button != XboxPad::RIGHT_THUMB) return;
+    int  thumb = button == XboxPad::LEFT_THUMB ? 0 : 1;
+    held[stick][thumb] = down;
+    if (down && held[stick][1-thumb] &&
+        menu_manager->isCurrentMenu(MENUID_RACE))
+    {
+        // As RaceGUI handles its other actions: on release (value 0).
+        menu_manager->getCurrentMenu()->handle(GA_DEBUG_TOGGLE_FPS, 0);
+        printf("STK: frame rate display %s\n",
+               user_config->m_display_fps ? "on" : "off");
+    }
+}   // xboxThumbClick
+#endif
+
 void SDLDriver::input()
 {
     SDL_Event ev;
@@ -602,6 +632,9 @@ void SDLDriver::input()
             break;
         case SDL_JOYBUTTONUP:
             stickIndex = m_stick_infos[ev.jbutton.which]->m_index;
+#ifdef XODK
+            xboxThumbClick(ev.jbutton.which, ev.jbutton.button, false);
+#endif
                     
             // See the SDL_JOYAXISMOTION case label because of !m_mode thingie.
             input(Input::IT_STICKBUTTON, !m_mode ? 0 : stickIndex, 
@@ -609,6 +642,9 @@ void SDLDriver::input()
             break;
         case SDL_JOYBUTTONDOWN:
             stickIndex = m_stick_infos[ev.jbutton.which]->m_index;
+#ifdef XODK
+            xboxThumbClick(ev.jbutton.which, ev.jbutton.button, true);
+#endif
 
             // See the SDL_JOYAXISMOTION case label because of !m_mode thingie.
             input(Input::IT_STICKBUTTON, !m_mode ? 0 : stickIndex, 

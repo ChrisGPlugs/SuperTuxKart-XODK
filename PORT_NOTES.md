@@ -1,0 +1,736 @@
+# SuperTuxKart 0.6.2a on the original Xbox (XODK)
+
+Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept current with every phase.
+
+## Status
+
+| Phase | State | Verified in xemu | Needs a console test |
+|---|---|---|---|
+| 0 Import and baseline | done | n/a | n/a |
+| 1 It builds | **done**: links clean, `default.xbe` 3.2 MB; 93 warnings, every one explained below | not run yet | everything |
+| 2 Boots to the menu | **done in xemu**: READY at the main menu after 17.8 s, 22.9 MB free, a steady 60 fps on the menu. Textures are DXT-compressed on upload. The crash at race start (Bullet's 41 MB of pools) is fixed: races load on lighthouse, xr591 and startrack | boot, paths, saves, stage markers, memory, menu frame rate | everything; above all DXT image quality and load time (stb_dxt on the 733 MHz CPU) |
+| 3 One race, input, audio | **controller done in xemu**: the full menu → race → result → menu flow passes with the virtual pad; every binding checked. Audio on SDL_mixer: sound and music in every menu and in races | menus, race, pause, bindings, results, the mix's level | the controller (dead zone), how it sounds (clipping), the CPU cost of audio |
+| 4 Speed | not started | | |
+| 5 Split-screen, IGR, saves (ask first) | not started | | |
+
+## The source
+
+- **Version: SuperTuxKart 0.6.2a** (`configure.ac`: `AC_INIT(supertuxkart, 0.6.2a)`), in `supertuxkart-0.6.2a-src/`.
+- Tag **`upstream-0.6.2a`** (commit 45e4345) is the import, untouched.
+- I checked the import against the official tarball, `SuperTuxKart/0.6.2/supertuxkart-0.6.2a-src.tar.bz2` on SourceForge
+  (sha256 `f9d946a145c8acc7fceccaf518b5874808532620cc419de4636f15f4a608b62d`).
+  - It has the same files, and 1160 of them are byte-identical.
+  - The other 314 differ only in line endings: the tarball has CRLF and the repo has LF, because the repo's
+    `.gitattributes` (`* text=auto`) normalised them when the tree was committed. These are mostly Bullet sources and some
+    `.ac`/`.loc`/`.drv*` data files, and PLIB's loaders read both kinds of line ending.
+
+### The pre-read, checked
+
+| Pre-read | Finding |
+|---|---|
+| STK 0.6.x (0.6.1a or 0.6.2) | **0.6.2a** |
+| Autotools, plus MSVC and maybe CMake/Xcode | Autotools (`configure.ac`, `Makefile.am`), MSVC vc8/vc9 and Xcode in `src/ide/`. **No CMake.** None of them is used here. |
+| Code is GPLv2+ | **Corrected: GPLv3 or later** (every header says "either version 3"; `COPYING` is GPLv3, and so is the repo's `LICENSE`) |
+| PLIB sg, ssg, ul, fnt, maybe pw/js | sg, ssg, ul, fnt, and **ssgAux** for one thing: `ssgaSphere`, in two debug views (`default_robot.cpp` and `track.cpp`). **No pw, no js, no pu/pui.** STK needs PLIB 1.8.4 or later. |
+| SDL 1.2 | Yes. It uses a small part of SDL: `SDL_SetVideoMode` with GL attributes, the event loop (keys, mouse, joystick axes/buttons), `SDL_AddTimer`, `SDL_GetTicks`, `SDL_LoadWAV` (sound effects), and `SDL_endian.h`. Everything is in `sdldrv.cpp`, `main.cpp`, `main_loop.cpp`, `sfx_manager.cpp`, `user_config.cpp` and a few GUI files. |
+| OpenAL + ogg/vorbis | Yes, behind a clean interface: `SFXBase` (`sfx_openal.cpp`) and `Music` (`music_ogg.cpp`), with `sound_manager.cpp` owning the ALC device. |
+| Bullet bundled in `src/bullet/` | Yes, **Bullet 2.68**. `src/bullet/Demos/OpenGL` (GLUT) is only for the `HAVE_GLUT` physics debug view. |
+| ENet bundled in `src/enet/` | Yes; networking (`src/network/`) is in this version. |
+| gettext/fribidi | gettext only (`HAVE_GETTEXT`, `data/po/`). No fribidi. |
+| GUI on PLIB/fnt (`src/gui/`) | Yes: `widget_manager`, `font.cpp` on `fntTexFont` (`.txf` fonts in `data/fonts/`). |
+| Input in `src/input/` or `sdldrv.cpp` | `sdldrv.cpp`, with `actionmap.cpp` and `input.hpp`. |
+| Config in `user_config.cpp`, `~/.supertuxkart` | Yes (`%APPDATA%`-style path under `WIN32`). |
+| Data is tens of MB | **183 MB** (below). |
+| GLUT | Not in the pre-read. `HAVE_GLUT` adds an optional physics debug view; it stays off. |
+| Minimum system | The upstream README asks for **128 MB of RAM** and a 450 MHz CPU. That is twice the Xbox's memory: see the memory budget. |
+
+## XODK facts, checked against `sdk/current` (v0.1.7)
+
+| Question | Answer (and where it comes from) |
+|---|---|
+| Predefined macros | **`WIN32`, `_WIN32`, `_XBOX`, `XODK`** (`xodk-c++ -dM -E`), with `-std=gnu++23` and `__GNUC__` 4. STK's `#ifdef WIN32` branches **turn on**: they pull in `<windows.h>` (not available to titles), `<io.h>`/`<direct.h>` (available), and `%APPDATA%` paths. The port guards its own changes with **`XODK`**. |
+| GL features | `docs/opengl.md`: OpenGL 1.5 compatibility profile. It has immediate mode, display lists, client arrays, VBOs, matrix stacks, fixed-function lighting and fog, texgen, four texture units with `GL_COMBINE`, `GL_CLAMP_TO_EDGE`, mipmaps and `GL_GENERATE_MIPMAP`, non-power-of-two textures (linear, no mipmaps, clamped), DXT1/3/5 (with compression on upload), and two-sided stencil. **No GLU** (no `<GL/glu.h>`); PLIB's ssg and fnt do not use it. |
+| GL speed | `PERFORMANCE.md`: state changes cost push-buffer words (a matrix load is 57 words, `glBindTexture` about 18, `glTexEnv` about 110). Display lists and VBOs keep vertices on the GPU; client arrays are copied each draw. Use 16-bit colour with Z16. |
+| SDL3 | SDL 3.4 with video (a single full-screen window), GL contexts, gamepads, audio (on the APU), threads, files, plus SDL_image, SDL_mixer, SDL_ttf and SDL_net (`docs/sdl3.md`). |
+| Audio | SDL audio plays on the APU. **SDL_mixer decodes Ogg Vorbis (stb_vorbis) and WAV.** `xodk::audio::apu` has hardware voices with 3D HRTF, and `effects.hpp` has DSP effects. There is no OpenAL. |
+| Files | D: is the title's folder; saves are in `E:\UDATA\<title ID>\` (`docs/system.md`, `SDL_GetPrefPath`). `/` and `\` both separate folders. `<fstream>` and `std::filesystem` work. FATX names are at most 42 characters. |
+| Threads | `std::thread`, SDL threads and C11 threads all work. Threads get 128 KB stacks and `main` gets 256 KB (`docs/porting.md`). |
+| Exceptions | Off by default; STK throws `std::runtime_error`, so `XODK_EXCEPTIONS := yes`. |
+| Free RAM | `xodk::runtime::memory::GetAvailableMemoryBytes()`. About 62.6 MB is free at `main` for a small SDL+GL title; an OpenGL context at 640×480 with depth costs 5.9 MB, of which 2 MB is the staging ring (`PERFORMANCE.md` §11). |
+| Bundled libraries | zlib, libpng, libjpeg-turbo, FreeType and SDL_* are inside libxodk.a. The port must not link a second copy of any of them. |
+
+## Dependency inventory and plan
+
+| Dependency | Plan | How |
+|---|---|---|
+| PLIB 1.8.5 (sg, ssg, ul, fnt; one ssgAux file) | **Port** | Vendor the official tarball's sources for those libraries only, in `third_party/plib/`. Licence: LGPL v2 with Steve Baker's special exception for static linking (`COPYING`). Its GL is fixed-function 1.x, which XODK has; it uses no GLU. Tarball sha256 `485b22bf6fdc0da067e34ead5e26f002b76326f6371e2ae006415dea6a380a32`. |
+| SDL 1.2 | **Replace** with SDL3 through a thin compatibility layer (`src/xbox/`) | STK uses about 50 SDL symbols, so the shim maps them to SDL3 and leaves STK's input and window code as it is. |
+| OpenAL | **Replace** (proposal below) | |
+| libogg / libvorbis | **Replace** with SDL_mixer's stb_vorbis | |
+| Bullet 2.68 (bundled) | **Keep** | Compiled as it is, with fixes only where clang 21 refuses. Demos/OpenGL is left out. |
+| ENet (bundled) and `src/network/` | **Drop** for now | Compiled out. |
+| gettext | **Drop** | `HAVE_GETTEXT` stays undefined, so `_()` returns the English text, and `data/po` stays off the disc. |
+| GLUT | **Drop** | `HAVE_GLUT` stays undefined. |
+
+### Audio proposal (for your approval before I write it)
+
+Cheapest route: **new `SFXBase` and `Music` backends on SDL_mixer 3.**
+
+- STK already puts its audio behind two small interfaces. `SFXBase` has play, loop, stop, pause, resume, speed, position
+  and status; `Music` has load, play, stop, pause, resume, volume, fade and the faster tempo for the last lap.
+- XODK's SDL_mixer decodes Ogg and WAV and plays through SDL audio on the APU. That replaces OpenAL, libogg and
+  libvorbis with no third-party code and no OpenAL emulation.
+- Pitch (`speed`, used for engine sounds and the last-lap music speed-up) and positional panning need checking against
+  SDL_mixer 3's API before I commit to this. If SDL_mixer cannot change pitch, the engine sound would go to
+  `xodk::audio::apu` voices, which pitch in hardware.
+
+Phase 1 built with audio off and logged `audio disabled` once; Phase 3 replaced that with SDL_mixer (below).
+
+## data/: 183 MB on disk
+
+| Folder | Size | Notes |
+|---|---|---|
+| tracks | 122 MB | 21 tracks. The largest are startrack 22.1, racetrack 12.4, mines 11.3, tuxtollway 10.8, skyline 10.1, islandtrack 8.3, city 7.8 and xr591 7.2 MB. |
+| music | 24 MB | 17 Ogg files, all streamed |
+| textures | 21 MB | shared textures |
+| karts | 13 MB | 11 karts; hexley2 alone is 4.4 MB |
+| sfx | 2 MB | 23 WAV files |
+| po | 0.8 MB | translations, not shipped |
+| fonts | 0.6 MB | `.txf` |
+| models, items, rest | under 1 MB | |
+
+By type: 107 MB of `.rgb` (SGI images, the textures), 39 MB of `.ac` (AC3D models), 33 MB of `.ogg`, 2 MB of `.wav`.
+There are no PNGs. Only one track is loaded at a time, but STK 0.6 loads **every kart model** at start for the
+kart-selection screen. The memory budget is measured in Phase 2.
+
+## Licences
+
+- **Code:** GPLv3 or later. Bullet 2.68 is zlib. ENet is MIT (not built). PLIB is LGPL v2 with a static-linking
+  exception.
+- **Data:** mostly GPL or CC-BY-SA 3.0, which is fine for a public repo with attribution (`data/CREDITS` and the
+  `License.txt` files stay in the repo). **Before the repo goes public, these need your decision:**
+
+| Asset | Licence | Problem |
+|---|---|---|
+| `sfx/goo.wav`, `sfx/strike.wav` | SoundSnap licence | Not a free licence. SoundSnap's terms restrict redistributing the sounds themselves. |
+| `tracks/islandtrack/*` and `textures/grass2, palmtree3, sand2, dirt, dirt2sand, grass2dirt` | image*after terms | Not a free licence: no redistribution "as part of an online resource site". These textures are also used by other tracks. |
+| `tracks/mines/` music | "use this music only for Supertuxkart", CC-SA | The use restriction is not free. We are still STK, so this is probably acceptable. |
+| `sfx/bowling_roll, gp_end, horn, parachute, shoot, engine_small.wav` | CC Sampling Plus 1.0 | Retired by Creative Commons; Debian treats it as non-free. |
+| `music/kart_grand_prix.ogg`, `Lava_Lagoon_2`, `Ethereal_Spectrum`, `KingArthursCastle` | "CC" with no variant named | Unclear. |
+| `Images/Just tux in his kart.png` (the loading screen's Tux; not in 0.6.2a, added by the user) | None named | STK's application icon: identical to stk-code's `data/supertuxkart_256.png` (added 2020-08-16, "Update SuperTuxKart icon files") and the GitHub organisation's avatar. stk-code names no licence or author for it; its `CREDITS` says only "Assets are released under Creative Commons and other licenses". |
+
+These files, except the icon, are all in the official 0.6.2a release. Upstream later replaced several of them. I have not changed or
+removed anything.
+
+## Decisions
+
+- Layout: the upstream tree stays in `supertuxkart-0.6.2a-src/` so the diff against `upstream-0.6.2a` stays readable.
+  The XODK Makefile is at the repo root (for `xodk-run.sh ports/supertuxkart`), port code is in
+  `supertuxkart-0.6.2a-src/src/xbox/`, and vendored PLIB is in `third_party/plib/`.
+- Platform guard: `XODK` (XODK's own define).
+- Title: "SuperTuxKart". **Title ID `53544B06`** (approved by the user, 2026-12-04) ("ST", then 0x4B06 for "K" and 0.6). It is not 0 and is
+  outside XODK's sample and test ranges.
+
+## Phase 1: the build
+
+- `make` at the repo root uses `xodk.mk` (as the SDK samples do). Sources:
+  - STK: the list in upstream's `src/Makefile.am` (read by the Makefile), minus `audio/sfx_openal.cpp` and
+    `audio/music_ogg.cpp`, plus `src/xbox/*.cpp`.
+  - Bullet: all 91 files in `bullet/src`.
+  - PLIB: util, sg, ssg, `fnt.cxx`, `fntTXF.cxx`, and ssgAux's shapes.
+- `XODK_EXCEPTIONS := yes`, because STK throws `std::runtime_error`. Defines: `VERSION`, `PACKAGE`, `BT_NO_PROFILE`
+  (what upstream's configure sets).
+- **Diff against `upstream-0.6.2a`:** 14 upstream files, +75/−20 lines, all behind `#ifdef XODK` except the compiler
+  fixes listed below. The rest is new files in `src/xbox/` and `utils/random_shuffle.hpp`.
+
+### What changed, and why
+
+| Change | Where | Behind `XODK`? |
+|---|---|---|
+| SDL 1.2 → SDL3 layer: `SDL_SetVideoMode` makes one full-screen window with a GL context; events, timers, `SDL_LoadWAV`; gamepads appear as SDL 1.2 joysticks (axes LX, LY, RX, RY, LT, RT; buttons in SDL3 gamepad order). STK's input code is unchanged. | `src/xbox/compat/SDL/*.h`, `src/xbox/sdl12_compat.cpp` | new files |
+| No `<windows.h>` | `main.cpp`, `main_loop.hpp`, `track.hpp`, `widget.hpp` | yes |
+| No OpenAL: in Phase 1 audio was **disabled** and printed `STK: audio disabled (no audio backend in this build)` (replaced in Phase 3 by SDL_mixer, see audio). STK's existing no-sound-card path loads nothing and plays nothing. | `audio/sound_manager.cpp`, `sfx_manager.*`, `music_information.cpp`, `src/xbox/audio_null.hpp` | yes |
+| No ENet: an offline ENet interface. `enet_initialize` succeeds (STK exits otherwise) and prints `STK: networking disabled`; hosting or joining fails, so the game stays single-player (`NW_NONE`). Upstream already hides the network menu (`enable_networking #f`). | `src/xbox/enet_offline/`, `src/xbox/enet_offline.cpp` | new files |
+| GL entry points XODK lacks (`glPushAttrib`/`glPopAttrib` for the bits STK uses, client attrib stack, name stack) | `src/xbox/gl_compat.cpp` | new file |
+| No GLU include (nothing used it) | `gui/widget_manager.cpp` | yes |
+| `gethostname` declared (picolibc hides it once `_WINSOCKAPI_` is defined, which STK's own headers do) | `network/connect_message.cpp` | yes |
+| `class btRaycastVehicle::btVehicleTuning;` removed: invalid C++, and the class is already defined via `btBulletDynamicsCommon.h` | `karts/kart.hpp` | no: compiler fix |
+| `return false` from functions returning `Widget*` → `return NULL` (same value) | `gui/widget_manager.cpp` | no: compiler fix |
+| `std::random_shuffle` (removed in C++17) → `randomShuffle`, the same `rand()`-based shuffle libstdc++ did, so AI kart choice is as random as before | `karts/kart_properties_manager.cpp`, `utils/random_shuffle.hpp` | no: compiler fix |
+| Bullet takes its non-Windows branch (upstream's Linux configuration), not the MSVC or Xbox 360 one (`_XBOX` meant the 360 in 2008) | `btScalar.h`, `btQuickprof.h` | yes |
+| PLIB: a `UL_XODK` platform (POSIX, no `dlopen`), folders listed with `_findfirst`, no GLX context check (PLIB's `CONSOLE` path), `uint`/`ushort` for the FLT loader, no `MessageBox` | `third_party/plib` | yes |
+| PLIB `fntBitmap.cxx` (bitmap fonts) is not built: it needs `glBitmap`. STK uses only texture fonts (`.txf`). | Makefile | build list |
+
+No gameplay, physics or AI code changed.
+
+### Warnings: 93 unique, all from 2009 code, none from the port's own files
+
+| Warning | Count | Where | Why it stays |
+|---|---|---|---|
+| `-Wwritable-strings` | 58 | PLIB headers and sources (57); `material_manager.cpp` (1) | String literals passed as `char *` default arguments, e.g. `char *indent = ""`. The strings are never written. Fixing would touch every PLIB declaration. |
+| `-Wdeprecated-enum-float-conversion` | 10 | `gui/widget.cpp` | Compares float scroll positions with enum sentinels on purpose; same result as with g++. |
+| `-Wparentheses` | 6 | `kart_control.hpp` (5), PLIB `ssgLoad3ds.cxx` (1) | `getButtonsCompressed` is an **upstream bug** (`?:` binds looser than `+`), but it only packs network messages, which are compiled out. The 3DS loader is not used. |
+| `-Wnontrivial-memcall` | 5 | PLIB ASE and FLT loaders | Loaders STK does not use (it loads `.ac`). |
+| `-Wimplicit-const-int-float-conversion` | 4 | `default_robot.cpp` (1), PLIB MDL loader (3) | `INT_MAX` stored in a float as "very far"; the rounding is the same as on x86 with g++. |
+| `-Wmacro-redefined` | 3 | `file_manager.cpp`, `loader.cpp` | Their `WIN32` branches define `S_ISDIR` and `F_OK`. **These files get XODK paths in Phase 2.** |
+| `-Wswitch` | 2 | Bullet `btGjkEpa2.cpp` | Unhandled enum values with no default case; same as upstream. |
+| `-Wuninitialized` | 1 | `main_loop.cpp:40` | `m_curr_time` is initialised from `m_prev_time`, which is declared later. Upstream bug, harmless: `run()` sets both before using them. |
+| `-Wmismatched-new-delete` | 1 | PLIB `ssgBranch.cxx:467` | `delete` of a `new[]` int array. Upstream bug; libc++ frees both the same way. |
+| `-Wtautological-pointer-compare`, `-Wheader-guard`, `-Wcomment` | 3 | PLIB `ssgaPatch`, `material_manager.hpp` (guard typo `_HP`/`_HPP`; the header is never included twice), Bullet `btQuickprof.cpp` | Harmless. |
+
+## Phase 2: boot and the memory budget
+
+### What is wired (all behind `XODK`)
+- **Data:** `FileManager`'s root is `D:` (`xbox_platform.cpp`), so files come from `D:\data\...`. `make` runs
+  `tools/stage_data.py`, which hard-links upstream's `data/` into `build/stage/data` without `po/`, the autotools files
+  and the desktop icons (808 files, 179 MB). `build/xbox/data` links to it, and `make iso` copies it into the image.
+  Upstream's `data/` is never edited.
+- **Saves:** the config, highscores, challenges and log go to `E:\UDATA\53544b06\Settings and records\`, a save opened
+  with `xodk::console::saves::OpenSave` so the dashboard lists it. Confirmed in xemu: `supertuxkart.cfg` and
+  `highscore.data` are written there and read back on the next boot.
+- **Defaults:** 640x480 full screen, also as the fallback after a crash at another resolution (`sdldrv.cpp`).
+- **Serial markers:** `STK: BOOT`, `STK: stage <name>: free X MB` after file manager, config, sound, track and kart
+  lists, GL, PLIB, materials, karts, items/powerups/attachments, fonts and menus; `READY` on the first main-menu frame;
+  then `STK: fps N frame M ms free X MB` once a second. An uncaught exception prints `STK: FATAL: <what>`.
+- The `snprintf` → `_snprintf` defines (five files), and the `WIN32` `<io.h>` branches in `loader.cpp` and
+  `file_manager.cpp`, are off under XODK: picolibc has `snprintf`, and `stat`/`S_ISDIR` come from `<sys/stat.h>`.
+
+### First boot in xemu (serial kernel)
+```
+STK: BOOT: free 56.6 MB of 64.0 MB
+STK: stage track and kart lists: free 56.2 MB
+STK: stage GL (SDL window and OpenGL context): free 48.2 MB
+STK: stage PLIB: free 48.2 MB
+STK: stage materials: free 0.3 MB
+STK: FATAL: std::bad_alloc
+```
+The title then aborts, the dashboard restarts it, and the loop repeats until the timeout. The SDL window and GL context
+take 8 MB. The 79 shared materials take 47.9 MB; the estimate below is 42.7 MB plus the models' and PLIB's own data.
+The texture data is not stored twice, as the numbers show. Loading the karts runs out of memory.
+
+### Where the memory goes
+`tools/texture_budget.py data/` reads every SGI texture header. It gives the GPU size of each texture with its mip
+chain, at 4 bytes a texel for RGB and RGBA: PLIB uploads with internal formats 3/4, which XODK stores as 32-bit.
+
+| Loaded | When | Textures | GPU memory |
+|---|---|---|---|
+| Shared materials (`textures/materials.dat`) | at start | 79 | **42.7 MB** |
+| Every kart (model, icon, shadow) | at start | 35 | **28.5 MB** |
+| The worst track (`startrack`) | at race start | 21 | **43.6 MB** |
+| Next: `xr591`, `islandtrack`, `racetrack` | at race start | | 15.7, 15.4, 14.0 MB |
+
+The largest single assets:
+- **`st_title_screen.rgb`, `st_title_screen2.rgb`, `menu_background.rgb`, `menu_background2.rgb`:** 1024x1024 RGBA,
+  5.3 MB each, 21.3 MB together. They are menu backgrounds, shared materials loaded at start and kept for the whole game.
+- **`wilber2neu.rgb`, `hexley2.rgb`, `elephpant-neu.rgb`:** 1024x1024 RGBA kart skins, 5.3 MB each. `puffy.rgb` is
+  1024x512, 2.7 MB.
+- **`tracks/startrack/stars.rgb` (2048x1024) and the rest of startrack:** 43.6 MB on its own. `xr591` uses the same
+  `stars.rgb`. `islandtrack/sky2.rgb` is 2048x512.
+- Sizes of all 445 `.rgb` files (largest side): 2048: 3, 1024: 26, 512: 66, 256: 231, 128 and below: 119.
+
+At start, 64 MB holds the kernel and XBE (7.4 MB), GL (8 MB), 71 MB of textures for menus and karts, and then a
+track. Nothing else is counted yet (models, Bullet, the heap). **As shipped, the data needs about 115 MB of textures at
+peak.**
+
+### Options (each estimated by the same script: shared + karts + worst track)
+| Option | Peak texture memory | Changes |
+|---|---|---|
+| As now, 32-bit | 114.8 MB | — |
+| 16-bit internal formats (R5G6B5 / A4R4G4B4) | 57.4 MB | code only (PLIB's upload); still does not fit |
+| Halve every side above 256, 32-bit | 35.8 MB | offline script |
+| DXT1/DXT5, sizes kept | 22.1 MB | code only (compress on upload, stb_dxt in XODK) or offline |
+| Halve above 512, then DXT | 11.4 MB | offline script + DXT |
+| Halve above 256, then DXT | 7.5 MB | offline script + DXT |
+
+Not done before the report, by the rule "report before shrinking". Chosen: **DXT on upload, sizes and source data unchanged.**
+
+### DXT on upload (done)
+`ssgMakeMipMaps` (PLIB's only texture upload that STK uses) asks for `GL_COMPRESSED_RGB_S3TC_DXT1_EXT` for power-of-two
+RGB images and `GL_COMPRESSED_RGBA_S3TC_DXT5_EXT` for RGBA images. XODK compresses them with stb_dxt as it stores them
+(`docs/opengl.md`, S3TC). Luminance images (fonts) and other sizes keep PLIB's format. The change is in the `UL_XODK`
+branch of `third_party/plib/src/ssg/ssgLoadTexture.cxx`. PLIB still builds each mip level on the CPU and frees it after
+upload, so the CPU copy is temporary: at most one image and its mip chain.
+
+Second boot in xemu (serial kernel):
+```
+STK: stage GL (SDL window and OpenGL context): free 48.2 MB, at 1.2 s
+STK: stage materials: free 38.0 MB, at 8.8 s
+STK: stage karts: free 26.6 MB, at 16.7 s
+STK: stage data loaded (items, powerups, attachments): free 23.9 MB, at 17.7 s
+STK: stage fonts and menus: free 22.9 MB, at 17.8 s
+READY
+STK: fps 60.0 frame 16.7 ms free 22.9 MB     (ten seconds of these, memory steady)
+```
+- Shared materials: 10.2 MB measured against 9.2 MB estimated. Karts: 11.4 MB against 7.0 MB of textures; the rest is
+  their models.
+- With the worst track at 5.9 MB of textures (startrack), plus its models and Bullet, a race should fit in 22.9 MB. This
+  is checked in Phase 3.
+- Loading takes 17.8 s in xemu, most of it compressing textures. xemu's CPU speed is not the console's: **load time
+  needs a console run.** If it is too slow, the next step is the offline script (`stage_data.py` writes DXT files, and
+  PLIB reads them with `glCompressedTexImage2D`).
+- **Not seen yet:** a picture. xemu takes no screenshots offscreen, so the image quality of DXT (banding, alpha edges
+  on the menu and kart textures) has not been looked at. It needs `--window` or a console.
+- A frame rate on the menu only. Races are Phase 3 and 4.
+
+## Phase 2 follow-up: the crash at race start
+
+**Reported:** the game crashed in xemu when a race was started from the menu.
+
+**Reproduced** with a test build that starts a race at boot: `make STK_ARGS=-N,--track,lighthouse` builds those
+arguments in (an Xbox title has no command line; commas or spaces separate them). New serial markers cover race
+loading: `race: world created`, `physics`, `items`, `track loaded`, `karts created`, `ready`.
+```
+STK: stage race: world created: free 23.1 MB
+*** unhandled exception 0xc0000005 at 0x8edd3 (vector 14, error 0x2, address 0x0)
+```
+`llvm-symbolizer-21 --obj=build/bin/main.exe 0x8edd3`: `btPoolAllocator::btPoolAllocator`, called from
+`btDefaultCollisionConfiguration` in `Physics::Physics()`.
+
+**Cause:** Bullet 2.68 allocates its pools up front:
+- 65535 persistent manifolds at 496 bytes each on i386 (31 MB);
+- 65535 collision algorithms at 80 bytes (5 MB);
+- a 5 MB stack allocator.
+
+That is 41 MB. A PC only pays for the pages it touches, but the Xbox commits all of it, so `btAlignedAlloc` returned
+NULL and the pool's constructor wrote through it.
+
+**Fix (fit to the hardware, no behaviour change):** under `XODK`, `btDefaultCollisionConfiguration.cpp` uses
+1024-entry pools and a 1 MB stack allocator.
+- Both pools fall back to `btAlignedAlloc` when full (`btCollisionDispatcher.cpp`), so their size changes nothing in
+  the simulation.
+- The stack allocator serves only GJK/EPA, which is bounded by 256 EPA iterations (about 120 KB a call, freed per
+  block). It has no fallback, so 1 MB leaves a wide margin.
+- Physics constants, AI and gameplay are unchanged.
+
+**After the fix, in xemu** (one player against the default AI karts, no input, 15-30 s of racing):
+
+| Track | Load to `race: ready` | Free at `race: ready` | Frame rate |
+|---|---|---|---|
+| lighthouse | 1.2 s after the menu data | 15.8 MB | 19-35 fps at the start, then 60 |
+| xr591 | 7.6 s | 5.0 MB | 40-43 fps |
+| startrack (the heaviest) | 13.6 s | **2.4 MB** | 47-49 fps |
+
+- **Was open, now improved (next section): startrack left 2.4 MB free.** Free memory also drifts down slowly during a race (0.3 MB in 30 s on
+  lighthouse, probably skidmarks and history recording). A full race there may run out. The main lever is loading only
+  the karts in the race instead of all eleven (11.4 MB at start), but that changes the kart-selection screen, so it
+  waits for a decision.
+- xemu's frame rates say nothing about the console.
+- Not yet tested: a race started from the menu with the controller, which belongs to Phase 3 (the controller map).
+
+## Only the racing karts' textures during a race (option 3, chosen by the user)
+
+STK loads all eleven karts at start, so the kart-selection screen can turn any of them in 3D. The menus keep them
+all, but a race does not need them.
+- **During a race:** `World::init` calls `XboxKartTextures::keepOnly` (`src/xbox/kart_textures.cpp`) before the track
+  loads. It frees the GL images of the textures that come from a `karts/` folder and that no kart in the race uses,
+  then calls `glFinish` so XODK releases them before the track's textures load.
+- **Back to the menus:** `CharSel`'s constructor calls `restoreAll`, which loads those images again from their files.
+  The kart-selection screen looks and behaves as before.
+- **Not touched:** kart models, physics sizes (computed once at load), icons and shadows.
+- **Safety net:** if a race ever starts without passing through kart selection, `keepOnly` also reloads any freed
+  texture a racing kart needs.
+- **PLIB:** gains `ssgTexture::unloadImage`, `reloadImage` and `isImageLoaded` in a `UL_XODK` branch. The reload uses
+  the same steps as the constructor that loads from a file.
+
+**Measured in xemu:**
+- **What is freed:** 2.7-4.8 MB of the GPU heap, depending on the karts in the race (the AI karts are random). The
+  big ones are the 1024x1024 skins of hexley2, wilber2 and elephpant (1.3 MB each as DXT5) and puffy (0.7 MB).
+- **How it shows:** the "free" figure rises less than that, because XODK's GPU heap gives memory back to the system
+  only in whole 1 MB regions. The track's textures reuse the space, so the stage markers now also print the GPU
+  heap's used and reserved size.
+- **Startrack:** 5.2-6.5 MB free at `race: ready`, against 2.4 MB before. Lighthouse: 18.5 MB.
+- **Reload test** (`make STK_ARGS=-N,--track,lighthouse,--xodk-kart-texture-test`): 5 s into the race, every freed
+  texture is reloaded (10 of 10, 4.8 MB back), then freed again (4.8 MB). The race keeps running.
+- **Reload limit:** a 1024x1024 RGBA texture needs about 5.3 MB of CPU memory for a moment while PLIB builds its
+  mipmaps and XODK compresses it. The same test on startrack (6.5 MB free mid-race) ran out of memory. In real play
+  the reload happens on the kart-selection screen after the track has been freed (about 20 MB free), so this limit
+  applies only to the test.
+- **Not tested:** the real menu path after a race (results → kart selection) needs controller input, which is Phase
+  3. The added load time on the kart-selection screen needs a console.
+
+## Phase 3: the controller
+
+### The map (`UserConfig::setXboxPadDefaults`, `src/xbox/pad_bindings.hpp`)
+| Control | Menus (any controller) | Race (player N on controller N) |
+|---|---|---|
+| A | accept | accelerate |
+| B | back | brake / reverse |
+| X | clear a binding (options) | fire |
+| Y | | rescue |
+| Right trigger | | accelerate (analog) |
+| Left trigger | | brake |
+| Left stick | move | steer (analog) |
+| D-pad | move | steer (left/right) |
+| Black | | nitro |
+| White | | drift (skid) |
+| Back | back | look behind |
+| Start | accept | pause (STK's race menu); B or "Return To Race" resumes |
+| Right stick, stick clicks | | unused |
+
+- XODK reports White as `LEFT_SHOULDER` and Black as `RIGHT_SHOULDER` (`xodk/src/engines/sdl3/joystick/sdl_joystick.cpp`).
+  The triggers are axes from 0 to 32767.
+- Players 1 and 2 keep STK's keyboard keys as a last binding, for a USB keyboard.
+- **The map is fixed:** saved configs are not read for player bindings. STK saves only one input per action, which
+  would drop the second (A and the right trigger both accelerate). Rebinding in the options menu lasts until the
+  console is turned off.
+- **Upstream bug fixed:** `UserConfig::getInputDeviceName` indexed the gamepad configs by pad number before SDL had
+  created any, and crashed while the first config was saved. Upstream's keyboard defaults never reached it; the
+  gamepad defaults do. It now checks the index.
+- **To check on a console:** STK's joystick dead zone is 2000 of 32768 (6%). The Duke's sticks are not precise, so a
+  kart that creeps while the stick is left alone means the dead zone needs raising.
+- Pads are counted once, when STK starts (`SDL_NumJoysticks`). A controller plugged in later is not seen.
+- One edge case is as upstream: holding A and the right trigger together, then letting one go, stops accelerating
+  until the other is pressed again. The last event wins, as with the keyboard and a stick.
+
+### Tests in xemu, unattended (`tools/pad_test.py`)
+`tools/pad_test.py ISO STEPS` boots offscreen with OXOS's uinput test pad on controller port 1 (no window), presses
+buttons, and follows the serial log. Under XODK, `MenuManager` prints `STK: menu <id>` (`MenuManagerIDs`) on every
+menu change. Test-only flags (`make STK_ARGS=...`; never in a normal build):
+- `--xodk-log-actions` prints every kart action with its value;
+- `--xodk-autopilot` steers the player kart along the driveline at full throttle (rescue when stuck), so a run can
+  reach the finish;
+- `--xodk-kart-texture-test`.
+
+Results (xemu, serial kernel):
+- **Menu to race to result and back** (`--xodk-autopilot`): main menu → game mode → kart selection → track →
+  race options → loading → a 4-lap quick race → race result → main menu. No crash. Frames: median 59 fps, minimum
+  8 (xemu figures, not a console's).
+- **Every binding** (`--xodk-log-actions`): RT → accel 32767, A → accel, stick → left/right, D-pad → left/right,
+  LT and B → brake, X → fire, Y → rescue, Back → lookBack, Black → nitro, White → drift.
+- **Pause:** Start → race menu, B → back to the race, Start → race menu → "Setup New Race" → kart selection, which
+  reloads the freed kart textures (9 textures, 4.1 MB).
+- **Not tested:** players 2-4 (Phase 5), a Grand Prix, a real controller on a console.
+
+## Phase 3: audio (SDL_mixer route, approved by the user)
+
+### Design
+- **`src/xbox/audio_mixer.cpp`** is the only file that includes SDL3 and SDL_mixer 3. Its header (`audio_mixer.hpp`)
+  has no SDL types, so STK's files, which see the SDL 1.2 layer, can use it.
+- **`src/xbox/audio_stk.cpp`** implements STK's `SFXBase` (`SFXMixer`) and `Music` (`MusicMixer`) on it, keeping
+  `sfx_openal.cpp`'s and `music_ogg.cpp`'s behaviour. `SoundManager`, `SFXManager` and `MusicInformation` use them
+  under `XODK`. `audio_null.hpp` is gone.
+- **Start-up:** `SoundManager` starts SDL's audio subsystem itself, because it runs before STK's `SDL_Init`. Then
+  `MIX_Init` and a mixer on the default device: 44.1 kHz stereo, played by XODK through the APU.
+- **Sound effects:**
+  - The WAV files are kept as they are on disc (`MIX_LoadAudio`, no predecoding into float samples).
+  - Each is loaded when STK first creates an effect that uses it. `gp_end.wav` (838 KB) waits for the end of a Grand
+    Prix, and a few files are never loaded.
+  - A mixer track is made when an effect first plays. Most of the ~25 effect objects a race creates never play (an
+    AI kart's goo or crash sound).
+- **Pitch:** `speed()` uses `MIX_SetTrackFrequencyRatio`, clamped to 0.5-2.0 as OpenAL's `AL_PITCH`. Music's
+  last-lap speed-up uses the same.
+- **3D sound:**
+  - SDL_mixer's listener sits at the origin, and its fall-off is OpenAL's default model (inverse distance, clamped)
+    with roll-off 1 (`SDL_mixer_spatialization.c`). STK gives each sound its own roll-off (`sfx.config`).
+  - So the backend passes the position relative to the camera, in the same direction, at the distance that gives
+    OpenAL's gain for that roll-off: `1 + rolloff * (d - 1)`.
+  - Positions are recomputed when the listener moves (`SoundManager::positionListener`, each frame).
+  - The listener's frame is its forward direction flattened to the horizontal, with Z up. OpenAL used the full
+    orientation; STK's cameras look nearly level, so the difference is small.
+- **Music:** streamed from the disc as it plays (`MIX_SetTrackIOStream`) and looped. A whole Ogg file decoded would
+  be tens of MB. Stopping releases the stream, as `music_ogg.cpp` did; fades set the track's gain.
+
+### Results in xemu (serial kernel, SDL's dummy audio device on the PC)
+- **Sound reaches the mix everywhere.** A test-only meter (`--xodk-log-audio-level`, SDL_mixer's post-mix callback)
+  logs each second's loudest sample. During a 4-lap autopilot race through the menus, every second had sound:
+  menus, kart and track selection, loading, 343 s of racing, results, and back to the main menu. The race menu
+  (pause) goes silent after its first second; upstream pauses all sound there.
+- **Music:** the title music (`MayDayMayhem.ogg`), the track's own music, and the title music again after the race.
+- **Memory:**
+  - SDL audio plus the mixer cost about 0.3 MB at boot, and the XBE grew by 0.3 MB.
+  - The menus have 22.4 MB free (22.9 without audio).
+  - On startrack, 5.1-5.7 MB is free during the race (5.2-6.5 before audio, with different random karts).
+  - Before lazy loading and lazy tracks, startrack had only 1.6 MB free.
+- **Peaks of 1.0** (full scale) in loud moments: the float mix reaches the limit and is clipped there. Listen for
+  distortion on the console. Lowering the mix gain would change the loudness, so it is not done.
+- **The xemu frame rate on startrack fell** from about 48 to 36 fps with audio: Ogg decoding and mixing run on the
+  CPU. xemu's CPU speed is not the console's, so this goes to the Phase 4 profile. The APU-voice fallback for sound
+  effects is still open if it is too slow.
+- **Not checked:** how it sounds (xemu's sound output is not recorded: its SDL has no "disk" driver), split-screen
+  (STK turns positional sound off for two or more players), and a Grand Prix ending.
+
+## The frame rate display
+- **Upstream already has one:** the race screen's frame rate (`RaceGUI::drawFPS`, `displayFPS` in the config).
+  Upstream toggles it with the debug key F12, which the Xbox doesn't have.
+- **Clicking both thumbsticks** of any controller during a race toggles it (`sdldrv.cpp`, `xboxThumbClick`). Neither
+  thumbstick click is bound to anything else. It prints `STK: frame rate display on/off`.
+- **Test builds:** `STK_ARGS=--xodk-show-fps` turns it on from the start.
+- **On the Xbox** it also shows the average frame time and free memory: `33 fps 30.1 ms 16.1 MB`. Like upstream, it
+  is updated every 50 frames.
+- **The state is saved** with the rest of the config (`displayFPS`), as upstream does.
+- **Cost:** a handful of font quads and a `snprintf` every 50 frames. In xemu on lighthouse, alternating 20 s blocks
+  with it on and off showed no difference: 33.1 fps on, 30.9 off. The difference is noise; both swing between 15
+  and 45 fps with the karts' position on the track.
+- **Not seen:** xemu offscreen takes no pictures, so the overlay's placement and legibility are unchecked. The
+  console run will show them.
+
+## The log file (for consoles without a serial port)
+- **Where:** `E:\UDATA\53544b06\stk-log.txt`, next to the save, fetched over FTP. The run before is kept as
+  `stk-log-previous.txt`. It's plain text with CR LF line ends, and each line starts with the seconds since boot.
+- **What:** everything the game prints to stdout and stderr: the stage markers, menu changes, music, errors, the
+  per-second line, and a summary per race. Lines XODK writes straight to the kernel's debug output (`SDL audio:`,
+  `OpenGL:` notices) are not in it.
+- **How** (`src/xbox/run_log.cpp`):
+  - It wraps the put function of picolibc's stdout and stderr streams (XODK's console streams, which still go to the
+    debug output as before) and keeps what was printed in a 16 KB buffer.
+  - At each stage marker and once a second, the buffer goes to the file.
+  - OXOS's file system cache is write-through, so a crash or a reset loses at most the last second.
+  - The file stops at 4 MB; an hour of racing is about 250 KB.
+- **The per-second line** now also has that second's worst frame and its lowest free memory, both measured on
+  every frame: `STK: fps 33.1 frame 30.2 ms free 5.1 MB worst 45.0 ms lowest 4.8 MB`.
+- **Race summary**, when a race ends (or restarts):
+  `STK: race summary: lighthouse, 4 karts, 45 s, average 27.1 fps, slowest second 15.5 fps, worst frame 103.0 ms,
+  51.4% of frames over 33 ms, lowest free 15.5 MB`. The frame that loaded the race is not counted, but the results
+  screen is.
+- **Tested in xemu:**
+  - The game's lines in the file match the serial log.
+  - Two boots on one disk image keep the first run's log as `stk-log-previous.txt`.
+  - The menus stay at 60 fps with a worst frame of 18 ms, including the seconds with a write.
+- **Test tooling:** `tools/pad_test.py --fetch 'E:\UDATA\53544B06'` copies the folder off the virtual disk after a
+  run, and `--hdd IMAGE` keeps a disk between runs.
+
+## First hardware results (reported by the user, 2026-12-04)
+- **startrack**, from the frame rate display (updated every 50 frames):
+  - lowest frame rate 30 fps;
+  - lowest free memory 0.8 MB, against 5.1-5.7 MB in xemu. Why the console has less is not known yet; the log file's
+    per-frame lows will show when and where it happens.
+- **A crash when using the in-game reset** (OXOS's LT + RT + BACK + BLACK: a toast, then a cold boot after 1 s).
+  - Neither STK nor XODK has an in-game reset of its own.
+  - In that second the game also sees those buttons (brake, accelerate, look back, nitro).
+  - Not yet known what the crash looked like. OXOS logs the shortcut in `C:\OXOS\log\extensions.log`; the game's
+    log shows what it was doing up to the reset.
+- **startrack, won, then a crash at the end** (the user's log file, 2026-12-04). The race ran to 361 s, then the 10 s
+  finish delay (`delay-finish-time`) ran at 60 fps, and the log stopped at 371 s, where the results step starts. It
+  had 2.5 MB free.
+
+## The crash at the end of a won race (fixed)
+- **Reproduced in xemu** with the test switch `--xodk-finish-early`: the player's kart finishes 20 s into the race
+  while the others race on, which is the path after crossing the line first. The serial log showed
+  `assertion "kartId >= 0 && kartId < int(m_kart.size())" failed` (`World::getKart`), then the title stopped and the
+  console restarted, three times in one run.
+  - The console's log file had no assertion line: it was printed less than a second before the stop and never
+    written. stderr lines now go to the file at once.
+- **Cause, an upstream bug:**
+  - `LinearWorld::raceResultOrder` filled `order[position - 1]` for each kart, in an uninitialised array.
+  - Two karts can end with the same position: a kart's position freezes when it finishes, at its value from the
+    frame before, and `LinearWorld::update` has upstream's own debug check for "the double position error".
+  - A position nobody had then left an entry unset, and the results screen (`RaceResultsGUI::displayKartList`) read a
+    kart with that garbage id.
+  - Only the finish-delay path (the player done, others still racing) hit it in the tests. When every kart has
+    finished, the positions were unique.
+- **Fix (unconditional, as for `getInputDeviceName`):** `raceResultOrder` lists each kart once, sorted by position,
+  then finish time.
+  - Positions, points and highscores are unchanged.
+  - Two karts with the same position show the same number, as the race had them.
+- **Markers:** each race-end step is now a marker that goes to the log file at once (race over, highscores, unlocks,
+  estimated times, results screen built). Each kart's result is logged as `STK: race result: 2. nolok, 60.92 s`, with a
+  note on a duplicate position.
+- **Tested in xemu:**
+  - The finish-first path on lighthouse and on startrack (2.8 MB free when the results screen is built): results,
+    then back to the main menu, no restart. The log showed the duplicate (`3. tux`, `3. wilber2`, nobody 1st).
+  - The normal path (every kart finished): positions 1-4, back to the menu.
+- **Not known:** whether the console's race had a duplicate position. The next log file shows it in the
+  `race result` lines.
+- **Open:**
+  - After a startrack race, the main menu has 8.1 MB free against 22 MB at boot, though the world and track are
+    deleted. "Free" counts the kernel's free pages; memory the C heap freed stays in the heap and is reused by later
+    allocations, but not counted.
+  - Whether a second race fits needs a test: two races in a row.
+
+## Second console run (the user's log file, 2026-12-04, with the race-end fix)
+- **Two races in a row**, startrack, then lighthouse, both won on the finish-delay path, results screen and back:
+  no crash. Positions were unique in both, so this run does not show whether the first crash had a duplicate.
+- **startrack:** average 48.4 fps, 2.7% of frames over 33 ms, worst frame 74 ms, lowest free 2.8 MB (at the results
+  screen). The track took 19 s to load.
+- **lighthouse after startrack:** average 39.2 fps, 14.3% of frames over 33 ms, worst frame 110 ms, lowest free
+  5.4 MB.
+  - It loaded in 2 s with only 0.5 MB of new memory: what startrack freed was reused, as the C heap keeps freed memory
+    without the kernel counting it free.
+  - The GPU heap stays at 27.6 MB reserved after startrack (it only gives back whole free 1 MB regions).
+  - Whether a second startrack race fits is still untested.
+- **Boot to the main menu:** 30 s on the console (17.7 s of it materials, 10 s karts), against about 18 s in xemu.
+- **Statistics bug, fixed:** the race summary's "slowest second" included the second that ends on the race's first
+  frame, which still holds the track's loading (0.3 fps on startrack). Only seconds that start after the race does
+  count now.
+
+## The kernel crash on the in-game reset (fixed)
+- **Cause:** not the reset itself.
+  - In STK's main menu, B and Back mean "leave", which exits the title at once (`MainMenu::handle`, `GA_LEAVE`).
+  - BACK is part of OXOS's reset combination (LT + RT + BACK + BLACK), so pressing it at the main menu quit the title.
+  - STK's teardown (`CleanTuxKart`, after the main loop) then crashed: `*** unhandled exception 0xc0000005` writing
+    0x2a4b6c in `ItemManager::~ItemManager` (`ssgBase::deRef`), then bug check 0x1E. The console's log ended with
+    `STK: menu 14` (MENUID_EXITGAME).
+  - Reproduced in xemu by holding the combination at the main menu.
+- **The teardown bug (open, upstream):**
+  - A model pointer in `ItemManager::m_all_models` held 0x2a4b68, an address in the image's read-only data
+    (`.rdata`, where vtables are).
+  - So the map's memory was freed and reused by something else before the destructor ran. Nothing deletes the item
+    manager twice; the cause is not found.
+  - A heap corruption earlier in the run is not ruled out. The debugger (a watchpoint on that map node) would find it.
+- **Fix, under XODK:**
+  - **Quit:** after the main loop, the config is saved as before, then the title calls
+    `xodk::title::LaunchDashboard(MAIN)` and skips STK's teardown. An XODK title returning from main quick-reboots
+    into the dashboard anyway, and the kernel takes all memory back.
+    - The teardown is skipped, not fixed: it only frees memory the dashboard's start frees anyway.
+  - **Main menu:** B and Back no longer quit the title; the Quit entry still does. One press would end the title on a
+    console, and BACK is part of the reset combination.
+- **Tested in xemu:**
+  - LT + RT + BACK + BLACK held at the main menu: the title stays up, and OXOS's kernel power-cycles the console
+    after 3 s (its fallback; the xemu disk has no reset extension) to a clean cold boot.
+  - B and Back at the main menu: nothing happens.
+  - Quit: `STK: quit: back to the dashboard`, then a quick boot, no crash.
+  - Not tested: OXOS's 1 s reset with its toast (the extension) during a race. The next console run will show it.
+
+## Fonts: Cantarell, as in STK 1.5 (requested by the user, 2026-12-04)
+- **Before:** STK 0.6 draws all text with PLIB texture fonts (TXF), and loaded `DomesticMannersLatin1.txf` (512x512,
+  153 characters) twice, as two separate textures for the menus (`font_gui`) and the race screen (`font_race`).
+- **The font:**
+  - STK 1.5 uses Cantarell for text and Sigmar One for the HUD's digits (`data/stk_config.xml`, `fonts-list`).
+  - The user chose Cantarell everywhere: a second font would cost another texture in races, which had 2.8 MB free on
+    startrack.
+  - `third_party/fonts/Cantarell-Regular.otf` is Cantarell 0.303 from stk-code's tag `1.5`, with SHA-256 in its
+    README.
+  - **Licence:** SIL OFL 1.1, copyright 2019 The Cantarell Project Authors, with no Reserved Font Name. stk-code's
+    OFL file carries Sigmar One's copyright header, so `third_party/fonts/OFL.txt` has Cantarell's own notice from
+    the font's name table. The disc carries it as `data/fonts/Cantarell-OFL.txt`.
+- **The conversion** (`tools/make_txf.py`, run by `tools/stage_data.py` when its inputs change; upstream data is
+  untouched):
+  - It draws each character of `DomesticMannersLatin1.txf` with FreeType (Pillow) at the largest size that packs
+    into 512x512 with a 3-texel margin for PLIB's mipmaps: 58 px, 153 glyphs.
+  - It writes PLIB's byte-format TXF.
+  - **Size:** PLIB scales text by the header's height. Matching the old font's capital height made text 26% wider,
+    and the menus and HUD are laid out for the old widths. So the height (57) is chosen to match the old font's
+    average letter width. Strings now take 95-101% of their old width ("Single Player" 5.84 vs 6.12 heights,
+    "0:42.7" 2.84 vs 2.80).
+  - `make_txf.py --preview OUT.png A.txf B.txf` reads TXF files back and draws sample text, for checking without a
+    console (xemu offscreen takes no pictures).
+- **In the code** (`gui/font.cpp`, under XODK): both `Font`s use `Cantarell-Latin1.txf` and share one `fntTexFont`.
+- **Results in xemu:**
+  - The font loads with no PLIB warning; menus, a race, pause and resume all ran.
+  - At the main menu 23.4 MB is free (22.4 before) and the GPU heap has 20.0 MB used (20.6 before): the second copy
+    of the font is gone.
+- **Not checked:** how it looks on screen (layout, legibility at STK's small sizes). The console run will show it.
+- **On the console** (the user, 2026-12-04): the finish message was too long. "You finished the race!" is drawn at size
+  60, 48 points at 640x480 (`Font::Print` scales by width/800), so 466 of 640 pixels wide, reaching into the HUD's
+  sides; upstream sized it for 800x600.
+  - Under XODK it is now two centred lines, "You won" / "You finished" over "the race!" (`PlayerKart::raceFinished`;
+    `RaceGUI` stacks consecutive messages top to bottom). The widest line is 267 pixels.
+  - The other race messages measure 226-381 pixels at 640x480 and are unchanged.
+- **On the console** (the user, 2026-12-04): text sat too low in the menus' boxes, by about half its height.
+  - **Cause:** `Widget` draws each line with its baseline half the text size under the box's middle. That offset is
+    not scaled at 640x480 while the text is (size 24 is drawn at 19 points, baseline 12 pixels down), so capitals
+    are centred when their middle is at 0.63 of the size.
+  - The old font's capitals fill 0.07-0.99 of the size (middle 0.53, about 2 pixels low). Cantarell's filled 0-0.70
+    (middle 0.35, 5-6 pixels low, the descenders on the box's edge).
+  - **Fix**, in `tools/make_txf.py`: all glyphs are raised by 16 texels (0.28 of the size), so the capitals' tops
+    are where the old font's are (0.98 against 0.99) and their middle is at 0.63. No ink goes higher than the old
+    font's did, so the HUD and messages keep their room; descenders now stay above the baseline (+0.02).
+  - Simulated main-menu buttons (old font, before, after) were checked; the console run will confirm.
+
+## Third console run (the user's log file, 2026-12-04)
+- OXOS's in-game reset at the main menu worked (B and Back no longer quit there).
+- **snowmountain**, 4 karts, the player 3rd, through the finish delay to the results and back: average 40.8 fps,
+  slowest second 20.2 fps, worst frame 81 ms, 10.7% of frames over 33 ms, lowest free 8.9 MB.
+
+## The kernel panic after a 3-lap race (fixed, 2026-12-04)
+- **On the console:** sandtrack, 3 laps, the player finished first. OXOS showed bug check 0x1E, an access violation at
+  0x0011AB73 reading 0x33383433, right after `STK: menu 8` (building the results screen). 0x11AB73 is `free` in
+  dlmalloc. 0x33383433 is the text "3483".
+- **Reproduced in xemu every time**: through the menus, 3 laps, `--xodk-finish-early`. Same address, 0x33383433.
+  - The race results showed the AI karts' estimated finish times as 1.8e26 s.
+  - The stack held pieces of "-2147483648".
+- **Cause, two upstream bugs:**
+  - `LinearWorld::terminateRace` gave each kart still racing the time in `KartInfo::m_estimated_finish`. That is only
+    computed during a kart's last lap, and was never initialised, so a kart a lap or more behind got garbage. The
+    1-lap tests before never hit it: there every kart is on its last lap.
+  - `BaseGUI::TimeToString` printed that time with `%d` minutes (-2147483648) into the results screen's 20-byte
+    `sTime`, overflowing the stack. That included the pointer the screen later frees, and `free` faulted on it.
+- **Fixes (unconditional, as for the other upstream bugs):**
+  - `terminateRace` calls `estimateFinishTimeForKart()`. That function exists for this: average speed so far over
+    the distance left, and its comment says it keeps the karts' order.
+  - `m_estimated_finish` starts at -1 at race start and restart. The faster-music check already ignores values of 0
+    or below.
+  - `TimeToString` clamps the time to 0-999 minutes, so its text is at most "999:59:9".
+- **Tested in xemu:** the reproducer, 2 runs of 2 races each through the menus, all passed. The estimated times were
+  356-510 s and in position order.
+- **The teardown use-after-free** (quit, `ItemManager`) is a different bug and stays open: it happened at quit with no
+  race played.
+
+## Race HUD inside the TV's safe area (the user, 2026-12-05)
+- **On the console:** the energy (nitro) meter was off the screen's right edge, the kart icons sat close to the left
+  edge, and each position number ("1st") covered part of its icon.
+- **Cause:** upstream places the HUD for a PC monitor. At 640x480 the meter is 8-24 pixels from the right edge, the
+  icons 5 pixels from the left, the map 10 pixels from the bottom, and the speedometer 10 pixels from the right and
+  bottom. A TV hides 5-10% of each edge (overscan).
+  - The position digit started 7 pixels left of its icon, and its suffix was drawn inside the icon. Cantarell's
+    heavier digits made that cover more than the old script font did.
+- **Fixes** (`gui/race_gui.cpp`, under XODK):
+  - `drawStatusText` widens the HUD's projection, so the whole HUD (messages, map, fps, splitscreen views) keeps its
+    layout but is drawn into the middle 95% of the screen, 16 pixels in from the sides and 12 from the top and
+    bottom. The HUD's elements and text are 5% smaller.
+    - The first version used 5% (32 and 24 pixels); the user found that too much.
+    - From the edges at 2.5%: the meter 24-39 pixels (upstream 8-26, 18 wide with its border), the speedometer and
+      map 26 sideways and 22 from the bottom, the timer about 28 from the top, the position numbers 21.
+    - If the TV still cuts something, `SAFE` is the one number to raise.
+  - `drawPlayerIcons` gives positions a column of their own, 31 pixels wide, left of the icons: the digit, then its
+    suffix raised just after the digit's width, at upstream's heights. The widest ("4"/"8" with "nd"/"th") is 28
+    pixels, and races have at most 8 karts, so always one digit.
+- **After xemu screenshots** (the user's choices, 2026-12-05):
+  - The positions' "st", "nd", "rd", "th" (size 13, 7 pixels tall) were unreadable and are gone. The column holds
+    the digit only and is 20 pixels wide (the widest digit is 16).
+  - "REV" (under the speedometer when reversing) covered the dial. It moves left by 1.5 times its own width
+    (59 pixels at 640x480).
+  - The race time is two thirds of upstream's size (40, not 60; digits about 21 pixels tall). It is left-aligned
+    where the longest time `TimeToString` shows, "999:59:9" (130 pixels), ends 10 pixels from the right edge, so it
+    never moves as it grows. Its top stays where it was.
+- **Checked:**
+  - A drawing of the HUD's rectangles and text from the code's coordinates, upstream against XODK (at 5%), with a 5%
+    band marked.
+  - Screenshots of the race in xemu (OXOS's `tools/xemu_screenshot.py`, with `SDL_VIDEODRIVER=x11` on a Wayland
+    desktop).
+  - A race in xemu through the results and back to the menu.
+  - Only the console shows the real picture.
+
+## Loading screen (the user, 2026-12-05)
+- **Before:** the screen stayed black for about 45 s on the console before the main menu.
+  - Of that, the title's own loading is 30 s. The rest is the disc and the XBE loading before the title runs, which
+    the title cannot draw over.
+  - The display exists from 2.5 s into the title; then materials take 15 s, karts 10 s, and items and the rest 2 s.
+- **The picture** (`tools/make_loading.py`, run by `stage_data.py`; the source art is untouched):
+  - It is composed from the sky, clouds and logo of STK's `st_title_screen.rgb`, and Tux in his kart from
+    `Images/Just tux in his kart.png` (256x256 with transparency, supplied by the user, 2026-12-05). It is STK's
+    application icon from stk-code (`data/supertuxkart_256.png`); its licence is open (Licences).
+  - The first version cut Tux out of `st_title_screen2.rgb`'s green circle instead (a key on greenness inside a
+    fitted rim). The user's picture replaced it: more detail, and no keying edges.
+  - Tux is drawn 250 pixels high (enlarged from 197), with a soft shadow, and "Loading" in Cantarell above an empty bar slot.
+  - It is stored as `textures/xodk-loading.bin` (786 KB, 512x512 RGB with a 12-byte header), which the title reads
+    without PLIB.
+- **In the title** (`src/xbox/loading_screen.cpp`, hooked under XODK):
+  - `main.cpp` starts it once GL is up, and sets the bar's range for each part, weighted by the console's times:
+    materials 0-55%, karts 55-92%, the rest 92-99%. It ends after the main menu is built.
+  - The bar moves within materials by the read position in `materials.dat` (`MaterialManager::pushTempMaterial`), and
+    within karts by kart folder (`KartPropertiesManager::loadKartData`). Both calls do nothing after start-up, so
+    tracks loading their materials are unaffected.
+  - It redraws at most every 150 ms and when the bar would move by less than a pixel it skips.
+  - The fill is a yellow-to-orange gradient like the logo's.
+  - **Memory:** the texture (about 1 MB of GPU memory) is deleted before the menu. At the main menu the GPU heap is
+    the same as before (20.0 MB used) and main memory is 23.2 MB free (23.4 before).
+- **xemu:** 28 pictures in 11.7 s, then menus and a race as before; xemu screenshots show the picture and the bar
+  filling. The console shows how it looks on a TV.
+
+## XODK pitfalls found
+
+- `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
+  with no path, which lists the whole title folder (`.git` and data included) on every make. A file there with a `:`
+  in its name (a log saved as `stk-log-4-12-9:55.txt`) stops every build with `*** multiple target patterns`. Worth
+  an XODK fix; until then, no colons in file names in the title folder.
+- `WIN32` is predefined, so every `#ifdef WIN32` in 2009 code is taken, including `<windows.h>` includes.
+- `_XBOX` is predefined too: 2008-era code (Bullet) reads it as the Xbox 360 and includes `ppcintrinsics.h`.
+- **SDK gap (v0.1.7): `opendir`, `readdir` and `closedir` are declared in `<dirent.h>` but not in any library.** Use
+  `_findfirst` (`<io.h>`) or `std::filesystem`. Worth an issue upstream.
+- **SDK gap (v0.1.7): `<GL/gl.h>` declares functions that libxodk does not define:** `glPushAttrib`, `glPopAttrib`,
+  `glPushClientAttrib`, `glPopClientAttrib`, `glBitmap`, `glPushName`, `glPopName`, `glLoadName` (and maybe more: these
+  are the ones STK and PLIB reach). Worth an issue upstream.
+- SDL3's headers define macros under SDL 1.2's names (`SDLK_UP`, `SDL_INIT_VIDEO`; `SDL_oldnames.h` turns old
+  function names into error macros). An SDL 1.2 layer has to keep its header and SDL3's apart.
+- picolibc's `<unistd.h>` hides `gethostname` when `_WINSOCKAPI_` is defined.

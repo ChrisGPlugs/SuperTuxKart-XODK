@@ -55,6 +55,9 @@
 #include "sdldrv.hpp"
 #include "main_loop.hpp"
 #include "user_config.hpp"
+#ifdef XODK
+#  include "xbox/run_log.hpp"
+#endif
 #include "network/network_manager.hpp"
 
 using namespace std;
@@ -159,6 +162,11 @@ void MenuManager::update()
 			pair<MenuManagerIDs, int> saved = m_menu_stack.back();
             MenuManagerIDs id = saved.first;
 			int saved_widget = saved.second;
+#ifdef XODK
+            // Which menu is up, for tests driven from the serial log (MenuManagerIDs, menu_manager.hpp).
+            printf("STK: menu %d\n", (int)id);
+            XboxRunLog::flush();   // menus change rarely: in the file at once
+#endif
 
             switch (id)
             {

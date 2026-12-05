@@ -24,7 +24,7 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <string>
-#ifdef WIN32
+#if defined(WIN32) && !defined(XODK)
 #  include <io.h>
 #  include <stdio.h>
 #  ifndef __CYGWIN__
@@ -46,6 +46,7 @@
 
 #include "material_manager.hpp"
 #include "utils/string_utils.hpp"
+#include "xbox/xbox_platform.hpp"
 
 #ifdef __APPLE__
 // dynamic data path detection onmac
@@ -86,6 +87,10 @@ FileManager::FileManager()
 {
     m_is_full_path = false;
     
+#ifdef XODK
+    // The disc (or the folder the XBE was started from): D:/data/...
+    m_root_dir = XboxPlatform::dataRoot();
+#else
     if ( getenv ( "SUPERTUXKART_DATADIR" ) != NULL )
         m_root_dir= getenv ( "SUPERTUXKART_DATADIR" ) ;
 #ifdef __APPLE__
@@ -101,6 +106,7 @@ FileManager::FileManager()
 #else
         m_root_dir = "/usr/local/share/games/supertuxkart" ;
 #endif
+#endif // XODK
     // We can't use _() here, since translations will only be initalised
     // after the filemanager (to get the path to the tranlsations from it)
     fprintf(stderr, "Data files will be fetched from: '%s'\n", 
@@ -261,7 +267,10 @@ std::string FileManager::getItemFile(const std::string& fname) const
 std::string FileManager::getHomeDir() const
 {
     std::string DIRNAME;
-#ifdef WIN32
+#ifdef XODK
+    // A save in E:\UDATA\<title ID>\, so the dashboard lists it.
+    DIRNAME = XboxPlatform::saveDir();
+#elif defined(WIN32)
     // Try to use the APPDATA directory to store config files and highscore
     // lists. If not defined, used the current directory.
     std::ostringstream s;

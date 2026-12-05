@@ -18,6 +18,7 @@
 //  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "gui/race_results_gui.hpp"
+#include "xbox/xbox_platform.hpp"
 
 #include <SDL/SDL.h>
 
@@ -93,6 +94,7 @@ RaceResultsGUI::RaceResultsGUI()
     }   // if not server
     widget_manager->layout(WGT_AREA_ALL);
 
+    XODK_STAGE("race end: results screen built");
 }   // RaceResultsGUI
 
 // ----------------------------------------------------------------------------

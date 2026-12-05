@@ -23,7 +23,7 @@
 #include <sstream>
 #include <sys/stat.h>
 #include <string>
-#ifdef WIN32
+#if defined(WIN32) && !defined(XODK)
 #  include <io.h>
 #  include <stdio.h>
 #  ifndef __CYGWIN__

@@ -25,7 +25,7 @@
 #  include "SDL/SDL.h"
 #endif
 
-#ifdef WIN32
+#if defined(WIN32) && !defined(XODK)
 #  ifdef __CYGWIN__
 #    include <unistd.h>
 #  endif
@@ -69,6 +69,18 @@
 #include "karts/kart_properties_manager.hpp"
 #include "karts/kart.hpp"
 #include "network/network_manager.hpp"
+#include "xbox/xbox_platform.hpp"
+#ifdef XODK
+#  include "xbox/loading_screen.hpp"
+#endif
+#ifdef XODK
+#  include "xbox/run_log.hpp"
+#  include <xodk/title/title.hpp>
+#endif
+#ifdef XODK
+#  include <vector>
+#  include "stk_args.h"
+#endif
 #include "tracks/track.hpp"
 #include "tracks/track_manager.hpp"
 #include "utils/translation.hpp"
@@ -433,14 +445,17 @@ int handleCmdLine(int argc, char **argv)
 void InitTuxkart()
 {
     file_manager            = new FileManager();
+    XODK_STAGE("file manager");
     translations            = new Translations();
     loader                  = new Loader();
     loader->setCreateStateCallback(getAppState);
     // unlock manager is needed when reading the config file
     unlock_manager          = new UnlockManager();
     user_config             = new UserConfig();
+    XODK_STAGE("config");
     sound_manager           = new SoundManager();
     sfx_manager             = new SFXManager();
+    XODK_STAGE("sound");
     // The order here can be important, e.g. KartPropertiesManager needs
     // defaultKartProperties.
     history                 = new History              ();
@@ -462,6 +477,7 @@ void InitTuxkart()
     // unlock_manager->check needs GP and track manager.
     unlock_manager->check();
     sound_manager->addMusicToTracks();
+    XODK_STAGE("track and kart lists");
 
     race_manager            = new RaceManager          ();
     // default settings for Quickstart
@@ -512,6 +528,7 @@ void CleanTuxKart()
 
 int main(int argc, char *argv[] ) 
 {
+    XODK_STAGE("BOOT");
     try {
 #ifdef HAVE_GLUT
         // only needed for bullet debugging.
@@ -519,8 +536,18 @@ int main(int argc, char *argv[] )
 #endif
         InitTuxkart();
 
+#if defined(XODK) && defined(XODK_STK_ARGS)
+        // A test build (make STK_ARGS="..."): an Xbox title has no command line, so the arguments are built in.
+        std::vector<char*> xodk_argv = XboxPlatform::testArguments(argv[0], XODK_STK_ARGS);
+        argc = (int)xodk_argv.size() - 1;
+        argv = xodk_argv.data();
+#endif
         //handleCmdLine() needs InitTuxkart() so it can't be called first
         if(!handleCmdLine(argc, argv)) exit(0);
+#ifdef XODK
+        // Test builds (STK_ARGS=--xodk-show-fps): the frame rate in races from the start.
+        if(XboxPlatform::testFlag("show-fps")) user_config->m_display_fps = true;
+#endif
         
         if (user_config->m_log_errors) //Enable logging of stdout and stderr to logfile
         {
@@ -542,7 +569,15 @@ int main(int argc, char *argv[] )
         
         //FIXME: this needs a better organization
         inputDriver = new SDLDriver ();
+        XODK_STAGE("GL (SDL window and OpenGL context)");
+#ifdef XODK
+        // A picture and a bar instead of a black screen while the rest loads
+        // (27 s on the console). The bar's parts are weighted by the console's
+        // times: materials 15 s, karts 10 s, items and the rest 2 s.
+        XboxLoading::begin();
+#endif
         ssgInit () ;
+        XODK_STAGE("PLIB");
         
         main_loop = new MainLoop();
         // loadMaterials needs ssgLoadTextures (internally), which can
@@ -550,13 +585,25 @@ int main(int argc, char *argv[] )
         // so this next call can't be in InitTuxkart. And InitPlib needs
         // config, which gets defined in InitTuxkart, so swapping those two
         // calls is not possible either ... so loadMaterial has to be done here :(
+#ifdef XODK
+        XboxLoading::phase(0.0f, 0.55f);
+#endif
         material_manager        -> loadMaterial    ();
+        XODK_STAGE("materials");
+#ifdef XODK
+        XboxLoading::phase(0.55f, 0.92f);
+#endif
         kart_properties_manager -> loadKartData    ();
+        XODK_STAGE("karts");
+#ifdef XODK
+        XboxLoading::phase(0.92f, 0.99f);
+#endif
         projectile_manager      -> loadData        ();
         powerup_manager         -> loadPowerups    ();
         item_manager            -> loadDefaultItems();
         attachment_manager      -> loadModels      ();
         scene = new Scene();
+        XODK_STAGE("data loaded (items, powerups, attachments)");
 
         //For some reason, calling this before the material loading screws
         //the background picture.
@@ -565,6 +612,10 @@ int main(int argc, char *argv[] )
 
         widget_manager   = new WidgetManager;
         menu_manager->switchToMainMenu();
+#ifdef XODK
+        XboxLoading::end();
+#endif
+        XODK_STAGE("fonts and menus");
 
         // Replay a race
         // =============
@@ -622,8 +673,14 @@ int main(int argc, char *argv[] )
     }  // try
     catch (std::exception &e)
     {
+#ifdef XODK
+        printf("STK: FATAL: %s\n", e.what());
+#endif
         fprintf(stderr,"%s",e.what());
         fprintf(stderr,"\nAborting SuperTuxKart\n");
+#ifdef XODK
+        XboxRunLog::flush();
+#endif
     }
 
     /* Program closing...*/
@@ -635,6 +692,18 @@ int main(int argc, char *argv[] )
         user_config->saveConfig();
     }
     if(inputDriver) delete inputDriver;  // if early crash avoid delete NULL
+
+#ifdef XODK
+    // On the Xbox, quitting goes back to the dashboard (an XODK title that
+    // returns from main quick-reboots into it). STK's teardown below is
+    // skipped: the kernel takes all memory back when the dashboard starts,
+    // and the teardown crashes in ItemManager's destructor (a model pointer
+    // that points into read-only data: memory freed and reused before it,
+    // PORT_NOTES.md). The config was saved above.
+    printf("STK: quit: back to the dashboard\n");
+    XboxRunLog::flush();
+    xodk::title::LaunchDashboard(xodk::title::DashboardPage::MAIN);
+#endif
     
     if (user_config && user_config->m_log_errors) //close logfiles
     {

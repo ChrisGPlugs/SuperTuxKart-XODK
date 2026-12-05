@@ -49,6 +49,10 @@
 #include "tracks/track_manager.hpp"
 #include "utils/constants.hpp"
 #include "utils/translation.hpp"
+#include "xbox/xbox_platform.hpp"
+#ifdef XODK
+#  include "xbox/kart_textures.hpp"
+#endif
 
 #if defined(WIN32) && !defined(__CYGWIN__)
 #  define snprintf  _snprintf
@@ -85,14 +89,25 @@ void World::init()
         throw std::runtime_error(msg.str());
     }
 
+#ifdef XODK
+    {
+        std::vector<std::string> racing_karts;
+        for(unsigned int i=0; i<race_manager->getNumKarts(); i++)
+            racing_karts.push_back(race_manager->getKartName(i));
+        XboxKartTextures::keepOnly(racing_karts);
+    }
+#endif
+    XODK_STAGE("race: world created");
     // Create the physics
     m_physics = new Physics();
+    XODK_STAGE("race: physics");
 
     assert(race_manager->getNumKarts() > 0);
 
     // Load the track models - this must be done before the karts so that the
     // karts can be positioned properly on (and not in) the tracks.
     loadTrack() ;
+    XODK_STAGE("race: track loaded");
 
     m_player_karts.resize(race_manager->getNumPlayers());
     m_network_karts.resize(race_manager->getNumPlayers());
@@ -152,6 +167,7 @@ void World::init()
         newkart->setWorldKartId(m_kart.size()-1);
     }  // for i
 
+    XODK_STAGE("race: karts created");
     resetAllKarts();
 
 #ifdef SSG_BACKFACE_COLLISIONS_SUPPORTED
@@ -165,6 +181,10 @@ void World::init()
 
     if(!history->replayHistory()) history->initRecording();
     network_manager->worldLoaded();
+    XODK_STAGE("race: ready");
+#ifdef XODK
+    XboxPlatform::raceReady(race_manager->getTrackName().c_str(), race_manager->getNumKarts());
+#endif
 }   // World
 
 //-----------------------------------------------------------------------------
@@ -204,10 +224,15 @@ World::~World()
 //-----------------------------------------------------------------------------
 void World::terminateRace()
 {
+    // XODK: each step of the race's end is a marker, written to the log file at
+    // once, so a crash here shows which step it was in.
+    XODK_STAGE("race end: saving highscores");
     updateHighscores();
+    XODK_STAGE("race end: highscores saved");
     TimedRace::pause();
     menu_manager->pushMenu(MENUID_RACERESULT);
     unlock_manager->raceFinished();
+    XODK_STAGE("race end: unlocks checked");
 }
 //-----------------------------------------------------------------------------
 /** Waits till each kart is resting on the ground
@@ -479,6 +504,7 @@ void World::loadTrack()
         }
     }
 
+    XODK_STAGE("race: items");
     m_track->loadTrackModel();
 }   // loadTrack
 //-----------------------------------------------------------------------------

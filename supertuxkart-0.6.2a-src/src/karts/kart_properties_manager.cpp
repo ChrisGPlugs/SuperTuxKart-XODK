@@ -18,6 +18,9 @@
 //  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "karts/kart_properties_manager.hpp"
+#ifdef XODK
+#  include "xbox/loading_screen.hpp"
+#endif
 
 #include <stdexcept>
 #include <algorithm>
@@ -28,6 +31,7 @@
 #include "user_config.hpp"
 #include "challenges/unlock_manager.hpp"
 #include "karts/kart_properties.hpp"
+#include "utils/random_shuffle.hpp"
 #include "utils/string_utils.hpp"
 
 KartPropertiesManager *kart_properties_manager=0;
@@ -70,9 +74,16 @@ void KartPropertiesManager::loadKartData(bool dont_load_models)
                             /*is_full_path*/ true);
 
     // Find out which characters are available and load them
+#ifdef XODK
+    unsigned int folders_done = 0;
+#endif
     for(std::set<std::string>::iterator i = result.begin();
             i != result.end(); ++i)
     {
+#ifdef XODK
+        // The start-up loading bar: one step per kart folder.
+        XboxLoading::progress((float)(folders_done++) / result.size());
+#endif
         std::string kart_file;
         try
         {
@@ -287,7 +298,7 @@ std::vector<std::string> KartPropertiesManager::getRandomKartList(int count,
             i++;
     }
     std::srand((unsigned int)std::time(0));
-    std::random_shuffle(karts.begin(), karts.end());
+    randomShuffle(karts.begin(), karts.end());
 
     // Loop over all karts to fill till either all slots are filled, or
     // there are no more karts in the current group
@@ -310,7 +321,7 @@ std::vector<std::string> KartPropertiesManager::getRandomKartList(int count,
             !unlock_manager->isLocked(m_karts_properties[i]->getIdent()) )
             karts.push_back(i);
     }
-    std::random_shuffle(karts.begin(), karts.end());
+    randomShuffle(karts.begin(), karts.end());
     // Then fill up the remaining empty spaces
     while(count>0 && karts.size()>0)
     {

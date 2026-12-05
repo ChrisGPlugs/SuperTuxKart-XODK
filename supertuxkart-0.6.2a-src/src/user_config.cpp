@@ -32,7 +32,7 @@
 #else
 #  include <direct.h>
 #endif
-#if defined(WIN32) && !defined(__CYGWIN__)
+#if defined(WIN32) && !defined(__CYGWIN__) && !defined(XODK)
 #  define snprintf _snprintf
 #endif
 
@@ -49,6 +49,9 @@
 #include "lisp/parser.hpp"
 #include "lisp/writer.hpp"
 #include "utils/translation.hpp"
+#ifdef XODK
+#  include "xbox/pad_bindings.hpp"
+#endif
 
 UserConfig *user_config;
 
@@ -108,8 +111,15 @@ void UserConfig::setDefaults()
     m_max_fps           = 120;
     m_sfx_volume        = 1.0f;
     m_use_kph           = false;
+#ifdef XODK
+    // The console's 640x480 mode, full screen (the only kind of window there is).
+    m_width             = 640;
+    m_height            = 480;
+    m_fullscreen        = true;
+#else
     m_width             = 800;
     m_height            = 600;
+#endif
     m_prev_width        = m_width;
     m_prev_height       = m_height;
     m_prev_windowed     = false;
@@ -256,7 +266,97 @@ void UserConfig::setDefaults()
     set(GA_P4_LOOK_BACK, Input(Input::IT_KEYBOARD, SDLK_SLASH));
 #endif
 
+#ifdef XODK
+    setXboxPadDefaults();
+#endif
 }   // setDefaults
+
+#ifdef XODK
+// -----------------------------------------------------------------------------
+/** The Xbox controller (PORT_NOTES.md, controller map). The menus answer any
+ *  controller (STK reports every pad as pad 0 there); in a race, player N
+ *  drives with pad N-1. A USB keyboard keeps STK's own keys.
+ */
+void UserConfig::setXboxPadDefaults()
+{
+    using namespace XboxPad;
+    const Input none;
+    // Menus.
+    set(GA_ENTER,
+        Input(Input::IT_KEYBOARD, SDLK_RETURN),
+        Input(Input::IT_STICKBUTTON, 0, A),
+        Input(Input::IT_STICKBUTTON, 0, START));
+    set(GA_LEAVE,
+        Input(Input::IT_KEYBOARD, SDLK_ESCAPE),
+        Input(Input::IT_STICKBUTTON, 0, B),
+        Input(Input::IT_STICKBUTTON, 0, BACK));
+    set(GA_CLEAR_MAPPING,
+        Input(Input::IT_KEYBOARD, SDLK_BACKSPACE),
+        Input(Input::IT_STICKBUTTON, 0, X));
+    set(GA_CURSOR_UP,
+        Input(Input::IT_KEYBOARD, SDLK_UP),
+        Input(Input::IT_STICKMOTION, 0, LEFT_Y, Input::AD_NEGATIVE),
+        Input(Input::IT_STICKBUTTON, 0, DPAD_UP));
+    set(GA_CURSOR_DOWN,
+        Input(Input::IT_KEYBOARD, SDLK_DOWN),
+        Input(Input::IT_STICKMOTION, 0, LEFT_Y, Input::AD_POSITIVE),
+        Input(Input::IT_STICKBUTTON, 0, DPAD_DOWN));
+    set(GA_CURSOR_LEFT,
+        Input(Input::IT_KEYBOARD, SDLK_LEFT),
+        Input(Input::IT_STICKMOTION, 0, LEFT_X, Input::AD_NEGATIVE),
+        Input(Input::IT_STICKBUTTON, 0, DPAD_LEFT));
+    set(GA_CURSOR_RIGHT,
+        Input(Input::IT_KEYBOARD, SDLK_RIGHT),
+        Input(Input::IT_STICKMOTION, 0, LEFT_X, Input::AD_POSITIVE),
+        Input(Input::IT_STICKBUTTON, 0, DPAD_RIGHT));
+    // Start pauses (STK's race menu) on any of the four pads.
+    set(GA_LEAVE_RACE,
+        Input(Input::IT_STICKBUTTON, 0, START),
+        Input(Input::IT_STICKBUTTON, 1, START),
+        Input(Input::IT_STICKBUTTON, 2, START),
+        Input(Input::IT_STICKBUTTON, 3, START));
+
+    // Driving: pad p for player p+1. Player 1 and 2 keep their keyboard keys as a last binding.
+    for(int p=0; p<4; p++)
+    {
+        const int base = GA_P1_LEFT + p*KC_COUNT;
+        const InputMapEntry keys[KC_COUNT] = {
+            m_input_map[base+KA_LEFT],  m_input_map[base+KA_RIGHT], m_input_map[base+KA_ACCEL],
+            m_input_map[base+KA_BRAKE], m_input_map[base+KA_NITRO], m_input_map[base+KA_DRIFT],
+            m_input_map[base+KA_RESCUE],m_input_map[base+KA_FIRE],  m_input_map[base+KA_LOOK_BACK] };
+        #define KEY(ka) (keys[ka].count ? keys[ka].inputs[0] : none)
+        set((GameAction)(base+KA_LEFT),
+            Input(Input::IT_STICKMOTION, p, LEFT_X, Input::AD_NEGATIVE),
+            Input(Input::IT_STICKBUTTON, p, DPAD_LEFT), KEY(KA_LEFT));
+        set((GameAction)(base+KA_RIGHT),
+            Input(Input::IT_STICKMOTION, p, LEFT_X, Input::AD_POSITIVE),
+            Input(Input::IT_STICKBUTTON, p, DPAD_RIGHT), KEY(KA_RIGHT));
+        set((GameAction)(base+KA_ACCEL),
+            Input(Input::IT_STICKBUTTON, p, A),
+            Input(Input::IT_STICKMOTION, p, RIGHT_TRIGGER, Input::AD_POSITIVE), KEY(KA_ACCEL));
+        set((GameAction)(base+KA_BRAKE),
+            Input(Input::IT_STICKBUTTON, p, B),
+            Input(Input::IT_STICKMOTION, p, LEFT_TRIGGER, Input::AD_POSITIVE), KEY(KA_BRAKE));
+        set((GameAction)(base+KA_NITRO),
+            Input(Input::IT_STICKBUTTON, p, BLACK), KEY(KA_NITRO));
+        set((GameAction)(base+KA_DRIFT),
+            Input(Input::IT_STICKBUTTON, p, WHITE), KEY(KA_DRIFT));
+        set((GameAction)(base+KA_RESCUE),
+            Input(Input::IT_STICKBUTTON, p, Y), KEY(KA_RESCUE));
+        set((GameAction)(base+KA_FIRE),
+            Input(Input::IT_STICKBUTTON, p, X), KEY(KA_FIRE));
+        set((GameAction)(base+KA_LOOK_BACK),
+            Input(Input::IT_STICKBUTTON, p, BACK), KEY(KA_LOOK_BACK));
+        #undef KEY
+        // Players without keyboard keys (3 and 4) get no empty binding.
+        for(int ka=KA_FIRST; ka<=KA_LAST; ka++)
+        {
+            InputMapEntry &e = m_input_map[base+ka];
+            while(e.count>0 && e.inputs[e.count-1].type==Input::IT_NONE) e.count--;
+        }
+    }
+}   // setXboxPadDefaults
+#endif
 
 // -----------------------------------------------------------------------------
 /** Sets the next background image index. */
@@ -492,6 +592,13 @@ void UserConfig::loadConfig(const std::string& filename)
                 m_warning=_("Old config file found, check your key bindings!");
             }  // configFileVersion <= 4
 
+#ifdef XODK
+            // The controller map is fixed by the port: a saved config keeps one
+            // input per action, which would drop the second binding (A and the
+            // right trigger both accelerate). Bindings changed in the options
+            // menu last until the console is turned off.
+            if (0)
+#endif
             // Retrieves a player's INPUT configuration
             for(int ka=KA_FIRST; ka<=KA_LAST; ka++)
             {
@@ -501,8 +608,10 @@ void UserConfig::loadConfig(const std::string& filename)
             // Leave those in for backwards compatibility (i.e. config files
             // with jump/wheelie). If jump/wheelie are not defined, nothing
             // happens (the same input is read again).
+#ifndef XODK
             readPlayerInput(reader, nitro_name, KA_NITRO, i);
             readPlayerInput(reader, drift_name, KA_DRIFT, i);
+#endif
         }   // for i < PLAYERS
 
         // Read the last input device configurations. It is important that this
@@ -1067,7 +1176,11 @@ std::string UserConfig::getInputDeviceName(int player_index) const
                                  }
     case Input::IT_STICKBUTTON :
     case Input::IT_STICKHAT    :
-    case Input::IT_STICKMOTION : config_name=m_stickconfigs[left_input.id0]->m_id;
+    case Input::IT_STICKMOTION : // No stick config yet before SDL starts
+                                 // (gamepad defaults, as in the Xbox port).
+                                 if(left_input.id0 >= 0 &&
+                                    left_input.id0 < (int)m_stickconfigs.size())
+                                     config_name=m_stickconfigs[left_input.id0]->m_id;
                                  break;
     case Input::IT_MOUSEBUTTON :
     case Input::IT_MOUSEMOTION : config_name="mouse"; break;

@@ -98,7 +98,11 @@ public:
 private:
     ulClock        m_fps_timer;
     int            m_fps_counter;
+#ifdef XODK
+    char           m_fps_string[48];   // also frame time and free memory
+#else
     char           m_fps_string[10];
+#endif
     const char    *m_pos_string [11];
     Material      *m_speed_back_icon;
     Material      *m_speed_fore_icon;

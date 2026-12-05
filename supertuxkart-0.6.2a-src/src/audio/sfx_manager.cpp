@@ -23,6 +23,9 @@
 #include <stdexcept>
 #include <algorithm>
 
+#ifdef XODK
+#  include "xbox/audio_stk.hpp"
+#else
 #ifdef __APPLE__
 #  include <OpenAL/al.h>
 #  include <OpenAL/alc.h>
@@ -30,8 +33,8 @@
 #  include <AL/al.h>
 #  include <AL/alc.h>
 #endif
-
 #include "audio/sfx_openal.hpp"
+#endif
 #include "user_config.hpp"
 #include "file_manager.hpp"
 #include "race_manager.hpp"
@@ -45,6 +48,10 @@ SFXManager::SFXManager()
     // The sound manager initialises OpenAL
     m_initialized = sound_manager->initialized();
     m_sfx_buffers.resize(NUM_SOUNDS);
+#ifdef XODK
+    m_xbox_sounds.resize(NUM_SOUNDS, NULL);
+    m_xbox_paths.resize(NUM_SOUNDS);
+#endif
     m_sfx_positional.resize(NUM_SOUNDS);
     m_sfx_rolloff.resize(NUM_SOUNDS);
     m_sfx_gain.resize(NUM_SOUNDS);
@@ -63,10 +70,15 @@ SFXManager::~SFXManager()
     }   // for i in m_all_sfx
 
     //the unbuffer all of the buffers
+#ifdef XODK
+    for(unsigned int ii = 0; ii != m_xbox_sounds.size(); ii++)
+        XboxAudio::freeSound(m_xbox_sounds[ii]);
+#else
     for(unsigned int ii = 0; ii != m_sfx_buffers.size(); ii++)
     {
         alDeleteBuffers(1, &(m_sfx_buffers[ii]));
     } 
+#endif
 }   // ~SFXManager
 
 //----------------------------------------------------------------------------
@@ -146,6 +158,11 @@ void SFXManager::loadSingleSfx(const lisp::Lisp* lisp,
 
     std::string path = file_manager->getSFXFile(wav);
 
+#ifdef XODK
+    // Loaded when an effect first uses it (newSFX): some are never used (the
+    // 838 KB Grand Prix ending sound until a Grand Prix ends, a few not at all).
+    m_xbox_paths[item] = path;
+#else
     alGenBuffers(1, &(m_sfx_buffers[item]));
     if (!checkError("generating a buffer")) return;
 
@@ -191,6 +208,7 @@ void SFXManager::loadSingleSfx(const lisp::Lisp* lisp,
     if (!checkError("buffering data")) return;
 
     SDL_FreeWAV(data);
+#endif
 
 }   // loadSingleSfx
 
@@ -207,7 +225,13 @@ SFXBase *SFXManager::newSFX(SFXType id)
     if(race_manager->getNumLocalPlayers() < 2)
         positional = m_sfx_positional[id]!=0;
 
+#ifdef XODK
+    if(m_initialized && !m_xbox_sounds[id] && m_xbox_paths[id]!="")
+        m_xbox_sounds[id] = XboxAudio::loadSound(m_xbox_paths[id].c_str());
+    SFXBase *p=new SFXMixer(m_xbox_sounds[id], positional, m_sfx_rolloff[id], m_sfx_gain[id]);
+#else
     SFXBase *p=new SFXOpenAL(m_sfx_buffers[id], positional, m_sfx_rolloff[id], m_sfx_gain[id]);
+#endif
     m_all_sfx.push_back(p);
     return p;
 }   // newSFX
@@ -264,6 +288,10 @@ void SFXManager::resumeAll()
 //----------------------------------------------------------------------------
 bool SFXManager::checkError(const std::string &context)
 {
+#ifdef XODK
+    (void)context;
+    return true;
+#else
     // Check (and clear) the error flag
     int error = alGetError();
 
@@ -274,11 +302,16 @@ bool SFXManager::checkError(const std::string &context)
         return false;
     }
     return true;
+#endif
 }   // checkError
 
 //-----------------------------------------------------------------------------
 const std::string SFXManager::getErrorString(int err)
 {
+#ifdef XODK
+    (void)err;
+    return std::string("UNKNOWN");
+#else
     switch(err)
     {
         case AL_NO_ERROR:          return std::string("AL_NO_ERROR"         );
@@ -289,6 +322,7 @@ const std::string SFXManager::getErrorString(int err)
         case AL_OUT_OF_MEMORY:     return std::string("AL_OUT_OF_MEMORY"    );
         default:                   return std::string("UNKNOWN");
     };
+#endif
 }   // getErrorString
 
 //-----------------------------------------------------------------------------

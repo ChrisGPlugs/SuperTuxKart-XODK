@@ -33,6 +33,13 @@
 #include "modes/world.hpp"
 #include "utils/constants.hpp"
 #include "utils/translation.hpp"
+#ifdef XODK
+#  include <cmath>
+#  include "modes/linear_world.hpp"
+#  include "race_manager.hpp"
+#  include "tracks/track.hpp"
+#  include "xbox/xbox_platform.hpp"
+#endif
 
 PlayerKart::PlayerKart(const std::string& kart_name, int position, Player *player,
                        const btTransform& init_pos, int player_index) :
@@ -68,6 +75,9 @@ void PlayerKart::reset()
     m_steer_val_l  = 0;
     m_steer_val_r  = 0;
     m_steer_val    = 0;
+#ifdef XODK
+    m_autopilot_stuck = 0.0f;
+#endif
     m_prev_brake   = 0;
     m_prev_accel   = 0;
     m_penalty_time = 0;
@@ -85,6 +95,9 @@ void PlayerKart::resetInputState()
     m_steer_val_l  = 0;
     m_steer_val_r  = 0;
     m_steer_val    = 0;
+#ifdef XODK
+    m_autopilot_stuck = 0.0f;
+#endif
     m_prev_brake   = 0;
     m_prev_accel   = 0;
 }   // resetKeyState
@@ -104,6 +117,11 @@ void PlayerKart::resetInputState()
  */
 void PlayerKart::action(KartAction action, int value)
 {
+#ifdef XODK
+    // Test builds (STK_ARGS=--xodk-log-actions): which kart action each input reached.
+    if(XboxPlatform::testFlag("log-actions"))
+        printf("STK: action %s %d\n", KartActionStrings[action].c_str(), value);
+#endif
     switch (action)
     {
     case KA_LEFT:
@@ -214,8 +232,67 @@ void PlayerKart::steer(float dt, int steer_val)
 }   // steer
 
 //-----------------------------------------------------------------------------
+#ifdef XODK
+// ----------------------------------------------------------------------------
+/** Test builds only (STK_ARGS=--xodk-autopilot): drives the player kart along
+ *  the track's driveline so that an unattended run reaches the finish line and
+ *  the result screens. It sets the same inputs a controller would (steering
+ *  and full throttle) and asks for a rescue when stuck; it never runs in a
+ *  normal build.
+ */
+void PlayerKart::autopilot(float dt)
+{
+    World *world = RaceManager::getWorld();
+    if(world->isStartPhase() ||
+       (race_manager->getMinorMode()!=RaceManager::MINOR_MODE_QUICK_RACE &&
+        race_manager->getMinorMode()!=RaceManager::MINOR_MODE_TIME_TRIAL))
+        return;
+    LinearWorld *lw = static_cast<LinearWorld*>(world);
+    const std::vector<Vec3> &line = world->getTrack()->m_driveline;
+    const int sector = lw->getSectorForKart(getWorldKartId());
+    m_controls.m_rescue = false;
+    if(sector<0 || line.empty())
+    {
+        m_controls.m_rescue = true;
+        return;
+    }
+    const Vec3 &target = line[(sector+4) % line.size()];
+    float angle = -atan2f(target.getX()-getXYZ().getX(),
+                          target.getY()-getXYZ().getY()) - getHPR().getHeading();
+    while(angle >  M_PI) angle -= 2*M_PI;
+    while(angle < -M_PI) angle += 2*M_PI;
+    float steer = angle*2.0f;
+    if(steer >  0.99f) steer =  0.99f;
+    if(steer < -0.99f) steer = -0.99f;
+    m_steer_val          = -(int)(steer*32767);   // as an analog stick would
+    m_controls.m_accel   = fabsf(angle) > 1.2f ? 0.4f : 1.0f;
+    m_controls.m_brake   = false;
+    // Stuck against something: a rescue, as the player would ask for.
+    m_autopilot_stuck = getSpeed() < 1.0f ? m_autopilot_stuck + dt : 0.0f;
+    if(m_autopilot_stuck > 3.0f)
+    {
+        m_controls.m_rescue = true;
+        m_autopilot_stuck   = 0.0f;
+    }
+}   // autopilot
+#endif
+
 void PlayerKart::update(float dt)
 {
+#ifdef XODK
+    if(XboxPlatform::testFlag("autopilot")) autopilot(dt);
+    // Test builds (STK_ARGS=--xodk-finish-early): the player's kart finishes
+    // 20 s into the race, while the computer's karts race on, as when the
+    // player crosses the line first (the finish delay, then the estimated
+    // finish times of the others).
+    if(XboxPlatform::testFlag("finish-early") && !hasFinishedRace() &&
+       RaceManager::getWorld()->isRacePhase() &&
+       RaceManager::getWorld()->getTime() > 20.0f)
+    {
+        printf("STK: test: the player's kart finishes now\n");
+        raceFinished(RaceManager::getWorld()->getTime());
+    }
+#endif
     // Don't do steering if it's replay. In position only replay it doesn't 
     // matter, but if it's physics replay the gradual steering causes 
     // incorrect results, since the stored values are already adjusted.
@@ -317,8 +394,17 @@ void PlayerKart::raceFinished(float time)
     RaceGUI* m=(RaceGUI*)menu_manager->getRaceMenu();
     if(m)
     {
+#ifdef XODK
+        // At 640x480 the one-line message reached into the HUD's sides (466 of
+        // 640 pixels): two centred lines, as RaceGUI stacks consecutive
+        // messages top to bottom (PORT_NOTES.md, fonts).
+        m->addMessage(getPosition()==1 ? _("You won") : _("You finished"),
+                      this, 2.0f, 60);
+        m->addMessage(_("the race!"), this, 2.0f, 60);
+#else
         m->addMessage(getPosition()==1 ? _("You won the race!") : _("You finished the race!") ,
                       this, 2.0f, 60);
+#endif
     }
 }   // raceFinished
 

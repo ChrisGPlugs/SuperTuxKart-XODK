@@ -1,0 +1,54 @@
+// SuperTuxKart for XODK: the Xbox's paths, and the serial log's markers.
+//
+// The markers (one line each on the debug output, which the serial kernel copies to serial.log):
+//   STK: BOOT                                  main() starts
+//   STK: stage <name>: free <MB> MB            after each init stage, with the memory still free
+//   READY                                      the main menu's first frame is on screen
+//   STK: fps <n> frame <ms> ms free <MB> MB worst <ms> ms lowest <MB> MB
+//                                              once a second: the average frame, then the second's worst frame and
+//                                              lowest free memory
+//   STK: race summary: ...                     when a race ends
+// All of it also goes to E:\UDATA\<title ID>\stk-log.txt (run_log.hpp).
+// Elsewhere the XODK_* macros below do nothing.
+
+#ifndef HEADER_XODK_PLATFORM_HPP
+#define HEADER_XODK_PLATFORM_HPP
+
+#ifdef XODK
+
+#include <string>
+#include <vector>
+
+namespace XboxPlatform
+{
+    /** The folder of the title's own files: the disc, or the folder the XBE was started from. */
+    const char *dataRoot();
+    /** STK's config and highscore folder: a save in E:\UDATA\<title ID>\, without the closing slash. Empty when no
+     *  save could be opened (the config is then not saved). */
+    const std::string &saveDir();
+    /** Prints a stage marker with the free memory. */
+    void logStage(const char *name);
+    /** Called after each frame is shown: prints READY on the first main-menu frame, the per-second line, and a race's
+     *  summary when it ends. */
+    void frameShown(bool main_menu_active, bool race_active);
+    /** A race is ready to start (its summary counts from its next frame). */
+    void raceReady(const char *track, int karts);
+    /** argv for built-in test arguments (make STK_ARGS=...): argv0, the words of args, then NULL. */
+    std::vector<char*> testArguments(char *argv0, const char *args);
+    /** True when the test arguments had --xodk-<name> (those are taken out before STK reads the rest). */
+    bool testFlag(const char *name);
+    /** Free memory, in MB. */
+    float freeMegabytes();
+}
+
+#define XODK_STAGE(name) XboxPlatform::logStage(name)
+#define XODK_FRAME_SHOWN(main_menu_active, race_active) XboxPlatform::frameShown(main_menu_active, race_active)
+
+#else
+
+#define XODK_STAGE(name)
+#define XODK_FRAME_SHOWN(main_menu_active, race_active)
+
+#endif
+
+#endif
