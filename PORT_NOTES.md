@@ -982,6 +982,32 @@ Results (xemu, serial kernel):
 - **mriceblock** is in the race when its 159 translucent draws show (its ice block).
 - On the console the slow seconds of xr591 had about 600 draws, 200 of them translucent: mriceblock and the items.
 
+## Phase 4: skid marks as two leaves a kart
+- **Before:** each skid added two leaves (left and right wheel) to the scene, one draw each, kept until the kart's
+  `max-skidmarks` (100) ring reused them: up to 800 draws with 4 karts late in a race.
+- **Now (`graphics/skid_marks.cpp`, under XODK):** the `SkidMarkQuads` still hold each mark's vertices and alpha and
+  fade exactly as upstream (0.1 steps; upstream's loop fades only the marks before the newest in the ring, kept), but
+  they are not in the scene. Each kart has two `SkidMarksLeaf`s: the finished marks, oldest first, in a vertex
+  buffer (rebuilt when a mark finishes or is replaced, and for fades at most twice a second, so a fade step shows up
+  to 0.5 s late), and the marks being laid, drawn from their array and rebuilt each frame while the kart skids.
+  Triangles of the quads' winding, each vertex the mark's colour, the normal up, the same state: the same picture.
+- **Tried first:** the finished marks in a display list. Making it took about 65 ms in xemu (11,000-14,000 vertices a
+  kart), 5-6 times a second as marks faded: logic went from 4.9 to 14.5 ms a frame. A vertex buffer is filled with a
+  copy (`glBufferData`).
+- **A bug found on the way:** a leaf's `recalcBSphere` must clear `bsphere_is_invalid` and dirty its parents as
+  `ssgVtxTable::recalcBSphere` does; without it the leaves were culled and no marks showed (screenshots against the
+  old code, xr591).
+- **xemu, xr591, 3 laps behind a computer kart (`--xodk-follow-ai --xodk-draw-census`):**
+
+| | before | after |
+|---|---|---|
+| average draws a frame (30 s windows) | 150, rising to 250-295 | 116-149, flat |
+| busiest frame of a window | 470-1110, rising | 324-433 |
+| scene a frame (average) | 9.9 ms | 7.1 ms |
+| logic a frame (average) | 4.9 ms | 5.0 ms |
+
+- Marks checked in screenshots: they show as before (dark, fading). Console: not measured yet.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`

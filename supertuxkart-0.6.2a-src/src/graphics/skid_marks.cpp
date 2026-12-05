@@ -24,6 +24,106 @@
 #include "physics/btKart.hpp"
 #include "utils/coord.hpp"
 
+#ifdef XODK
+//-----------------------------------------------------------------------------
+/** The skid marks of one kart as one leaf: triangles with a colour each vertex (each mark's own, its alpha fading),
+ *  the normal straight up, no texture: what the marks' own ssgVtxTables drew (ssgVtxTable::draw_geometry, one colour
+ *  and one normal each). The finished marks' leaf keeps them in a vertex buffer, which XODK reads in place and fills
+ *  with a copy (a display list of them took about 65 ms to make in xemu, each time a mark faded a step); the active
+ *  leaf, changing every frame, draws from its array. */
+class SkidMarksLeaf : public ssgVtxTable
+{
+public:
+    std::vector<float> m_data;     // x, y, z, r, g, b, a for each vertex
+    bool               m_buffered;
+    GLuint             m_buffer = 0;
+    int                m_count  = 0;    // vertices given to the GL
+    sgVec3             m_min, m_max;    // their bounds, for culling
+
+    SkidMarksLeaf(ssgSimpleState *state, bool buffered)
+        : ssgVtxTable(GL_TRIANGLES, new ssgVertexArray, new ssgNormalArray, new ssgTexCoordArray, new ssgColourArray),
+          m_buffered(buffered)
+    {
+        setState(state);
+        clear();
+    }
+    virtual ~SkidMarksLeaf()
+    {
+        if (m_buffer) glDeleteBuffers(1, &m_buffer);
+    }
+    void clear()
+    {
+        m_data.clear();
+        sgSetVec3(m_min, 1e30f, 1e30f, 1e30f);
+        sgSetVec3(m_max, -1e30f, -1e30f, -1e30f);
+    }
+    /** Adds QUADS (a quad strip of one colour) as triangles of the same winding. */
+    void append(SkidMarks::SkidMarkQuads *quads)
+    {
+        const float *colour = quads->getColour(0);
+        for (int v = 0; v + 3 < quads->getNumVertices(); v += 2)
+        {
+            // The quad strip's quad v0 v1 v3 v2, as two triangles.
+            const int order[6] = {v, v + 1, v + 3, v, v + 3, v + 2};
+            for (int k : order)
+            {
+                const float *p = quads->getVertex(k);
+                m_data.insert(m_data.end(), {p[0], p[1], p[2], colour[0], colour[1], colour[2], colour[3]});
+                for (int i = 0; i < 3; i++)
+                {
+                    if (p[i] < m_min[i]) m_min[i] = p[i];
+                    if (p[i] > m_max[i]) m_max[i] = p[i];
+                }
+            }
+        }
+    }
+    /** The vertices appended since clear are what the leaf draws from now on. */
+    void commit()
+    {
+        m_count = (int)(m_data.size() / 7);
+        if (m_buffered && m_count > 0)
+        {
+            if (!m_buffer) glGenBuffers(1, &m_buffer);
+            glBindBuffer(GL_ARRAY_BUFFER, m_buffer);
+            glBufferData(GL_ARRAY_BUFFER, m_data.size() * sizeof(float), m_data.data(), GL_DYNAMIC_DRAW);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+        }
+        dirtyBSphere();
+    }
+    /** As ssgVtxTable::recalcBSphere, from the vertices' bounds. */
+    virtual void recalcBSphere()
+    {
+        emptyBSphere();
+        bbox.empty();
+        if (m_count > 0)
+        {
+            bbox.extend(m_min);
+            bbox.extend(m_max);
+        }
+        extendBSphere(&bbox);
+        dirtyBSphere();   // the parents redo theirs
+        bsphere_is_invalid = FALSE;
+    }
+    virtual void draw_geometry()
+    {
+        if (m_count == 0) return;
+        glNormal3f(0.0f, 0.0f, 1.0f);
+        glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+        glEnableClientState(GL_COLOR_ARRAY);
+        glEnableClientState(GL_VERTEX_ARRAY);
+        const char *base = NULL;
+        if (m_buffered) glBindBuffer(GL_ARRAY_BUFFER, m_buffer);
+        else base = (const char*)m_data.data();
+        glVertexPointer(3, GL_FLOAT, 7 * sizeof(float), base);
+        glColorPointer(4, GL_FLOAT, 7 * sizeof(float), base + 3 * sizeof(float));
+        glDrawArrays(GL_TRIANGLES, 0, m_count);
+        if (m_buffered) glBindBuffer(GL_ARRAY_BUFFER, 0);
+        glPopClientAttrib();
+    }
+};
+
+#endif
+
 float SkidMarks::m_avoid_z_fighting  = 0.0f;
 const float SkidMarks::m_start_alpha = 0.5f;
 
@@ -38,6 +138,14 @@ SkidMarks::SkidMarks(const Kart& kart, float width) : m_kart(kart)
     m_skid_state->setShininess(0.0f);
     m_skid_marking = false;
     m_current      = -1;
+#ifdef XODK
+    m_finished_leaf = new SkidMarksLeaf(m_skid_state, true);
+    m_active_leaf   = new SkidMarksLeaf(m_skid_state, false);
+    scene->add(m_finished_leaf);
+    scene->add(m_active_leaf);
+    m_finished_dirty = false;
+    m_rebuild_wait   = 0.0f;
+#endif
 }   // SkidMark
 
 //-----------------------------------------------------------------------------
@@ -45,6 +153,10 @@ SkidMarks::SkidMarks(const Kart& kart, float width) : m_kart(kart)
 SkidMarks::~SkidMarks()
 {
     reset();  // remove all skid marks
+#ifdef XODK
+    scene->remove(m_finished_leaf);
+    scene->remove(m_active_leaf);
+#endif
     ssgDeRefDelete(m_skid_state);
 }   // ~SkidMarks
 
@@ -55,13 +167,25 @@ void SkidMarks::reset()
 {
     for(unsigned int i=0; i<m_left.size(); i++)
     {
+#ifdef XODK
+        ssgDeRefDelete(m_left[i]);
+        ssgDeRefDelete(m_right[i]);
+#else
         scene->remove(m_left[i]);
         scene->remove(m_right[i]);
+#endif
     }
     m_left.clear();
     m_right.clear();
     m_skid_marking = false;
     m_current      = -1;
+#ifdef XODK
+    m_finished_leaf->clear();
+    m_finished_leaf->commit();
+    m_active_leaf->clear();
+    m_active_leaf->commit();
+    m_finished_dirty = false;
+#endif
 }   // reset
 
 //-----------------------------------------------------------------------------
@@ -74,9 +198,21 @@ void SkidMarks::update(float dt)
     float f = dt/stk_config->m_skid_fadeout_time;
     for(int i=0; i<m_current; i++)
     {
+#ifdef XODK
+        // Both, then note a change (|| would skip the right one's fade).
+        const bool left = m_left[i]->fade(f), right = m_right[i]->fade(f);
+        if (left || right) m_finished_dirty = true;
+#else
         m_left[i]->fade(f);
         m_right[i]->fade(f);
+#endif
     }
+#ifdef XODK
+    // A fade rebuilds the finished marks at most twice a second (each mark's alpha steps by 0.1 every 6 s), so a
+    // step shows up to 0.5 s late.
+    m_rebuild_wait -= dt;
+    if (m_finished_dirty && m_rebuild_wait <= 0.0f) rebuildFinished();
+#endif
 
     if(m_skid_marking)
     {
@@ -101,8 +237,14 @@ void SkidMarks::update(float dt)
             delta.length2()<0.0001)
         {
             m_skid_marking = false;
+#ifdef XODK
+            // The mark is finished: it moves to the finished marks at once.
+            rebuildFinished();
+            rebuildActive();
+#else
             m_left[m_current]->makeDList();
             m_right[m_current]->makeDList();
+#endif
             return;
         }
 
@@ -116,6 +258,9 @@ void SkidMarks::update(float dt)
                                 raycast_left.m_contactPointWS + delta);
         m_right[m_current]->add(raycast_right.m_contactPointWS-delta,
                                 raycast_right.m_contactPointWS);
+#ifdef XODK
+        rebuildActive();
+#endif
 
         return;
     }
@@ -152,7 +297,11 @@ void SkidMarks::update(float dt)
     SkidMarkQuads *smq_left = new SkidMarkQuads(raycast_left.m_contactPointWS,
                                          raycast_left.m_contactPointWS + delta,
                                          m_skid_state, m_avoid_z_fighting);
+#ifdef XODK
+    smq_left->ref();
+#else
     scene->add(smq_left);
+#endif
 
     m_avoid_z_fighting += 0.001f;
     if(m_avoid_z_fighting>0.01f) m_avoid_z_fighting = 0.0f;
@@ -161,7 +310,11 @@ void SkidMarks::update(float dt)
                                                   raycast_right.m_contactPointWS,
                                                   m_skid_state,
                                                   m_avoid_z_fighting);
+#ifdef XODK
+    smq_right->ref();
+#else
     scene->add(smq_right);
+#endif
     m_current++;
     if(m_current>=stk_config->m_max_skidmarks)
         m_current = 0;
@@ -172,16 +325,58 @@ void SkidMarks::update(float dt)
     }
     else
     {
+#ifdef XODK
+        ssgDeRefDelete(m_left [m_current]);
+        ssgDeRefDelete(m_right[m_current]);
+        m_finished_dirty = true;   // the oldest mark is gone
+#else
         scene->remove(m_left [m_current]);
         scene->remove(m_right[m_current]);
+#endif
         m_left [m_current] = smq_left;
         m_right[m_current] = smq_right;
     }
 
 
     m_skid_marking = true;
+#ifdef XODK
+    rebuildActive();
+#endif
 
 }   // update
+
+#ifdef XODK
+//-----------------------------------------------------------------------------
+/** The finished marks, oldest first (the order upstream added them to the scene), into the vertex buffer. */
+void SkidMarks::rebuildFinished()
+{
+    m_finished_leaf->clear();
+    const int n = (int)m_left.size();
+    for (int k = 1; k <= n; k++)
+    {
+        const int i = (m_current + k) % n;   // the oldest first; the newest (m_current) last
+        if (i == m_current && m_skid_marking) continue;   // still being laid: the active leaf
+        m_finished_leaf->append(m_left[i]);
+        m_finished_leaf->append(m_right[i]);
+    }
+    m_finished_leaf->commit();
+    m_finished_dirty = false;
+    m_rebuild_wait   = 0.5f;
+}   // rebuildFinished
+
+//-----------------------------------------------------------------------------
+/** The marks being laid (drawn from the array: they change every frame). */
+void SkidMarks::rebuildActive()
+{
+    m_active_leaf->clear();
+    if (m_skid_marking && m_current >= 0)
+    {
+        m_active_leaf->append(m_left[m_current]);
+        m_active_leaf->append(m_right[m_current]);
+    }
+    m_active_leaf->commit();
+}   // rebuildActive
+#endif
 
 //=============================================================================
 SkidMarks::SkidMarkQuads::SkidMarkQuads(const Vec3 &left, const Vec3 &right,
@@ -214,7 +409,11 @@ SkidMarks::SkidMarkQuads::SkidMarkQuads(const Vec3 &left, const Vec3 &right,
 /** Fades the current skid marks. 
  *  \param f fade factor.
  */
+#ifdef XODK
+bool SkidMarks::SkidMarkQuads::fade(float f)
+#else
 void SkidMarks::SkidMarkQuads::fade(float f)
+#endif
 {
     m_fade_out += f;
     // Only actually change the alpha value every 0.1. Otherwise we can't use
@@ -224,9 +423,17 @@ void SkidMarks::SkidMarkQuads::fade(float f)
         float *c=colours->get(0);
         c[3] -= m_fade_out;
         if(c[3]<0.0f) c[3]=0.0f;
+#ifdef XODK
+        m_fade_out = 0.0f;
+        return true;   // SkidMarks redraws it (not in the scene, so no display list of its own)
+#else
         makeDList();
         m_fade_out = 0.0f;
+#endif
     }
+#ifdef XODK
+    return false;
+#endif
 }   // fade
 
 //-----------------------------------------------------------------------------
