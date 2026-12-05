@@ -674,9 +674,19 @@ Results (xemu, serial kernel):
   - `drawPlayerIcons` gives positions a column of their own, 31 pixels wide, left of the icons: the digit, then its
     suffix raised just after the digit's width, at upstream's heights. The widest ("4"/"8" with "nd"/"th") is 28
     pixels, and races have at most 8 karts, so always one digit.
+- **After xemu screenshots** (the user's choices, 2026-12-05):
+  - The positions' "st", "nd", "rd", "th" (size 13, 7 pixels tall) were unreadable and are gone. The column holds
+    the digit only and is 20 pixels wide (the widest digit is 16).
+  - "REV" (under the speedometer when reversing) covered the dial. It moves left by 1.5 times its own width
+    (59 pixels at 640x480).
+  - The race time is two thirds of upstream's size (40, not 60; digits about 21 pixels tall). It is left-aligned
+    where the longest time `TimeToString` shows, "999:59:9" (130 pixels), ends 10 pixels from the right edge, so it
+    never moves as it grows. Its top stays where it was.
 - **Checked:**
   - A drawing of the HUD's rectangles and text from the code's coordinates, upstream against XODK (at 5%), with a 5%
     band marked.
+  - Screenshots of the race in xemu (OXOS's `tools/xemu_screenshot.py`, with `SDL_VIDEODRIVER=x11` on a Wayland
+    desktop).
   - A race in xemu through the results and back to the menu.
   - Only the console shows the real picture.
 

@@ -279,6 +279,21 @@ void RaceGUI::drawTimer ()
 #ifdef USE_WIDGET_MANAGER
     widget_manager->showWgtText( WTOK_CLOCK );
     widget_manager->setWgtText( WTOK_CLOCK, str );
+#elif defined(XODK)
+    // Two thirds of upstream's size (40, not 60), left-aligned at the place
+    // where the longest time TimeToString shows, "999:59:9", ends 10 pixels
+    // from the right edge as the speedometer does: the clock never moves as it
+    // grows. Its top stays where upstream's was (baseline 48, not 64, under
+    // the top). The user's choice, from xemu screenshots.
+    {
+        const int SIZE = 40;
+        float longest_left, longest_right;
+        font_race->getBBox("999:59:9", SIZE, false,
+                           &longest_left, &longest_right, NULL, NULL);
+        font_race->PrintShadow(str, SIZE,
+                               user_config->m_width-10-(int)(longest_right+0.99f),
+                               user_config->m_height-48);
+    }
 #else
     font_race->PrintShadow(str, 60, user_config->m_width-260,
         user_config->m_height-64);
@@ -337,12 +352,13 @@ void RaceGUI::drawPlayerIcons (const KartIconDisplayInfo* info)
     assert(RaceManager::getWorld() != NULL);
 
 #ifdef XODK
-    // The position (a digit and "st", "nd"...) has a column of its own left of
-    // the icons, instead of being drawn over the icon's corner: with the
-    // Cantarell font it covered part of the icon. The widest, "4" or "8" and
-    // "nd" or "th", is 28 pixels at 640x480 (up to 8 karts: one digit).
+    // The position (its digit only: the "st", "nd"... were 7 pixels tall and
+    // unreadable, and the user dropped them) has a column of its own left of
+    // the icons, instead of being drawn over the icon's corner, which with the
+    // Cantarell font covered part of it. The widest digit is 16 pixels at
+    // 640x480 (up to 8 karts: one digit).
     const int POSITION_X = 5;
-    int x = POSITION_X + 31;
+    int x = POSITION_X + 20;
 #else
     int x = 5;
 #endif
@@ -422,15 +438,7 @@ void RaceGUI::drawPlayerIcons (const KartIconDisplayInfo* info)
         {
             sprintf(str, "%d", position);
 #ifdef XODK
-            // The digit, then its suffix raised beside it, both left of the icon.
-            const int number_x = POSITION_X;
-            float number_left, number_right;
-            font_race->getBBox(str, 33, false, &number_left, &number_right, NULL, NULL);
-            const int suffix_x = number_x + (int)(number_right + 1.5f);
-            font_race->PrintShadow(str, 33, number_x, y-4);
-            const char *suffix = position == 1 ? "st" : position == 2 ? "nd"
-                               : position == 3 ? "rd" : "th";
-            font_race->PrintShadow(suffix, 13, suffix_x, y-4+17);
+            font_race->PrintShadow(str, 33, POSITION_X, y-4);
 #else
             font_race->PrintShadow(str, 33, x-7, y-4);
             
@@ -665,9 +673,23 @@ void RaceGUI::drawSpeed(Kart* kart, int offset_x, int offset_y,
                                offset_y-(int)(10*minRatio));
     /* Show speed */
     if ( speed < 0 )
+    {
+#ifdef XODK
+        // Moved left by 1.5 times its own width: upstream's place covered the
+        // speedometer's dial (the user, from xemu screenshots).
+        float rev_left, rev_right;
+        font_race->getBBox(_("REV"), (int)(40*minRatio), false,
+                           &rev_left, &rev_right, NULL, NULL);
+        font_race->PrintShadow(_("REV"), (int)(40*minRatio), 
+                               offset_x+(int)(40*minRatio)
+                                       -(int)(1.5f*(rev_right-rev_left)), 
+                               offset_y+(int)(10*minRatio));
+#else
         font_race->PrintShadow(_("REV"), (int)(40*minRatio), 
                                offset_x+(int)(40*minRatio), 
                                offset_y+(int)(10*minRatio));
+#endif
+    }
     else
     {
         float speedRatio = speed/KILOMETERS_PER_HOUR/110.0f;
