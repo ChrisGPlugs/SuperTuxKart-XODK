@@ -839,11 +839,12 @@ void RaceGUI::drawStatusText(const float dt)
 
 #ifdef XODK
     // A TV hides the picture's edges (overscan), which cut off the energy
-    // meter, 24 pixels from the right edge. The HUD keeps its layout but is
-    // drawn into the middle 90% of the screen: the projection is widened so
-    // its 0..width and 0..height land 5% in from each edge (PORT_NOTES.md).
+    // meter, 8 to 26 pixels from the right edge. The HUD keeps its layout but
+    // is drawn into the middle 95% of the screen: the projection is widened so
+    // its 0..width and 0..height land 2.5% in from each edge (16 and 12
+    // pixels at 640x480; the user found 5% too much). PORT_NOTES.md.
     {
-        const float SAFE = 0.05f;
+        const float SAFE = 0.025f;
         const float mx = user_config->m_width  * SAFE / (1.0f - 2.0f*SAFE);
         const float my = user_config->m_height * SAFE / (1.0f - 2.0f*SAFE);
         glOrtho    ( -mx, user_config->m_width+mx, -my, user_config->m_height+my, 0, 100 ) ;

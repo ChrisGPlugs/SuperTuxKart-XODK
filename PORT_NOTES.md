@@ -665,15 +665,18 @@ Results (xemu, serial kernel):
     heavier digits made that cover more than the old script font did.
 - **Fixes** (`gui/race_gui.cpp`, under XODK):
   - `drawStatusText` widens the HUD's projection, so the whole HUD (messages, map, fps, splitscreen views) keeps its
-    layout but is drawn into the middle 90% of the screen, 32 pixels in from the sides and 24 from the top and
-    bottom. The HUD's elements and text are 10% smaller. If the console's TV still cuts something, `SAFE` is the one
-    number to raise (0.075 is the common "title safe" area).
+    layout but is drawn into the middle 95% of the screen, 16 pixels in from the sides and 12 from the top and
+    bottom. The HUD's elements and text are 5% smaller.
+    - The first version used 5% (32 and 24 pixels); the user found that too much.
+    - From the edges at 2.5%: the meter 24-39 pixels (upstream 8-26, 18 wide with its border), the speedometer and
+      map 26 sideways and 22 from the bottom, the timer about 28 from the top, the position numbers 21.
+    - If the TV still cuts something, `SAFE` is the one number to raise.
   - `drawPlayerIcons` gives positions a column of their own, 31 pixels wide, left of the icons: the digit, then its
     suffix raised just after the digit's width, at upstream's heights. The widest ("4"/"8" with "nd"/"th") is 28
     pixels, and races have at most 8 karts, so always one digit.
 - **Checked:**
-  - A drawing of the HUD's rectangles and text from the code's coordinates, upstream against XODK, with the 5% band
-    marked.
+  - A drawing of the HUD's rectangles and text from the code's coordinates, upstream against XODK (at 5%), with a 5%
+    band marked.
   - A race in xemu through the results and back to the menu.
   - Only the console shows the real picture.
 
