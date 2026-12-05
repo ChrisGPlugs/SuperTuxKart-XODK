@@ -2,6 +2,7 @@
 
 #include "xbox/xbox_platform.hpp"
 #include "xbox/audio_mixer.hpp"
+#include "xbox/frame_profile.hpp"
 #include "xbox/run_log.hpp"
 
 #include <xodk/console/saves.hpp>
@@ -153,6 +154,7 @@ namespace
                "%.1f%% of frames over 33 ms, lowest free %.1f MB\n", g_race.track.c_str(), g_race.karts, seconds,
                g_race.frames / seconds, g_race.slowest_second, g_race.worst_frame_ms,
                100.0f * g_race.slow_frames / g_race.frames, g_race.lowest_free);
+        XboxProfile::printRace();
     }   // printRaceSummary
 }
 
@@ -200,10 +202,15 @@ void frameShown(bool main_menu_active, bool race_active)
     if (frame_ms > worst_frame_ms) worst_frame_ms = frame_ms;
     if (free < lowest_free)        lowest_free    = free;
 
-    if (!race_active) printRaceSummary(now);
+    if (!race_active)
+    {
+        printRaceSummary(now);
+        XboxProfile::otherFrame();
+    }
     else if (g_race.starting)
     {
         // The frame that loaded the race is not counted.
+        XboxProfile::raceStart();
         g_race.starting       = false;
         g_race.running        = true;
         g_race.start          = now;
@@ -216,7 +223,9 @@ void frameShown(bool main_menu_active, bool race_active)
         if (frame_ms > 1000.0f / 30.0f)     g_race.slow_frames++;
         if (frame_ms > g_race.worst_frame_ms) g_race.worst_frame_ms = frame_ms;
         if (free < g_race.lowest_free)      g_race.lowest_free    = free;
+        XboxProfile::raceFrame(frame_ms);
     }
+    else XboxProfile::otherFrame();
 
     if (now - second_start >= 1000)
     {
@@ -224,6 +233,7 @@ void frameShown(bool main_menu_active, bool race_active)
         float fps     = frames / seconds;
         printf("STK: fps %.1f frame %.1f ms free %.1f MB worst %.1f ms lowest %.1f MB\n", fps,
                1000.0f * seconds / frames, free, worst_frame_ms, lowest_free);
+        XboxProfile::printSecond();
         // Only whole seconds of racing: the second that ends on the race's first frame still holds the loading.
         if (g_race.running && second_start >= g_race.start && fps < g_race.slowest_second)
             g_race.slowest_second = fps;

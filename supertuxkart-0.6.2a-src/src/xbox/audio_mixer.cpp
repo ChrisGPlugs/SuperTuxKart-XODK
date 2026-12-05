@@ -1,6 +1,7 @@
 // SuperTuxKart for XODK: sound effects and music on SDL_mixer 3 (audio_mixer.hpp).
 
 #include "xbox/audio_mixer.hpp"
+#include "xbox/frame_profile.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_mixer.h>
@@ -123,7 +124,10 @@ Sound *loadSound(const char *path)
 {
     if (!g_mixer) return NULL;
     // Kept as the file is (no predecoding into float samples): WAV costs little to convert as it plays.
+    // Sounds load on first use, so in a race this reads the disc: the frame profile counts it.
+    const uint64_t started = __builtin_ia32_rdtsc();
     MIX_Audio *audio = MIX_LoadAudio(g_mixer, path, false);
+    XboxProfile::noteSoundLoad(__builtin_ia32_rdtsc() - started);
     if (!audio)
     {
         printf("STK: cannot load sound %s: %s\n", path, SDL_GetError());

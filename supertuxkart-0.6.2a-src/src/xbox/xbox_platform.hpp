@@ -8,6 +8,7 @@
 //                                              once a second: the average frame, then the second's worst frame and
 //                                              lowest free memory
 //   STK: race summary: ...                     when a race ends
+//   STK: frame parts / slow frame / race parts during races: where the frame time goes (frame_profile.hpp)
 // All of it also goes to E:\UDATA\<title ID>\stk-log.txt (run_log.hpp).
 // Elsewhere the XODK_* macros below do nothing.
 

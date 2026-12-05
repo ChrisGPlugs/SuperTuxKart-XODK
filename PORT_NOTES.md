@@ -718,6 +718,32 @@ Results (xemu, serial kernel):
 - **xemu:** 28 pictures in 11.7 s, then menus and a race as before; xemu screenshots show the picture and the bar
   filling. The console shows how it looks on a TV.
 
+## Phase 4: profiling on the console (started 2026-12-05)
+- **What the console has shown so far** (race summaries): startrack 48.4 fps with 2.8 MB free at the lowest;
+  lighthouse 39.2 fps and snowmountain 40.8 fps, with 10-14% of frames over 33 ms and worst frames of 80-110 ms.
+- **First, measure where the time goes** (XODK's `PERFORMANCE.md`, section 1: on a console, splitting the CPU's
+  work from the waits for the GPU and the vertical blank). `src/xbox/frame_profile.cpp`:
+  - The main loop marks the end of each part of a race frame (`XODK_PROFILE_LAP`): input, logic (`World::update`:
+    physics, karts, AI, items), scene (`Scene::draw`: the 3D scene), hud (`MenuManager::update`), sound
+    (`SoundManager::update`), other (the frame limiter, network calls, history) and swap (`glFlush` and the swap:
+    the GPU finishing the frame, then the vertical blank).
+  - Each part's time comes from the processor's cycle counter (733 MHz). Each part's wait for push buffer room,
+    from `gpu::GetPushBufferStatistics`, is shown as "(gpu N)": the GPU is behind there.
+  - Sounds loaded from the disc during a frame (they load on first use) are counted, since they are a likely cause
+    of single slow frames.
+  - **Lines, during races:**
+    - `STK: frame parts: ...` once a second, after the fps line: each part's average a frame, and the push buffer's
+      size a frame (a measure of the drawing sent).
+    - `STK: slow frame N ms: ...` for a frame over 50 ms, at most 3 a second: its parts, and the sounds loaded in it.
+    - `STK: race parts: ...` after the race summary: the race's averages, and how many frames over 33 ms each part
+      was the largest in.
+  - The audio mixer runs on its own thread; its time falls into whichever part was running. A race with music and
+    sound effects off (STK's options) shows its share.
+- **xemu** (only that the lines work; its speed is not the console's): on mines the parts add up to the frame time,
+  the scene takes most of it, and no GPU waits are reported.
+- **Next:** the user's console runs, then changes where the numbers point (from `PERFORMANCE.md`: 16-bit colour,
+  swap interval, draw submission, first-use costs).
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
