@@ -18,6 +18,9 @@
 //  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "karts/kart_properties_manager.hpp"
+#ifdef XODK
+#  include "xbox/loading_screen.hpp"
+#endif
 
 #include <stdexcept>
 #include <algorithm>
@@ -71,9 +74,16 @@ void KartPropertiesManager::loadKartData(bool dont_load_models)
                             /*is_full_path*/ true);
 
     // Find out which characters are available and load them
+#ifdef XODK
+    unsigned int folders_done = 0;
+#endif
     for(std::set<std::string>::iterator i = result.begin();
             i != result.end(); ++i)
     {
+#ifdef XODK
+        // The start-up loading bar: one step per kart folder.
+        XboxLoading::progress((float)(folders_done++) / result.size());
+#endif
         std::string kart_file;
         try
         {

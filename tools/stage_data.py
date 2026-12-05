@@ -10,7 +10,8 @@ are removed. This is the place for offline asset conversion (texture shrinking, 
 never edited.
 
 Generated files: fonts/Cantarell-Latin1.txf, from third_party/fonts/Cantarell-Regular.otf by tools/make_txf.py, with
-its licence as fonts/Cantarell-OFL.txt (remade when the font, the reference font or the converter changes).
+its licence as fonts/Cantarell-OFL.txt (remade when the font, the reference font or the converter changes); and
+textures/xodk-loading.bin, the start-up loading screen, from the two title screens by tools/make_loading.py.
 """
 
 import os
@@ -51,6 +52,7 @@ def generate(source, stage):
     """Makes the generated files that are out of date; returns their paths relative to stage."""
     sys.dont_write_bytecode = True  # no __pycache__ in the port's tools/
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import make_loading
     import make_txf
 
     font = os.path.join(FONTS, "Cantarell-Regular.otf")
@@ -64,7 +66,12 @@ def generate(source, stage):
         make_txf.convert(font, txf, chars, 512, reference)
     licence = os.path.join(stage, "fonts", "Cantarell-OFL.txt")
     shutil.copy2(os.path.join(FONTS, "OFL.txt"), licence)
-    return [os.path.relpath(txf, stage), os.path.relpath(licence, stage)]
+    loading = os.path.join(stage, "textures", "xodk-loading.bin")
+    inputs = (font, make_loading.__file__, os.path.join(source, "textures", "st_title_screen.rgb"),
+              os.path.join(source, "textures", "st_title_screen2.rgb"))
+    if not os.path.exists(loading) or os.path.getmtime(loading) < max(os.path.getmtime(p) for p in inputs):
+        make_loading.compose_file(source, font, loading)
+    return [os.path.relpath(p, stage) for p in (txf, licence, loading)]
 
 
 def main():

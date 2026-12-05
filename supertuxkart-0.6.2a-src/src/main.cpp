@@ -71,6 +71,9 @@
 #include "network/network_manager.hpp"
 #include "xbox/xbox_platform.hpp"
 #ifdef XODK
+#  include "xbox/loading_screen.hpp"
+#endif
+#ifdef XODK
 #  include "xbox/run_log.hpp"
 #  include <xodk/title/title.hpp>
 #endif
@@ -567,6 +570,12 @@ int main(int argc, char *argv[] )
         //FIXME: this needs a better organization
         inputDriver = new SDLDriver ();
         XODK_STAGE("GL (SDL window and OpenGL context)");
+#ifdef XODK
+        // A picture and a bar instead of a black screen while the rest loads
+        // (27 s on the console). The bar's parts are weighted by the console's
+        // times: materials 15 s, karts 10 s, items and the rest 2 s.
+        XboxLoading::begin();
+#endif
         ssgInit () ;
         XODK_STAGE("PLIB");
         
@@ -576,10 +585,19 @@ int main(int argc, char *argv[] )
         // so this next call can't be in InitTuxkart. And InitPlib needs
         // config, which gets defined in InitTuxkart, so swapping those two
         // calls is not possible either ... so loadMaterial has to be done here :(
+#ifdef XODK
+        XboxLoading::phase(0.0f, 0.55f);
+#endif
         material_manager        -> loadMaterial    ();
         XODK_STAGE("materials");
+#ifdef XODK
+        XboxLoading::phase(0.55f, 0.92f);
+#endif
         kart_properties_manager -> loadKartData    ();
         XODK_STAGE("karts");
+#ifdef XODK
+        XboxLoading::phase(0.92f, 0.99f);
+#endif
         projectile_manager      -> loadData        ();
         powerup_manager         -> loadPowerups    ();
         item_manager            -> loadDefaultItems();
@@ -594,6 +612,9 @@ int main(int argc, char *argv[] )
 
         widget_manager   = new WidgetManager;
         menu_manager->switchToMainMenu();
+#ifdef XODK
+        XboxLoading::end();
+#endif
         XODK_STAGE("fonts and menus");
 
         // Replay a race

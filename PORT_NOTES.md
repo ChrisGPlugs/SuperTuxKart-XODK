@@ -680,6 +680,31 @@ Results (xemu, serial kernel):
   - A race in xemu through the results and back to the menu.
   - Only the console shows the real picture.
 
+## Loading screen (the user, 2026-12-05)
+- **Before:** the screen stayed black for about 45 s on the console before the main menu.
+  - Of that, the title's own loading is 30 s. The rest is the disc and the XBE loading before the title runs, which
+    the title cannot draw over.
+  - The display exists from 2.5 s into the title; then materials take 15 s, karts 10 s, and items and the rest 2 s.
+- **The picture** (`tools/make_loading.py`, run by `stage_data.py`; the source art is untouched):
+  - It is composed from STK's two title screens: the sky, clouds and logo of `st_title_screen.rgb`, and Tux driving
+    head-on from `st_title_screen2.rgb`.
+  - Tux is cut out of that picture's green circle by a key on greenness, inside the circle's rim, which is found
+    by a least-squares fit; only the largest connected shape is kept, which drops bits of palm trees.
+  - It is enlarged to 250 pixels high, with a soft shadow, and "Loading" in Cantarell above an empty bar slot.
+  - It is stored as `textures/xodk-loading.bin` (786 KB, 512x512 RGB with a 12-byte header), which the title reads
+    without PLIB.
+- **In the title** (`src/xbox/loading_screen.cpp`, hooked under XODK):
+  - `main.cpp` starts it once GL is up, and sets the bar's range for each part, weighted by the console's times:
+    materials 0-55%, karts 55-92%, the rest 92-99%. It ends after the main menu is built.
+  - The bar moves within materials by the read position in `materials.dat` (`MaterialManager::pushTempMaterial`), and
+    within karts by kart folder (`KartPropertiesManager::loadKartData`). Both calls do nothing after start-up, so
+    tracks loading their materials are unaffected.
+  - It redraws at most every 150 ms and when the bar would move by less than a pixel it skips.
+  - The fill is a yellow-to-orange gradient like the logo's.
+  - **Memory:** the texture (about 1 MB of GPU memory) is deleted before the menu. At the main menu the GPU heap is
+    the same as before (20.0 MB used) and main memory is 23.2 MB free (23.4 before).
+- **xemu:** 28 pictures in 11.7 s, then menus and a race as before. The console shows how it looks.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`

@@ -18,6 +18,9 @@
 //  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "material_manager.hpp"
+#ifdef XODK
+#  include "xbox/loading_screen.hpp"
+#endif
 
 #include <stdexcept>
 #include <sstream>
@@ -106,8 +109,18 @@ bool MaterialManager::pushTempMaterial(const std::string& filename)
 
     if ( fd == NULL ) return false;
 
+#ifdef XODK
+    // The start-up loading bar follows the read position (it does nothing
+    // once the title has started, when tracks push their materials).
+    fseek(fd, 0, SEEK_END);
+    const long file_size = ftell(fd);
+    fseek(fd, 0, SEEK_SET);
+    while ( parseMaterial ( fd ) )
+        XboxLoading::progress(file_size > 0 ? (float)ftell(fd) / file_size : 0.0f);
+#else
     while ( parseMaterial ( fd ) )
         /* Read file */ ;
+#endif
 
     fclose ( fd ) ;
     return true;
