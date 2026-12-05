@@ -880,7 +880,7 @@ Results (xemu, serial kernel):
   frame rate line 0.8 ms (only when shown), lap 0.4, energy meter 0.3, timer 0.3.
 - **Console:** not measured yet.
 
-## Phase 4: slow track loads
+## Phase 4: slow track loads (fixed)
 - **On the console** startrack's track took 21 s to load in the morning's runs (exFAT drive), 41 s with gdb attached
   and 33 s without it on the new FATX drive (`console-logs/stk-log-5-12-tracks.txt`). In xemu it takes about 10 s.
 - **Ruled out:** the GL staging ring (2 MB and 512 KB load alike in xemu) and the drive's speed (startrack's files
@@ -920,7 +920,20 @@ Results (xemu, serial kernel):
   and lighthouse: no flipped or changed textures; the still parts of startrack's view differ by 1-2.5 levels of 255 on
   average from a screenshot taken before (the moving karts and HUD differ).
 - **xemu:** startrack's track textures 5.6 s to under 0.1 s; startrack's load about 10 s to 4.8 s; the first race
-  ready 5.1 s after boot instead of 13.4 s (the menus' and karts' textures too). Console: not measured yet.
+  ready 5.1 s after boot instead of 13.4 s (the menus' and karts' textures too).
+- **Console** (`console-logs/stk-log-5-12-dxt.txt`, every texture from its DXT file; the user saw no texture problems):
+
+| | before (SGI, whole-file reads) | DXT files |
+|---|---|---|
+| boot to the main menu (READY) | 18.6-22.3 s | 9.8 s |
+| startrack (`world created` to `ready`) | 12.2 s (34 s with row-by-row reads) | 4.5 s |
+| xr591, after startrack | 6.6 s | 5.2 s |
+| beach | | 2.2 s |
+| lighthouse | about 1 s | 1.0 s |
+
+- The same run's races: startrack 59.7 fps, xr591 54.6 fps (slowest second 31.2, 0.1% of frames over 33 ms: still
+  the track's draws), beach 59.0, lighthouse 59.3. No music state change to stopped. Sound and music as a whole are
+  to be looked at later (the user).
 
 ## Music stopping (open)
 - The user heard the music stop partway through startrack on the console (after a pause and a visit to Options).
