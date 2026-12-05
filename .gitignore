@@ -3,3 +3,4 @@ build/
 /local.mk
 .vscode/
 __pycache__/
+local.mk
