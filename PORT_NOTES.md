@@ -779,6 +779,22 @@ Results (xemu, serial kernel):
 - **First console race with the profile** (lighthouse, 4 karts): `input 0.1 logic 3.7 scene 18.0 hud 3.7 sound 0.0
   swap 0.2 ms a frame; push buffer 163 KB a frame; frames over 33 ms by largest part: input 1, logic 3, scene 822`.
   There are no GPU waits and the swap is short, so the CPU is the limit, and almost all of it is drawing the scene.
+- **Console run 2026-12-05** (`console-logs/stk-log-5-12-11-20.txt`, with the crash 2 fix). lighthouse, then
+  startrack, then lighthouse again; the third race has no music line, so it was most likely the run with audio off.
+  | Race | fps | logic | scene | hud | swap | push buffer | frames over 33 ms (largest part: scene) |
+  |---|---|---|---|---|---|---|---|
+  | lighthouse | 39.9 | 3.5 | 17.4 | 3.8 | 0.2 | 154 KB | 12.0% (845 of 848) |
+  | startrack | 38.1 | 3.6 | 16.4 | 5.8 | 0.2 | 168 KB | 10.8% (1169 of 1174) |
+  | lighthouse, audio off | 42.3 | 3.2 | 16.6 | 3.6 | 0.1 | 166 KB | 11.2% (835 of 837) |
+  - startrack loaded after lighthouse without a crash; the mesh step took 6.2 MB down to 3.8 MB free. Memory is
+    still tight: 2.6 MB free at `ready` and 1.3 MB at the lowest during the race.
+  - **CPU-bound:** no GPU waits in any part and the swap is 0.1-0.2 ms, so the GPU and the vertical blank never hold
+    a frame. 16-bit colour or the swap interval would not help. The time is the CPU sending the scene: 16-17 ms a
+    frame, and the largest part in almost every slow frame. The slowest lighthouse frames sent about 355 KB of push
+    buffer, twice the average.
+  - Audio costs about 1.5 ms a frame (39.9 vs 42.3 fps).
+  - The HUD costs 3.6-5.8 ms a frame, a lot for 2D.
+  - Sound loads caused 1 of 85 slow-frame reports.
 - **Next:** the user's console runs, then changes where the numbers point (from `PERFORMANCE.md`: 16-bit colour,
   swap interval, draw submission, first-use costs).
 
