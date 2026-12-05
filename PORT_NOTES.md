@@ -356,17 +356,19 @@ all, but a race does not need them.
 | A | accept | accelerate |
 | B | back | brake / reverse |
 | X | clear a binding (options) | fire |
-| Y | | rescue |
+| Y | | nitro |
 | Right trigger | | accelerate (analog) |
 | Left trigger | | brake |
 | Left stick | move | steer (analog) |
 | D-pad | move | steer (left/right) |
-| Black | | nitro |
+| Black | | rescue |
 | White | | drift (skid) |
 | Back | back | look behind |
 | Start | accept | pause (STK's race menu); B or "Return To Race" resumes |
 | Right stick, stick clicks | | unused |
 
+- Y and Black swapped at the user's request (2026-12-05): nitro on Y, easier to reach mid-race; rescue on Black, out
+  of the way of a slip.
 - XODK reports White as `LEFT_SHOULDER` and Black as `RIGHT_SHOULDER` (`xodk/src/engines/sdl3/joystick/sdl_joystick.cpp`).
   The triggers are axes from 0 to 32767.
 - Players 1 and 2 keep STK's keyboard keys as a last binding, for a USB keyboard.

@@ -338,11 +338,11 @@ void UserConfig::setXboxPadDefaults()
             Input(Input::IT_STICKBUTTON, p, B),
             Input(Input::IT_STICKMOTION, p, LEFT_TRIGGER, Input::AD_POSITIVE), KEY(KA_BRAKE));
         set((GameAction)(base+KA_NITRO),
-            Input(Input::IT_STICKBUTTON, p, BLACK), KEY(KA_NITRO));
+            Input(Input::IT_STICKBUTTON, p, Y), KEY(KA_NITRO));
         set((GameAction)(base+KA_DRIFT),
             Input(Input::IT_STICKBUTTON, p, WHITE), KEY(KA_DRIFT));
         set((GameAction)(base+KA_RESCUE),
-            Input(Input::IT_STICKBUTTON, p, Y), KEY(KA_RESCUE));
+            Input(Input::IT_STICKBUTTON, p, BLACK), KEY(KA_RESCUE));
         set((GameAction)(base+KA_FIRE),
             Input(Input::IT_STICKBUTTON, p, X), KEY(KA_FIRE));
         set((GameAction)(base+KA_LOOK_BACK),
