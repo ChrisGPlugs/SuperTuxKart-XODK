@@ -814,23 +814,30 @@ Results (xemu, serial kernel):
   `KartModel::loadModels` runs PLIB's `ssgStripify`, which turns the model into hundreds of short strips, each its
   own draw. Strips of one triangle got no display list either (`SSGHelp::createDisplayLists` skips them), so they
   were drawn from client arrays. 4 karts in view were about 2,100 of the 2,250 draws a frame.
-- **`src/xbox/merge_draws.cpp`:**
-  - `mergeSiblings`, for kart models after `ssgStripify`: in each branch, the leaves that share a state, draw
-    callbacks and face culling become one indexed leaf (`ssgVtxArray`, `GL_TRIANGLES`). They stay in the branch's
-    own space, so the wheels' transforms and anything moving are untouched. Selectors' kids are left alone (they
-    pick by number). Example: tux.ac, 634 leaves into 6.
-  - `mergeTrack`, after the track's physics mesh is built (so the materials of the physics triangles are unchanged):
-    the static leaves are moved into the track's space through plain transforms (no user data: moving textures and
-    physics objects have some) and range selectors that show everything inside the far plane. They are joined by
-    state and cut by place into pieces of about 1,000 triangles, so view culling still works. The originals are
-    freed group by group. lighthouse: 18 of 24 leaves into 11.
-  - **Left as they were in both:** translucent leaves (drawn last, in tree order), leaves without normals or texture
-    coordinates, lines and points, nodes with traversal callbacks or cull traversal off, and everything under
-    selectors, animations, billboards and moving textures.
-  - Normals go through the inverse transpose, without normalising, so lighting is what it was under the transform.
-  - `--xodk-no-merge` (test builds) turns both off, to compare.
+- **`src/xbox/merge_draws.cpp`, `mergeSiblings`,** for kart models after `ssgStripify`: in each branch, the leaves
+  that share a state, draw callbacks and face culling become one indexed leaf (`ssgVtxArray`, `GL_TRIANGLES`). They
+  stay in the branch's own space, so the wheels' transforms and anything moving are untouched. Example: tux.ac, 634
+  leaves into 6.
+  - Left as they were: selectors' kids (they pick by number), translucent leaves (drawn last, in tree order), leaves
+    without normals or texture coordinates, lines and points, and leaves with traversal callbacks.
+  - A group is left as it is when free memory is under twice its estimated size plus 2 MB, or when an allocation
+    fails (`std::bad_alloc`).
+  - `--xodk-no-merge` (test builds) turns it off, to compare.
+- **A track merge was tried and removed:** joining the track's static leaves by state, in pieces of about 1,000
+  triangles. A track's model is already few leaves (lighthouse 24 into 11, startrack 19 into 15), and on startrack it
+  cost 2.1 MB of free memory. On the console, startrack after lighthouse then ran out of memory in it (`std::bad_alloc`,
+  1.3 MB free); STK caught it and quit to the dashboard.
+- **The staging ring** for client arrays is 512 KB instead of XODK's default 2 MB (`XODK_GL_STAGING_BYTES`, as
+  `PERFORMANCE.md` suggests for titles drawing from display lists).
+- **Memory, xemu:** 26.5 MB free when the first race starts (21.4 MB before: hundreds of small leaves cost more than a
+  few large ones). startrack after lighthouse: 10.5 MB free at `ready` (3.7 MB before), no `GL_OUT_OF_MEMORY`.
+- **Still open: a race leaves memory behind.** malloc had 4.1 MB in use when lighthouse started and 7.1 MB at the same
+  point of the next race. The stage lines now show malloc's use, and `malloc_trim` runs before each race loads (it
+  gave back 0-0.1 MB: the space kept is not at the heap's top).
 - **xemu, lighthouse:** draws 2,250 to about 80 a frame, scene 40 ms to 3 ms; it now holds 60 fps (the swap waits for
   the refresh). Screenshots of the start, with and without the merge: the same picture.
+- **Console, lighthouse** (with the track merge too): 59.3 fps average, 0% of frames over 33 ms, worst frame 50 ms
+  (41 fps and 12% before); scene 5.3 ms a frame, 188 draws.
 
 ## XODK pitfalls found
 

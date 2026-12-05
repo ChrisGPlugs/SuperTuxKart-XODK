@@ -95,6 +95,7 @@ void World::init()
         for(unsigned int i=0; i<race_manager->getNumKarts(); i++)
             racing_karts.push_back(race_manager->getKartName(i));
         XboxKartTextures::keepOnly(racing_karts);
+        XboxPlatform::releaseHeap("race: before loading");
     }
 #endif
     XODK_STAGE("race: world created");

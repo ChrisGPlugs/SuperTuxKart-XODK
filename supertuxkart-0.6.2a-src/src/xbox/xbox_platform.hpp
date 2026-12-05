@@ -40,6 +40,9 @@ namespace XboxPlatform
     bool testFlag(const char *name);
     /** Free memory, in MB. */
     float freeMegabytes();
+    /** Hands the free space at the top of malloc's heap back to the system (malloc_trim), for the GPU heap's
+     *  textures: before a race loads, after the last one was freed. WHEN: for the log line. */
+    void releaseHeap(const char *when);
     /** An allocation of BYTES for WHAT failed: logs it (serial and stk-log.txt) and returns to the dashboard's error
      *  page, instead of carrying on with NULL. Does not return. */
     [[noreturn]] void outOfMemory(const char *what, size_t bytes);

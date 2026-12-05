@@ -13,6 +13,7 @@
 #include <SDL3/SDL_timer.h>
 
 #include <cstdio>
+#include <malloc.h>
 #include <cstring>
 
 namespace XboxPlatform
@@ -59,6 +60,13 @@ float freeMegabytes()
 {
     return xodk::runtime::memory::GetAvailableMemoryBytes() / (1024.0f * 1024.0f);
 }   // freeMegabytes
+
+void releaseHeap(const char *when)
+{
+    const float before = freeMegabytes();
+    malloc_trim(0);
+    printf("STK: %s: malloc gave back %.1f MB (free %.1f MB)\n", when, freeMegabytes() - before, freeMegabytes());
+}   // releaseHeap
 
 void outOfMemory(const char *what, size_t bytes)
 {
@@ -129,8 +137,11 @@ void logStage(const char *name)
         // The GPU heap (textures, buffers) keeps freed space for its next allocations and gives memory back to the
         // system only in whole 1 MB regions, so "free" alone does not show texture memory that was freed.
         xodk::graphics::gpu::MemoryStatistics gpu = xodk::graphics::gpu::GetMemoryStatistics();
-        printf("STK: stage %s: free %.1f MB, GPU heap %.1f of %.1f MB used, at %.1f s\n", name, freeMegabytes(),
-               gpu.usedBytes / 1048576.0, gpu.reservedBytes / 1048576.0, SDL_GetTicks() / 1000.0);
+        // malloc's heap, like the GPU heap, keeps freed space for itself: "free" does not count it.
+        struct mallinfo heap = mallinfo();
+        printf("STK: stage %s: free %.1f MB, GPU heap %.1f of %.1f MB used, malloc %.1f MB in use, at %.1f s\n", name,
+               freeMegabytes(), gpu.usedBytes / 1048576.0, gpu.reservedBytes / 1048576.0, heap.uordblks / 1048576.0,
+               SDL_GetTicks() / 1000.0);
     }
     fflush(stdout);
     XboxRunLog::flush();

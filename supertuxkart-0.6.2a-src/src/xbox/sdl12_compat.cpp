@@ -249,6 +249,9 @@ c12::Surface *stk_sdl12_SetVideoMode(int width, int height, int, Uint32 flags)
         g_window = SDL_CreateWindow("SuperTuxKart", width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN);
         if (!g_window)
             return nullptr;
+        // Draws come from display lists (kart models merged, merge_draws.hpp), so the ring XODK copies client arrays
+        // into each draw needs little room: 512 KB instead of 2 MB, as XODK's PERFORMANCE.md suggests.
+        SDL_SetHint("XODK_GL_STAGING_BYTES", "524288");
         g_context = SDL_GL_CreateContext(g_window);
         if (!g_context) {
             SDL_DestroyWindow(g_window);
