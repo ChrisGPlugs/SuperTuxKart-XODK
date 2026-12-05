@@ -2589,6 +2589,20 @@ inline  sgFrustum *ssgGetFrustum ()
 void ssgInit () ;
 
 void ssgCullAndDraw ( ssgBranch *root ) ;
+#ifdef UL_XODK
+/* XODK (SuperTuxKart port): what ssgCullAndDraw did, summed until the caller clears it (SuperTuxKart's
+   src/xbox/frame_profile.cpp). Cycles are the processor's cycle counter. */
+struct ssgXodkDrawStatistics
+{
+  unsigned int leaves ;              /* leaves drawn: one draw each (a display list or an array) */
+  unsigned int translucent_leaves ;  /* of those, drawn after the rest (the deferred list) */
+  unsigned int texture_binds ;       /* glBindTexture calls from the leaves' states */
+  unsigned int cull_tests ;          /* bounding spheres tested against the view */
+  unsigned long long draw_cycles ;   /* in the leaves' draw (state, callbacks and the draw itself) */
+  unsigned long long graph_cycles ;  /* in ssgCullAndDraw as a whole: the rest is walking and culling the tree */
+} ;
+extern ssgXodkDrawStatistics ssgXodkStatistics ;
+#endif
 void ssgCullAndPick ( ssgBranch *root, sgVec2 botleft, sgVec2 topright ) ;
 int  ssgIsect       ( ssgBranch *root, sgSphere*s,sgMat4 m, ssgHit **results ) ;
 int  ssgHOT         ( ssgBranch *root, sgVec3  s, sgMat4 m, ssgHit **results ) ;

@@ -117,7 +117,16 @@ void ssgLeaf::cull ( sgFrustum *f, sgMat4 m, int test_needed )
   if ( isTranslucent () )
     _ssgDrawLeaf ( this ) ;
   else
+  {
+#ifdef UL_XODK
+    const unsigned long long start_cycles = __builtin_ia32_rdtsc () ;
     draw () ;
+    ssgXodkStatistics.leaves++ ;
+    ssgXodkStatistics.draw_cycles += __builtin_ia32_rdtsc () - start_cycles ;
+#else
+    draw () ;
+#endif
+  }
 }
 
 void ssgLeaf::hot ( sgVec3 s, sgMat4 m, int test_needed )

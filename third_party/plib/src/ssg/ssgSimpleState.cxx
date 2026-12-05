@@ -179,6 +179,9 @@ void ssgSimpleState::apply (void)
     _ssgCurrentContext->getState()->getTexture() != getTexture() )
   {
     stats_bind_textures++ ;
+#ifdef UL_XODK
+    ssgXodkStatistics.texture_binds++ ;
+#endif
 #ifdef GL_VERSION_1_1
     glBindTexture ( GL_TEXTURE_2D, getTextureHandle() ) ;
 #else
@@ -269,6 +272,9 @@ void ssgSimpleState::force (void)
   if ( ~ dont_care & (1<<SSG_GL_TEXTURE ) )
   {
     stats_bind_textures++ ;
+#ifdef UL_XODK
+    ssgXodkStatistics.texture_binds++ ;
+#endif
 #ifdef GL_VERSION_1_1
     glBindTexture ( GL_TEXTURE_2D, getTextureHandle() ) ;
 #else

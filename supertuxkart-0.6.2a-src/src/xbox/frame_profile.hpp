@@ -7,6 +7,9 @@
 //   STK: slow frame: ...        a frame over 50 ms (at most 3 a second): its parts, and sounds loaded during it
 //   STK: race parts: ...        with the race summary: the race's averages, and the largest part of each frame over
 //                               33 ms
+// The scene's time is split as [tree T draws D rest R]: walking and culling PLIB's scene graph, the leaves' draws (their
+// state, callbacks and the GL draw), and the rest of Scene::draw (cameras, clearing). With it: draws (leaves) a frame,
+// how many were translucent (drawn last), the texture binds and the bounding spheres tested.
 // Elsewhere XODK_PROFILE_LAP does nothing.
 
 #ifndef HEADER_XBOX_FRAME_PROFILE_HPP

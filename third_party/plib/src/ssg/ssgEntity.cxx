@@ -217,6 +217,9 @@ ssgCullResult ssgEntity::cull_test ( sgFrustum *f, sgMat4 m, int test_needed )
     return SSG_INSIDE ;
 
   stats_cull_test++ ;
+#ifdef UL_XODK
+  ssgXodkStatistics.cull_tests++ ;
+#endif
   sgSphere tmp = *(getBSphere()) ;
 
   if ( tmp.isEmpty () )
