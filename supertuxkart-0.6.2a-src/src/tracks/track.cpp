@@ -851,6 +851,33 @@ void Track::draw2Dview (float x_offset, float y_offset) const
     glEnd () ;
 
 #ifdef XODK
+    // The start/finish line: across the track where a lap is counted (the driveline's first point, where the distance
+    // along the track wraps to 0), a little longer than the track is wide so it stands out on the small map.
+    {
+        const float lx = x_offset + ( m_left_driveline[0].getX()  - m_driveline_min.getX() ) * m_scale_x;
+        const float ly = y_offset + ( m_left_driveline[0].getY()  - m_driveline_min.getY() ) * m_scale_y;
+        const float rx = x_offset + ( m_right_driveline[0].getX() - m_driveline_min.getX() ) * m_scale_x;
+        const float ry = y_offset + ( m_right_driveline[0].getY() - m_driveline_min.getY() ) * m_scale_y;
+        const float EXTEND    = 0.5f;   // past each side, as a share of the track's width there
+        const float THICKNESS = 3.0f;   // pixels: a filled strip (wide GL lines are drawn 1 pixel wide here)
+        const float ax = lx - (rx - lx) * EXTEND, ay = ly - (ry - ly) * EXTEND;
+        const float bx = rx + (rx - lx) * EXTEND, by = ry + (ry - ly) * EXTEND;
+        const float length = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+        if (length > 0.0f)
+        {
+            // Half the thickness to each side, at right angles to the line.
+            const float nx = -(by - ay) / length * THICKNESS * 0.5f;
+            const float ny =  (bx - ax) / length * THICKNESS * 0.5f;
+            glDisable(GL_LINE_SMOOTH);
+            glColor4f(1.0f, 0.85f, 0.0f, 1.0f);
+            glBegin(GL_QUADS);
+            glVertex2f(ax + nx, ay + ny);
+            glVertex2f(ax - nx, ay - ny);
+            glVertex2f(bx - nx, by - ny);
+            glVertex2f(bx + nx, by + ny);
+            glEnd();
+        }
+    }
     if (m_map_list) glEndList();
 #endif
     glPopAttrib();

@@ -1065,6 +1065,13 @@ Results (xemu, serial kernel):
 - **Also fixed:** PLIB's `getColour` reads before the array when a leaf has no colours; the kart merge now gives such
   leaves white, as they draw.
 
+## The HUD: start/finish line on the map, penalty message lower (user's requests)
+- The minimap shows the start/finish line: a yellow bar 3 pixels thick across the track where a lap is counted (the
+  driveline's first point, where the distance along the track wraps to 0), half the track's width longer on each side.
+  Drawn as a filled strip: `glLineWidth(3)` lines came out 1-2 pixels wide in xemu. Part of the map's display list.
+- "Penalty time!!" (STK's early-start penalty) is drawn at y 100 instead of 200, below "Ready!" and "Go!"; its right
+  end touches the speedometer's top left corner.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
