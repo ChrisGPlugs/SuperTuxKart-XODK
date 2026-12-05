@@ -19,6 +19,9 @@
 #include "widget_manager.hpp"
 
 #include "user_config.hpp"
+#ifdef XODK
+#  include "xbox/xbox_platform.hpp"
+#endif
 
 #ifdef __APPLE__
 #  include <OpenGL/glu.h>
@@ -197,7 +200,19 @@ void WidgetManager::update(const float DELTA)
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
     glLoadIdentity();
+#ifdef XODK
+    // Where pixels are not shown square (anamorphic widescreen: wider;
+    // 720x480 at 4:3: narrower), the menus are squeezed towards the middle
+    // or widened by that much, so boxes and text keep their shape on the TV
+    // (PORT_NOTES.md, widescreen).
+    {
+        const double SHOWN = user_config->m_width*XboxPlatform::pixelAspect();
+        glOrtho(0.5*(user_config->m_width-SHOWN), 0.5*(user_config->m_width+SHOWN),
+                0.0, user_config->m_height, -1.0, 1.0);
+    }
+#else
     glOrtho(0.0, user_config->m_width, 0.0, user_config->m_height, -1.0, 1.0);
+#endif
     glMatrixMode(GL_MODELVIEW);
 
     glPushAttrib(GL_LIGHTING_BIT |

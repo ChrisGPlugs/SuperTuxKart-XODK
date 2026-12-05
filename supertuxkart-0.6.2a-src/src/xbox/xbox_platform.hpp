@@ -50,6 +50,13 @@ namespace XboxPlatform
     /** Starts the game again from its own image (a new screen size takes effect only at a start: XODK cannot change
      *  the video mode while the GPU shows frames). WHY: for the log line. Returns only when it cannot. */
     void restart(const char *why);
+
+    /** The picture's shape on the TV, width over height: 16:9 at 720p, and at 640x480 and 720x480 when the dashboard's
+     *  widescreen setting is on (anamorphic: the TV stretches the picture); 4:3 otherwise (letterbox included). */
+    float screenAspect();
+    /** How much wider than tall a pixel is shown: screenAspect() over the video mode's width/height (1 at 640x480
+     *  and 720p, 4/3 at 640x480 widescreen, 8/9 at 720x480 4:3, 32/27 at 720x480 widescreen). */
+    float pixelAspect();
 }
 
 #define XODK_STAGE(name) XboxPlatform::logStage(name)

@@ -894,22 +894,21 @@ void RaceGUI::drawStatusText(const float dt)
     assert(RaceManager::getWorld() != NULL);
 
 #ifdef XODK
-    // At 720p the HUD is laid out on a screen 480 high (853x480) and the
-    // projection stretches it over the real one, so the map, speedometer and
-    // icons take the share of the screen they take at 640x480 (sized in
-    // pixels, they came out at two thirds of that). Everything here reads the
-    // size from user_config, which holds the smaller size until the function
-    // returns. PORT_NOTES.md, 720p.
+    // The HUD is laid out on a screen 480 high with the picture's shape on
+    // the TV (853x480 at 16:9, 640x480 at 4:3) and the projection stretches
+    // it over the real one. So the map, speedometer and icons take the share
+    // of the screen they take at 640x480 (sized in pixels, they came out at
+    // two thirds of it at 720p), and keep their shape where pixels are not
+    // square (anamorphic widescreen, 720x480). Everything here reads the size
+    // from user_config, which holds the layout's size until the function
+    // returns. PORT_NOTES.md, 720p and widescreen.
     struct HudScreen
     {
         int m_width, m_height;
         HudScreen() : m_width(user_config->m_width), m_height(user_config->m_height)
         {
-            if (m_height > 480)
-            {
-                user_config->m_width  = m_width*480/m_height;
-                user_config->m_height = 480;
-            }
+            user_config->m_width  = (int)(480.0f*XboxPlatform::screenAspect() + 0.5f);
+            user_config->m_height = 480;
         }
         ~HudScreen()
         {

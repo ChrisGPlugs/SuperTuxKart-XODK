@@ -11,6 +11,8 @@
 #include <xodk/title/title.hpp>
 
 #include <SDL3/SDL_timer.h>
+#include <SDL3/SDL_video.h>
+#include <SDL3/SDL_properties.h>
 
 #include <cstdio>
 #include <malloc.h>
@@ -88,6 +90,36 @@ void restart(const char *why)
     if (!xodk::title::LaunchTitle(path, nullptr))
         printf("STK: restart failed\n");
 }   // restart
+
+// The video mode's size; the mode changes only at a start (restart above).
+static void videoModeSize(int *width, int *height)
+{
+    const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+    *width  = mode != nullptr ? mode->w : 640;
+    *height = mode != nullptr ? mode->h : 480;
+}   // videoModeSize
+
+float screenAspect()
+{
+    static float aspect = 0.0f;
+    if (aspect == 0.0f)
+    {
+        int width, height;
+        videoModeSize(&width, &height);
+        const bool widescreen = SDL_GetBooleanProperty(SDL_GetDisplayProperties(SDL_GetPrimaryDisplay()),
+                                                       "XODK.display.widescreen", false);
+        aspect = (height >= 720 || widescreen) ? 16.0f / 9.0f : 4.0f / 3.0f;
+        printf("STK: screen %dx%d shown at %s\n", width, height, aspect > 1.5f ? "16:9" : "4:3");
+    }
+    return aspect;
+}   // screenAspect
+
+float pixelAspect()
+{
+    int width, height;
+    videoModeSize(&width, &height);
+    return screenAspect() * height / width;
+}   // pixelAspect
 
 static std::vector<std::string> &testFlags()
 {

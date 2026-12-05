@@ -34,6 +34,9 @@
 #include "network/network_manager.hpp"
 #include "utils/translation.hpp"
 #ifdef XODK
+#  include "xbox/xbox_platform.hpp"
+#endif
+#ifdef XODK
 #  include "xbox/kart_textures.hpp"
 #endif
 
@@ -419,7 +422,13 @@ void CharSel::update(float dt)
         int h = user_config->m_height;
         glViewport ( 0, h*1/4, (int)(0.7f*w), (int)(0.7f*h));
 
+#ifdef XODK
+        // Pixels shown wider than tall (anamorphic widescreen) or narrower
+        // (720x480 at 4:3): the kart keeps its shape (PORT_NOTES.md, widescreen).
+        m_context -> setFOV ( 65.0f, 65.0f * h/(w*XboxPlatform::pixelAspect()) ) ;
+#else
         m_context -> setFOV ( 65.0f, 65.0f * h/w ) ;
+#endif
         m_context -> setNearFar ( 0.05f, 1000.0f ) ;
 
         sgCoord cam_pos;

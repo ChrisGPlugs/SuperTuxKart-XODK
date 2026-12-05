@@ -13,6 +13,7 @@
 
 #include "file_manager.hpp"
 #include "user_config.hpp"
+#include "xbox/xbox_platform.hpp"
 
 namespace XboxLoading
 {
@@ -74,7 +75,10 @@ namespace
         glMatrixMode(GL_PROJECTION);
         glPushMatrix();
         glLoadIdentity();
-        glOrtho(0, 640, 480, 0, -1, 1);                       // the picture's 640x480 frame, top left first
+        // The picture's 640x480 frame, top left first, in the middle of the screen with its 4:3 shape: black bars at the
+        // sides on a 16:9 screen (720p, anamorphic widescreen; PORT_NOTES.md, widescreen).
+        const float shown = 480.0f * XboxPlatform::screenAspect();
+        glOrtho(320.0f - 0.5f * shown, 320.0f + 0.5f * shown, 480, 0, -1, 1);
         glMatrixMode(GL_MODELVIEW);
         glPushMatrix();
         glLoadIdentity();
@@ -87,6 +91,15 @@ namespace
         glDisable(GL_BLEND);
         glShadeModel(GL_SMOOTH);
 
+        if (shown > 640.0f)                                  // the bars
+        {
+            glDisable(GL_TEXTURE_2D);
+            glColor4f(0, 0, 0, 1);
+            glBegin(GL_QUADS);
+            glVertex2f(320.0f - 0.5f * shown, 0);   glVertex2f(320.0f + 0.5f * shown, 0);
+            glVertex2f(320.0f + 0.5f * shown, 480); glVertex2f(320.0f - 0.5f * shown, 480);
+            glEnd();
+        }
         glEnable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, g_texture);
         glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);

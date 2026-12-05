@@ -1095,7 +1095,7 @@ tests below; not yet run on a console.
   A 64 MB console is not affected. Worth an XODK option.
 - **Which sizes the game offers** (`xbox/sdl12_compat.cpp`, `SDL_ListModes`): 640x480 always; 1280x720 when the console
   has more than 64 MB (`xodk::runtime::memory::GetTotalMemoryBytes`) and its video settings and AV pack allow 720p (XODK
-  lists the modes they allow). 720x480 (stretched) and 1080i are left out. A saved size the console does not offer (the
+  lists the modes they allow); 720x480 the same way (widescreen section below). 1080i is left out. A saved size the console does not offer (the
   disk moved to a 64 MB console, 720p turned off in the dashboard) falls back to 640x480 at start (`sdldrv.cpp`, log
   line `STK: 1280x720 is not offered on this console: 640x480`). The default stays 640x480; 720p is picked in Options,
   Display.
@@ -1114,6 +1114,32 @@ tests below; not yet run on a console.
   (`RaceGUI::drawStatusText`), so the map, speedometer and icons take the share of the screen they take at 640x480 (in
   pixels they came out at two thirds). Text scales by the smaller of width/800 and height/600 (`Font`): the same as
   upstream at 640x480, and by the height at 16:9, so menus and HUD text keep their size against the screen's height.
+
+## Widescreen and 720x480 (2026-12-05)
+The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen setting). Tested in xemu only.
+
+- **The picture's shape** (`XboxPlatform::screenAspect`): 16:9 at 720p, and at 640x480 and 720x480 when the dashboard's
+  widescreen setting is on (XODK's `XODK.display.widescreen`); 4:3 otherwise, the letterbox setting included. A
+  pixel's shape on the TV (`pixelAspect`) is that over the mode's width/height: 4/3 at 640x480 widescreen, 32/27 at
+  720x480 widescreen, 8/9 at 720x480 4:3. Log line: `STK: screen 640x480 shown at 16:9`.
+- **The race camera** (`camera.cpp`, `setCameraFOV`): upstream's view is fixed (PLIB's frustum ignores the screen;
+  75 by 56.25 degrees for one player), so at 720p the 4:3 view was stretched over 16:9 (a flaw of the 720p work above,
+  found here). The vertical view stays and the horizontal one widens by the screen's shape over 4:3 (more is seen at
+  the sides); at 4:3 the view is upstream's to the pixel. Split screen the same way. The kart previews (kart
+  selection, Grand Prix ending) take the pixel's shape into their field of view.
+- **The HUD** is laid out on a screen 480 high with the picture's shape (853x480 at 16:9, 640x480 at 4:3) and
+  stretched over the real one, so it keeps its shape on the TV in every mode.
+- **The menus** (`WidgetManager::update`): the projection is widened or narrowed by the pixel's shape, so boxes and
+  text keep their shape: squeezed towards the middle at anamorphic 16:9, a little wider at 720x480 4:3 (its widest
+  boxes still fit).
+- **The menu backgrounds stretch** over the screen, as upstream's (the user's choice: cropping cut the title picture's
+  logo, and bars at the sides were not wanted). The loading picture keeps its shape between black bars
+  (`xbox/loading_screen.cpp`).
+- **720x480 memory.** It takes 0.9 MB more than 640x480 (XODK's table). Separately, a console with the HD AV pack and
+  480p on starts the game with 2.1 MB less free (54.0 against 56.1 MB at boot, even at 640x480). With both, tuxtollway
+  had 3.0-3.4 MB free after loading and ran out of memory in one race of two (`std::bad_alloc`); at 640x480 on the
+  same settings it had 3.9 MB. So 720x480 is offered on 128 MB consoles only for now.
+- xemu shows an anamorphic picture squeezed in its 4:3 window; screenshots were stretched to 16:9 to judge them.
 
 ## XODK pitfalls found
 
