@@ -2606,6 +2606,7 @@ extern ssgXodkDrawStatistics ssgXodkStatistics ;
 struct ssgXodkLoadStatistics
 {
   unsigned int textures ;            /* ssgLoadTexture calls */
+  unsigned int compressed_files ;    /* of those, loaded from a .dds made offline (tools/make_dxt.py) */
   unsigned long long total_cycles ;  /* in ssgLoadTexture as a whole */
   unsigned long long file_cycles ;   /* opening and reading the files (SGI) */
   unsigned long long mipmap_cycles ; /* making the smaller levels (ssgMakeMipMaps) */

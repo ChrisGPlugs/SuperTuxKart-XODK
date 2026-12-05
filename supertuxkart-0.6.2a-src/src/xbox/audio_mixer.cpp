@@ -35,6 +35,10 @@ struct Voice
 
 namespace
 {
+    // The music's level against the sound effects: half (-6 dB). Upstream plays both at full gain; on the console
+    // the user found the music much louder than the effects (PORT_NOTES.md, the music's level).
+    const float MUSIC_LEVEL = 0.5f;
+
     MIX_Mixer       *g_mixer = NULL;
     std::set<Voice*> g_positional;
     float            g_listener[3]  = {0, 0, 0};
@@ -82,7 +86,7 @@ namespace
         voice->track = MIX_CreateTrack(g_mixer);
         if (!voice->track) return false;
         MIX_SetTrackAudio(voice->track, voice->audio);
-        MIX_SetTrackGain(voice->track, voice->gain);
+        MIX_SetTrackGain(voice->track, voice->music ? voice->gain * MUSIC_LEVEL : voice->gain);
         MIX_SetTrackFrequencyRatio(voice->track, voice->pitch);
         if (voice->positional) place(voice);
         return true;
@@ -181,6 +185,7 @@ Voice *newMusicVoice(const char *path)
         else SDL_CloseIO(io);
         return NULL;
     }
+    MIX_SetTrackGain(voice->track, MUSIC_LEVEL);
     return voice;
 }   // newMusicVoice
 
@@ -241,7 +246,7 @@ void setGain(Voice *voice, float gain)
 {
     if (!voice) return;
     voice->gain = gain < 0 ? 0 : gain;
-    if (voice->track) MIX_SetTrackGain(voice->track, voice->gain);
+    if (voice->track) MIX_SetTrackGain(voice->track, voice->music ? voice->gain * MUSIC_LEVEL : voice->gain);
 }   // setGain
 
 void setPitch(Voice *voice, float ratio)

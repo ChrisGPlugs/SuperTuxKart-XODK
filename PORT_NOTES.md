@@ -898,10 +898,29 @@ Results (xemu, serial kernel):
 | after (whole files), `stk-log-5-12-tracks2.txt` | 12 s | 8.3 s | 1.0 s | 1.1 s | 4.3 s |
 
 - xr591 after it: 6.6 s, its 39 textures 1.9 s (most of them already loaded for the menus).
-- **What's left** of startrack's 12 s is mostly the textures: the GL upload is XODK compressing each level to DXT
-  (stb_dxt) on the CPU, and decoding the RLE about 2 s. Compressing the textures offline to DXT with their mipmaps
-  (an offline asset script) and uploading them as they are would remove decoding, mipmaps and compression from every
-  load: about 7 s more on startrack.
+- **What was left** of startrack's 12 s was mostly the textures: the GL upload is XODK compressing each level to DXT
+  (stb_dxt) on the CPU, and decoding the RLE about 2 s.
+
+### Textures compressed offline (DXT files)
+- **`tools/make_dxt.py`**, run by `tools/stage_data.py` when the data is staged, writes `TEXTURE.rgb.dds` next to each
+  power-of-two RGB or RGBA texture: the levels PLIB and XODK made on the console, made once on the PC:
+  - the image as PLIB's SGI loader reads it (rows bottom first; the decoder matches Pillow's, flipped, on the
+    textures tried);
+  - PLIB's mipmaps (`ssgMakeMipMaps`: 2x2 averages rounded down, alpha their maximum, down to 1x1);
+  - XODK's compression on upload (v0.1.7): stb_dxt v1.13 normal mode, DXT1 for RGB (opaque), DXT5 for RGBA, edge
+    blocks repeating the last row and column (`tools/dxt_blocks.c`, built for the PC; `third_party/stb/stb_dxt.h`,
+    the same file XODK builds with).
+- **Result:** 444 of the 445 textures (174 DXT1, 270 DXT5; one grey texture loads as before), 51 MB more data. About
+  2 s to make them all; remade when a texture or the converter changes.
+- **On the console's side** PLIB's `ssgLoadTexture` (under XODK) looks for `FILENAME.dds` first, checks it (DDS
+  header, DXT1 or DXT5, its levels all there, a size the GL takes) and gives the levels to `glCompressedTexImage2D` as
+  they are. Without a file, or with one it does not take, the texture loads as before. The track-texture line counts
+  them: `21 loaded (21 from DXT files)`.
+- **Same picture:** the same algorithm and compressor, so the same blocks. Checked in xemu screenshots of startrack
+  and lighthouse: no flipped or changed textures; the still parts of startrack's view differ by 1-2.5 levels of 255 on
+  average from a screenshot taken before (the moving karts and HUD differ).
+- **xemu:** startrack's track textures 5.6 s to under 0.1 s; startrack's load about 10 s to 4.8 s; the first race
+  ready 5.1 s after boot instead of 13.4 s (the menus' and karts' textures too). Console: not measured yet.
 
 ## Music stopping (open)
 - The user heard the music stop partway through startrack on the console (after a pause and a visit to Options).
@@ -909,6 +928,12 @@ Results (xemu, serial kernel):
 - `MusicMixer::update` now logs each change of the music's state (`STK: music FILE: playing/paused/stopped`). In the
   next console run (startrack 418 s with a pause and Options, then xr591) the log shows the music playing, paused and
   playing again, and never stopped.
+
+## The music's level
+- The user found the music much louder than the sound effects on the console. Upstream plays both at full gain
+  (OpenAL `AL_GAIN` 1 for the music; the effects at their own gains), so the port matched it.
+- At the user's request the music now plays at half its level (-6 dB, `MUSIC_LEVEL` in `xbox/audio_mixer.cpp`); STK's
+  own fades and pitch changes still apply on top. The effects are unchanged. Not a gameplay change.
 
 ## Console run with the HUD and load fixes (2026-12-05, `console-logs/stk-log-5-12-tracks2.txt`)
 | Race | fps | slowest second | frames over 33 ms | scene | HUD | draws a frame | free at `ready` |

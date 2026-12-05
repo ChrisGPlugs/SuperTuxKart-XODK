@@ -1129,8 +1129,9 @@ void Track::createPhysicsModel()
     m_track_mesh->reserve(collide);
     m_non_collision_mesh->reserve(zipper);
     // Where the track's textures took their time (PLIB's ssgXodkLoading, cleared as the race began loading).
-    printf("STK: track textures: %u loaded in %.1f s: files %.1f s, mipmaps %.1f s, GL upload %.1f s\n",
-           ssgXodkLoading.textures, ssgXodkLoading.total_cycles / 733e6, ssgXodkLoading.file_cycles / 733e6,
+    printf("STK: track textures: %u loaded (%u from DXT files) in %.1f s: SGI files %.1f s, mipmaps %.1f s, GL upload "
+           "%.1f s\n", ssgXodkLoading.textures, ssgXodkLoading.compressed_files, ssgXodkLoading.total_cycles / 733e6,
+           ssgXodkLoading.file_cycles / 733e6,
            ssgXodkLoading.mipmap_cycles / 733e6, ssgXodkLoading.upload_cycles / 733e6);
 #endif
     
