@@ -54,6 +54,7 @@ static int total_texels_loaded = 0 ;
 #endif
 static GLint ssgInternalFormat ( int xsize, int ysize, int zsize )
 {
+  if ( ssgXodkUncompressed ) return zsize ;
   bool pow2 = (xsize & (xsize-1)) == 0 && (ysize & (ysize-1)) == 0 ;
   if ( pow2 && zsize == 3 ) return GL_COMPRESSED_RGB_S3TC_DXT1_EXT ;
   if ( pow2 && zsize == 4 ) return GL_COMPRESSED_RGBA_S3TC_DXT5_EXT ;
@@ -348,6 +349,8 @@ bool ssgConvertTexture( char * fname_output, const char * fname_input )
 static bool ssgLoadCompressedTexture ( const char * filename, ssgTextureInfo* info )
 {
   char name [ 1024 ] ;
+  if ( ssgXodkUncompressed )
+    return false ;
   if ( snprintf ( name, sizeof ( name ), "%s.dds", filename ) >= (int) sizeof ( name ) )
     return false ;
   FILE *file = fopen ( name, "rb" ) ;

@@ -509,7 +509,21 @@ void World::loadTrack()
     }
 
     XODK_STAGE("race: items");
+#ifdef XODK
+    // The track's textures with 4x anisotropic filtering: the road's lines stay sharp into the distance (PORT_NOTES.md,
+    // "Anisotropic filtering on the track"). Test builds: --xodk-anisotropy-off, -2, -8 to compare; --xodk-no-dxt loads
+    // the track's textures uncompressed (it needs a 128 MB console).
+    ssgXodkAnisotropy = XboxPlatform::testFlag("anisotropy-off") ? 1 : XboxPlatform::testFlag("anisotropy-2") ? 2
+                      : XboxPlatform::testFlag("anisotropy-8") ? 8 : 4;
+    ssgXodkUncompressed = XboxPlatform::testFlag("no-dxt");
+    printf("STK: track textures: anisotropic filtering %dx%s\n", ssgXodkAnisotropy,
+           ssgXodkUncompressed ? ", without DXT" : "");
     m_track->loadTrackModel();
+    ssgXodkAnisotropy = 1;
+    ssgXodkUncompressed = 0;
+#else
+    m_track->loadTrackModel();
+#endif
 }   // loadTrack
 //-----------------------------------------------------------------------------
 void World::getDefaultCollectibles(int& collectible_type, int& amount )

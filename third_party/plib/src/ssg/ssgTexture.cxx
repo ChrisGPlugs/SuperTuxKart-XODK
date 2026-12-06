@@ -62,6 +62,11 @@ void ssgTexture::setDefaultGlParams(int wrapu, int wrapv, int mipmap)
   glTexParameteri ( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR ) ;
   glTexParameteri ( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
                     mipmap ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR ) ;
+#ifdef UL_XODK
+  /* Anisotropic filtering, when asked (ssgXodkAnisotropy): sharper at grazing angles, such as a road's lines far ahead. */
+  if ( mipmap && ssgXodkAnisotropy > 1 )
+    glTexParameteri ( GL_TEXTURE_2D, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY_EXT */, ssgXodkAnisotropy ) ;
+#endif
   glTexParameteri ( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S,
                     wrapu ? GL_REPEAT : GL_CLAMP ) ;
   glTexParameteri ( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T,

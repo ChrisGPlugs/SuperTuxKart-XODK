@@ -1193,6 +1193,22 @@ button (White)", the default map's buttons. These new strings have no translatio
   "P1 RS click"... instead of "joy 0 btn 0" or "joy 0 axis 0 +". "Pad 2: Left stick right" was too wide for its
   button; the short form was the user's choice. Keyboard keys keep their names.
 
+## Anisotropic filtering on the track (2026-12-06)
+The user saw the centre lines on tuxtollway go fuzzy in the distance. Upstream asks only for trilinear filtering
+(PLIB's `setDefaultGlParams`: `GL_LINEAR_MIPMAP_LINEAR`), so a line seen at a grazing angle comes from a small mip
+level and blurs into the road: the PC version does the same. The port had not changed it.
+
+- **Now:** the track's textures load with 4x anisotropic filtering (`GL_TEXTURE_MAX_ANISOTROPY_EXT`, which XODK sets on
+  the NV2A): PLIB's `ssgXodkAnisotropy`, set by `World::loadTrack` around `loadTrackModel` (under XODK; karts, menus
+  and items keep trilinear). No memory cost.
+- **Test options:** `--xodk-anisotropy-off`, `-2`, `-8`; `--xodk-no-dxt` loads the track's textures as PLIB did,
+  uncompressed (PLIB's `ssgXodkUncompressed`; it needs a 128 MB console).
+- **xemu, tuxtollway start line (screenshots, 128 MB):** off: the second centre line is already a grey smear; 4x and
+  8x: the second and third stay crisp, and the marks beyond show; 8x is barely different from 4x. Off without DXT is as
+  blurry as with it: DXT is not the cause.
+- **Cost:** more texture reads on the GPU (`PERFORMANCE.md`). The console frame is CPU-bound on this track (scene
+  8.3 ms, swap 2.9 ms, 60 fps before the change), so it may not show. **Console: not measured yet.**
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`

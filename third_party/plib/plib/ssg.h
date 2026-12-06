@@ -2613,6 +2613,11 @@ struct ssgXodkLoadStatistics
   unsigned long long upload_cycles ; /* glTexImage2D: the GL's conversion and copy to GPU memory */
 } ;
 extern ssgXodkLoadStatistics ssgXodkLoading ;
+/* XODK: the anisotropic filtering mipmapped textures get as they load (GL_TEXTURE_MAX_ANISOTROPY_EXT; 1, off, by
+   default): SuperTuxKart sets it while its track loads. */
+extern int ssgXodkAnisotropy ;
+/* XODK: when set (a test build), textures load as PLIB loaded them, without DXT (no .dds files, no compression). */
+extern int ssgXodkUncompressed ;
 /* XODK: when set (a test build's draw census), called for each leaf drawn, translucent ones as they are drawn last. */
 extern void ( *ssgXodkLeafDrawn ) ( class ssgLeaf *leaf, int translucent ) ;
 #endif
