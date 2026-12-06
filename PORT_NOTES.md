@@ -1132,9 +1132,8 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
 - **The menus** (`WidgetManager::update`): the projection is widened or narrowed by the pixel's shape, so boxes and
   text keep their shape: squeezed towards the middle at anamorphic 16:9, a little wider at 720x480 4:3 (its widest
   boxes still fit).
-- **The menu backgrounds stretch** over the screen, as upstream's (the user's choice: cropping cut the title picture's
-  logo, and bars at the sides were not wanted). The loading picture keeps its shape between black bars
-  (`xbox/loading_screen.cpp`).
+- **The menu backgrounds and the loading picture stretch** over the screen at every size (the user's choice: cropping
+  cut the title picture's logo, and bars at the sides were not wanted).
 - **720x480 memory.** It takes 0.9 MB more than 640x480 (XODK's table). tuxtollway at 720x480 on 64 MB ran out of
   memory (`std::bad_alloc`) in two of four races and fell to 0.4 MB free in a third; 2.0-4.5 MB free after loading.
   So 720x480 is offered on 128 MB consoles only.
