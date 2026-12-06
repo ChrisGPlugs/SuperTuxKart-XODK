@@ -2,16 +2,23 @@
 
 #include "xbox/xbox_platform.hpp"
 #include "xbox/audio_mixer.hpp"
+#include "xbox/frame_profile.hpp"
 #include "xbox/run_log.hpp"
 
 #include <xodk/console/saves.hpp>
 #include <xodk/runtime/memory.hpp>
 #include <xodk/graphics/gpu.hpp>
+#include <xodk/title/title.hpp>
 
 #include <SDL3/SDL_timer.h>
+#include <SDL3/SDL_video.h>
+#include <SDL3/SDL_properties.h>
 
 #include <cstdio>
+#include <malloc.h>
 #include <cstring>
+
+extern size_t g_skid_mark_bytes;   // graphics/skid_marks.cpp
 
 namespace XboxPlatform
 {
@@ -57,6 +64,64 @@ float freeMegabytes()
 {
     return xodk::runtime::memory::GetAvailableMemoryBytes() / (1024.0f * 1024.0f);
 }   // freeMegabytes
+
+void releaseHeap(const char *when)
+{
+    const float before = freeMegabytes();
+    malloc_trim(0);
+    printf("STK: %s: malloc gave back %.1f MB (free %.1f MB)\n", when, freeMegabytes() - before, freeMegabytes());
+}   // releaseHeap
+
+void outOfMemory(const char *what, size_t bytes)
+{
+    printf("STK: out of memory: %s needs %.2f MB in one piece, %.1f MB free in all; going back to the dashboard\n", what,
+           bytes / 1048576.0, freeMegabytes());
+    fflush(stdout);
+    XboxRunLog::flush();
+    xodk::title::LaunchDashboard(xodk::title::DashboardPage::ERROR);
+}   // outOfMemory
+
+void restart(const char *why)
+{
+    char path[260];
+    if (!xodk::title::GetImagePath(path, sizeof(path)))
+        return;
+    printf("STK: restart (%s): %s\n", why, path);
+    fflush(stdout);
+    XboxRunLog::flush();
+    if (!xodk::title::LaunchTitle(path, nullptr))
+        printf("STK: restart failed\n");
+}   // restart
+
+// The video mode's size; the mode changes only at a start (restart above).
+static void videoModeSize(int *width, int *height)
+{
+    const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+    *width  = mode != nullptr ? mode->w : 640;
+    *height = mode != nullptr ? mode->h : 480;
+}   // videoModeSize
+
+float screenAspect()
+{
+    static float aspect = 0.0f;
+    if (aspect == 0.0f)
+    {
+        int width, height;
+        videoModeSize(&width, &height);
+        const bool widescreen = SDL_GetBooleanProperty(SDL_GetDisplayProperties(SDL_GetPrimaryDisplay()),
+                                                       "XODK.display.widescreen", false);
+        aspect = (height >= 720 || widescreen) ? 16.0f / 9.0f : 4.0f / 3.0f;
+        printf("STK: screen %dx%d shown at %s\n", width, height, aspect > 1.5f ? "16:9" : "4:3");
+    }
+    return aspect;
+}   // screenAspect
+
+float pixelAspect()
+{
+    int width, height;
+    videoModeSize(&width, &height);
+    return screenAspect() * height / width;
+}   // pixelAspect
 
 static std::vector<std::string> &testFlags()
 {
@@ -118,8 +183,11 @@ void logStage(const char *name)
         // The GPU heap (textures, buffers) keeps freed space for its next allocations and gives memory back to the
         // system only in whole 1 MB regions, so "free" alone does not show texture memory that was freed.
         xodk::graphics::gpu::MemoryStatistics gpu = xodk::graphics::gpu::GetMemoryStatistics();
-        printf("STK: stage %s: free %.1f MB, GPU heap %.1f of %.1f MB used, at %.1f s\n", name, freeMegabytes(),
-               gpu.usedBytes / 1048576.0, gpu.reservedBytes / 1048576.0, SDL_GetTicks() / 1000.0);
+        // malloc's heap, like the GPU heap, keeps freed space for itself: "free" does not count it.
+        struct mallinfo heap = mallinfo();
+        printf("STK: stage %s: free %.1f MB, GPU heap %.1f of %.1f MB used, malloc %.1f MB in use, at %.1f s\n", name,
+               freeMegabytes(), gpu.usedBytes / 1048576.0, gpu.reservedBytes / 1048576.0, heap.uordblks / 1048576.0,
+               SDL_GetTicks() / 1000.0);
     }
     fflush(stdout);
     XboxRunLog::flush();
@@ -153,6 +221,7 @@ namespace
                "%.1f%% of frames over 33 ms, lowest free %.1f MB\n", g_race.track.c_str(), g_race.karts, seconds,
                g_race.frames / seconds, g_race.slowest_second, g_race.worst_frame_ms,
                100.0f * g_race.slow_frames / g_race.frames, g_race.lowest_free);
+        XboxProfile::printRace();
     }   // printRaceSummary
 }
 
@@ -200,10 +269,15 @@ void frameShown(bool main_menu_active, bool race_active)
     if (frame_ms > worst_frame_ms) worst_frame_ms = frame_ms;
     if (free < lowest_free)        lowest_free    = free;
 
-    if (!race_active) printRaceSummary(now);
+    if (!race_active)
+    {
+        printRaceSummary(now);
+        XboxProfile::otherFrame();
+    }
     else if (g_race.starting)
     {
         // The frame that loaded the race is not counted.
+        XboxProfile::raceStart();
         g_race.starting       = false;
         g_race.running        = true;
         g_race.start          = now;
@@ -216,7 +290,9 @@ void frameShown(bool main_menu_active, bool race_active)
         if (frame_ms > 1000.0f / 30.0f)     g_race.slow_frames++;
         if (frame_ms > g_race.worst_frame_ms) g_race.worst_frame_ms = frame_ms;
         if (free < g_race.lowest_free)      g_race.lowest_free    = free;
+        XboxProfile::raceFrame(frame_ms);
     }
+    else XboxProfile::otherFrame();
 
     if (now - second_start >= 1000)
     {
@@ -224,6 +300,19 @@ void frameShown(bool main_menu_active, bool race_active)
         float fps     = frames / seconds;
         printf("STK: fps %.1f frame %.1f ms free %.1f MB worst %.1f ms lowest %.1f MB\n", fps,
                1000.0f * seconds / frames, free, worst_frame_ms, lowest_free);
+        XboxProfile::printSecond();
+        // Every 10 s, where the memory is: the GPU heap (textures, buffers, display lists) and malloc's heap, each
+        // keeping freed space for itself (a slow fall of "free" during a race shows here which one grows).
+        static int memory_seconds = 0;
+        if (++memory_seconds >= 10)
+        {
+            memory_seconds = 0;
+            const xodk::graphics::gpu::MemoryStatistics gpu = xodk::graphics::gpu::GetMemoryStatistics();
+            const struct mallinfo heap = mallinfo();
+            printf("STK: memory: free %.1f MB, GPU heap %.2f of %.2f MB used, malloc %.2f MB in use of %.2f MB; skid marks "
+                   "%.2f MB\n", free, gpu.usedBytes / 1048576.0, gpu.reservedBytes / 1048576.0, heap.uordblks / 1048576.0,
+                   heap.arena / 1048576.0, g_skid_mark_bytes / 1048576.0);
+        }
         // Only whole seconds of racing: the second that ends on the race's first frame still holds the loading.
         if (g_race.running && second_start >= g_race.start && fps < g_race.slowest_second)
             g_race.slowest_second = fps;

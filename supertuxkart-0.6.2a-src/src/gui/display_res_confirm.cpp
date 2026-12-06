@@ -57,7 +57,11 @@ DisplayResConfirm::DisplayResConfirm( const bool FROM_WINDOW_ ) :
 
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 40, 2);
 
+#ifdef XODK
+    widget_manager->addTextButtonWgt( WTOK_QUIT, 40, 7, _("Press B to cancel") );
+#else
     widget_manager->addTextButtonWgt( WTOK_QUIT, 40, 7, _("Press <ESC> to Cancel") );
+#endif
     widget_manager->setWgtTextSize( WTOK_QUIT, WGT_FNT_SML );
 
     widget_manager->layout( WGT_AREA_ALL );

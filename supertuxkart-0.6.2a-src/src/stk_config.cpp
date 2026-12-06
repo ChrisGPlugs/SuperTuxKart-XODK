@@ -206,6 +206,12 @@ void STKConfig::getAllData(const lisp::Lisp* lisp)
     lisp->getVector("scores",                 m_scores                   );
     lisp->get("max-history",                  m_max_history              );
     lisp->get("max-skidmarks",                m_max_skidmarks            );
+#ifdef XODK
+    // At most 50 skid marks a kart (upstream's data: 100), chosen by the user: they take memory all race, which a
+    // 64 MB console cannot spare on the larger tracks (PORT_NOTES.md, "Skid marks ran a long race out of memory").
+    // Older marks vanish sooner; gameplay is the same.
+    if (m_max_skidmarks > 50) m_max_skidmarks = 50;
+#endif
     lisp->get("min-kart-version",             m_min_kart_version         );
     lisp->get("max-kart-version",             m_max_kart_version         );
     lisp->get("min-track-version",            m_min_track_version        );

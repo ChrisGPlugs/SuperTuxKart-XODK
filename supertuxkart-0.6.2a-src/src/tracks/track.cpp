@@ -43,6 +43,10 @@
 #include "race_manager.hpp"
 #include "utils/ssg_help.hpp"
 #include "utils/string_utils.hpp"
+#ifdef XODK
+#include "xbox/xbox_platform.hpp"
+#include "xbox/merge_draws.hpp"
+#endif
 
 const float Track::NOHIT           = -99999.9f;
 const int   Track::QUAD_TRI_NONE   = -1;
@@ -80,6 +84,10 @@ Track::~Track()
  */
 void Track::cleanup()
 {
+#ifdef XODK
+    if (m_map_list) glDeleteLists(m_map_list, 1);
+    m_map_list = 0;
+#endif
     delete m_non_collision_mesh;
     delete m_track_mesh;
 
@@ -709,6 +717,26 @@ void Track::draw2Dview (float x_offset, float y_offset) const
     const unsigned int DRIVELINE_SIZE = (unsigned int)m_driveline.size();
 
     glPushAttrib ( GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_LINE_BIT );
+#ifdef XODK
+    // The Xbox: the outline doesn't change during a race, but sending its 8 vertices a driveline point each frame cost
+    // about 5 ms of CPU (PORT_NOTES.md, Phase 4: the HUD). It is compiled into a display list the first time and
+    // replayed after that, as upstream's FIXME below suggests. The same commands, so the same picture.
+    if (m_map_list && (m_map_x != x_offset || m_map_y != y_offset))
+    {
+        glDeleteLists(m_map_list, 1);
+        m_map_list = 0;
+    }
+    if (m_map_list)
+    {
+        glCallList(m_map_list);
+        glPopAttrib();
+        return;
+    }
+    m_map_list = glGenLists(1);
+    m_map_x = x_offset;
+    m_map_y = y_offset;
+    if (m_map_list) glNewList(m_map_list, GL_COMPILE_AND_EXECUTE);
+#endif
 
     glEnable ( GL_BLEND );
     glBlendFunc ( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -822,6 +850,36 @@ void Track::draw2Dview (float x_offset, float y_offset) const
     }
     glEnd () ;
 
+#ifdef XODK
+    // The start/finish line: across the track where a lap is counted (the driveline's first point, where the distance
+    // along the track wraps to 0), a little longer than the track is wide so it stands out on the small map.
+    {
+        const float lx = x_offset + ( m_left_driveline[0].getX()  - m_driveline_min.getX() ) * m_scale_x;
+        const float ly = y_offset + ( m_left_driveline[0].getY()  - m_driveline_min.getY() ) * m_scale_y;
+        const float rx = x_offset + ( m_right_driveline[0].getX() - m_driveline_min.getX() ) * m_scale_x;
+        const float ry = y_offset + ( m_right_driveline[0].getY() - m_driveline_min.getY() ) * m_scale_y;
+        const float EXTEND    = 0.5f;   // past each side, as a share of the track's width there
+        const float THICKNESS = 3.0f;   // pixels: a filled strip (wide GL lines are drawn 1 pixel wide here)
+        const float ax = lx - (rx - lx) * EXTEND, ay = ly - (ry - ly) * EXTEND;
+        const float bx = rx + (rx - lx) * EXTEND, by = ry + (ry - ly) * EXTEND;
+        const float length = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
+        if (length > 0.0f)
+        {
+            // Half the thickness to each side, at right angles to the line.
+            const float nx = -(by - ay) / length * THICKNESS * 0.5f;
+            const float ny =  (bx - ax) / length * THICKNESS * 0.5f;
+            glDisable(GL_LINE_SMOOTH);
+            glColor4f(1.0f, 0.85f, 0.0f, 1.0f);
+            glBegin(GL_QUADS);
+            glVertex2f(ax + nx, ay + ny);
+            glVertex2f(ax - nx, ay - ny);
+            glVertex2f(bx - nx, by - ny);
+            glVertex2f(bx + nx, by + ny);
+            glEnd();
+        }
+    }
+    if (m_map_list) glEndList();
+#endif
     glPopAttrib();
 
 }   // draw2Dview
@@ -1089,15 +1147,55 @@ void Track::createPhysicsModel()
 
     m_track_mesh         = new TriangleMesh();
     m_non_collision_mesh = new TriangleMesh();
+#ifdef XODK
+    // Count the triangles first, so each mesh's arrays are allocated once at their final size (PORT_NOTES.md,
+    // hardware crash 2).
+    int collide = 0, zipper = 0;
+    countTrackTriangles(m_model, &collide, &zipper);
+    printf("STK: track physics: %d triangles (%.1f MB of vertices), %d zipper triangles, free %.1f MB\n", collide,
+           collide*3*sizeof(btVector3)/1048576.0, zipper, XboxPlatform::freeMegabytes());
+    m_track_mesh->reserve(collide);
+    m_non_collision_mesh->reserve(zipper);
+    // Where the track's textures took their time (PLIB's ssgXodkLoading, cleared as the race began loading).
+    printf("STK: track textures: %u loaded (%u from DXT files) in %.1f s: SGI files %.1f s, mipmaps %.1f s, GL upload "
+           "%.1f s\n", ssgXodkLoading.textures, ssgXodkLoading.compressed_files, ssgXodkLoading.total_cycles / 733e6,
+           ssgXodkLoading.file_cycles / 733e6,
+           ssgXodkLoading.mipmap_cycles / 733e6, ssgXodkLoading.upload_cycles / 733e6);
+#endif
     
     // Collect all triangles in the track_mesh
     sgMat4 mat;
     sgMakeIdentMat4(mat);
     convertTrackToBullet(m_model, mat);
     m_track_mesh->createBody();
+#ifdef XODK
+    XODK_STAGE("race: track physics mesh");
+#endif
     m_non_collision_mesh->createBody(btCollisionObject::CF_NO_CONTACT_RESPONSE);
     
 }   // createPhysicsModel
+
+#ifdef XODK
+// -----------------------------------------------------------------------------
+/** The triangles convertTrackToBullet will add to the track mesh (COLLIDE) and the zipper mesh (ZIPPER). */
+void Track::countTrackTriangles(ssgEntity *track, int *collide, int *zipper)
+{
+    if(!track || dynamic_cast<MovingPhysics*>(track)) return;
+    if(track->isAKindOf(ssgTypeLeaf()))
+    {
+        ssgLeaf  *leaf     = (ssgLeaf*)(track);
+        Material *material = material_manager->getMaterial(leaf);
+        if(!material || material->isIgnore()) return;
+        *(material->isZipper() ? zipper : collide) += leaf->getNumTriangles();
+    }
+    else if(track->isAKindOf(ssgTypeBranch()))   // transforms are branches too
+    {
+        ssgBranch *b = (ssgBranch*)track;
+        for(ssgEntity *e = b->getKid(0); e != NULL; e = b->getNextKid())
+            countTrackTriangles(e, collide, zipper);
+    }
+}   // countTrackTriangles
+#endif
 
 // -----------------------------------------------------------------------------
 //* Convert the ssg track tree into its physics equivalents.
@@ -1194,6 +1292,11 @@ void Track::loadTrackModel()
         throw std::runtime_error(msg.str());
     }
 
+#ifdef XODK
+    // The models' display lists are made after the merge (below), so the GPU heap holds each vertex once.
+    const bool merge = !XboxPlatform::testFlag("no-merge") && !XboxPlatform::testFlag("no-track-merge");
+    std::vector<ssgEntity*> models;
+#endif
     // Start building the scene graph
     m_model = new ssgBranch ;
     scene->add(m_model);
@@ -1388,6 +1491,11 @@ void Track::loadTrackModel()
                 file_manager->popModelSearchPath  ();
                 throw std::runtime_error(msg.str());
             }
+#ifdef XODK
+            if(merge)
+                models.push_back(obj);
+            else
+#endif
             SSGHelp::createDisplayLists(obj);
             ssgRangeSelector *lod   = new ssgRangeSelector ;
             ssgTransform     *trans = new ssgTransform ( & loc ) ;
@@ -1416,6 +1524,18 @@ void Track::loadTrackModel()
     SSGHelp::MinMax(m_model, &m_aabb_min, &m_aabb_max);
     RaceManager::getWorld()->getPhysics()->init(m_aabb_min, m_aabb_max);
     createPhysicsModel();
+#ifdef XODK
+    if(XboxPlatform::testFlag("track-census"))
+        XboxMergeDraws::describeTrack(m_model, useFog() ? getFogEnd() : 1000.0f);
+    // After the physics mesh (built from these leaves and their materials): fewer, larger draws (merge_draws.hpp).
+    // Test builds (STK_ARGS=...,--xodk-no-merge) keep the leaves as they are, to compare.
+    if(merge)
+    {
+        XboxMergeDraws::mergeTrack(m_model, useFog() ? getFogEnd() : 1000.0f);
+        for(ssgEntity *obj : models)
+            SSGHelp::createDisplayLists(obj);
+    }
+#endif
 }   // loadTrack
 
 //-----------------------------------------------------------------------------

@@ -28,6 +28,9 @@
 
 class Coord;
 class Kart;
+#ifdef XODK
+class SkidMarksLeaf;
+#endif
 
 /** This class is responsible for drawing skid marks for a kart. */
 class SkidMarks
@@ -63,7 +66,12 @@ private:
         void recalcBSphere();
         void add          (const Vec3 &left,
                            const Vec3 &right);
+#ifdef XODK
+        /** As fade; true when the alpha changed (the drawn copy must be rebuilt). */
+        bool fade         (float f);
+#else
         void fade         (float f);
+#endif
     };  // SkidMarkQuads
 
     /** Two skidmark objects for the left and right wheel. */
@@ -71,6 +79,19 @@ private:
     /** The state for colour etc. */
     ssgSimpleState               *m_skid_state;
     static float m_avoid_z_fighting;
+#ifdef XODK
+    // The Xbox: each skid mark was a leaf of its own in the scene, one draw each, up to 2 x max-skidmarks a kart (800
+    // draws with 4 karts late in a race). They are drawn as two leaves a kart instead (PORT_NOTES.md, Phase 4: skid
+    // marks): the finished marks in one, kept in a vertex buffer, and the marks being laid in the other. The
+    // SkidMarkQuads keep the marks' vertices and alphas and fade as upstream's, but are no longer in the scene.
+    friend class SkidMarksLeaf;
+    SkidMarksLeaf *m_finished_leaf;   // in a vertex buffer
+    SkidMarksLeaf *m_active_leaf;     // drawn from its array
+    bool           m_finished_dirty;  // a finished mark changed (faded, added or replaced)
+    float          m_rebuild_wait;    // time before a fade may rebuild the finished marks again
+    void         rebuildFinished();
+    void         rebuildActive();
+#endif
 public:
          SkidMarks(const Kart& kart, float width=0.2f);
         ~SkidMarks();

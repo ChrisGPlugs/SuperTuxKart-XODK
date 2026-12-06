@@ -7,6 +7,8 @@ XODK_SDK ?= $(XODK_WS)/sdk/current/xodk
 XODK_TITLE := SuperTuxKart
 XODK_TITLE_ID := 53544B06
 XODK_EXCEPTIONS := yes
+# 720p and 720x480 are offered on 128 MB consoles only (PORT_NOTES.md, 720p): the XBE must not ask for the 64 MB limit.
+XODK_MEMORY_128MB := yes
 
 STK := supertuxkart-0.6.2a-src/src
 PLIB := third_party/plib
@@ -55,10 +57,13 @@ stage-data:
 all: stage-data
 $(ISO): stage-data
 
+
 STK_ARGS_HEADER := $(CURDIR)/build/generated/stk_args.h
 .PHONY: stk-args-header
 stk-args-header:
 	@mkdir -p $(dir $(STK_ARGS_HEADER))
 	@printf '%s\n' $(if $(strip $(STK_ARGS)),'#define XODK_STK_ARGS "$(subst $(stk_comma), ,$(subst ",,$(STK_ARGS)))"','/* no built-in arguments */') > $(STK_ARGS_HEADER).new
 	@cmp -s $(STK_ARGS_HEADER).new $(STK_ARGS_HEADER) && rm $(STK_ARGS_HEADER).new || mv $(STK_ARGS_HEADER).new $(STK_ARGS_HEADER)
-$(BUILD)/objects/$(STK)/main.cpp.o: stk-args-header
+# Every source that includes the header waits for it: alloc_trace.cpp compiled against the previous build's header
+# under -j, which put its 2 MB table in some test builds and not others.
+$(BUILD)/objects/$(STK)/main.cpp.o $(BUILD)/objects/$(STK)/xbox/alloc_trace.cpp.o: stk-args-header

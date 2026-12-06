@@ -15,6 +15,7 @@
 // SDL 1.2's header first, in its own namespace, and everything of it this file uses captured under other names: SDL3's
 // headers, included next, define macros with the same names (SDLK_UP, SDL_INIT_VIDEO, and with SDL_oldnames.h
 // SDL_QUIT, SDL_GLattr, ...).
+#include <algorithm>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -94,6 +95,7 @@ constexpr Key KEYS12[] = {sdl12::SDLK_KP_ENTER, sdl12::SDLK_UP, sdl12::SDLK_DOWN
 #undef AUDIO_S16MSB
 
 #include <SDL3/SDL.h>
+#include <xodk/runtime/memory.hpp>
 
 #include <cstdio>
 #include <cstring>
@@ -129,7 +131,8 @@ int OpenStick(SDL_JoystickID id)
         return -1;
     g_sticks[g_stick_count].id = id;
     g_sticks[g_stick_count].pad = pad;
-    printf("STK: gamepad %d: %s\n", g_stick_count, SDL_GetGamepadName(pad));
+    if (g_reported_count >= 0) // the pads at start are listed in port order by stk_sdl12_NumJoysticks
+        printf("STK: gamepad %d: %s (connected later; not used)\n", g_stick_count, SDL_GetGamepadName(pad));
     return g_stick_count++;
 }
 
@@ -249,6 +252,9 @@ c12::Surface *stk_sdl12_SetVideoMode(int width, int height, int, Uint32 flags)
         g_window = SDL_CreateWindow("SuperTuxKart", width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN);
         if (!g_window)
             return nullptr;
+        // Draws come from display lists (kart models merged, merge_draws.hpp), so the ring XODK copies client arrays
+        // into each draw needs little room: 512 KB instead of 2 MB, as XODK's PERFORMANCE.md suggests.
+        SDL_SetHint("XODK_GL_STAGING_BYTES", "524288");
         g_context = SDL_GL_CreateContext(g_window);
         if (!g_context) {
             SDL_DestroyWindow(g_window);
@@ -278,7 +284,17 @@ c12::Rect **stk_sdl12_ListModes(const void *, Uint32)
     list.clear();
     int count = 0;
     SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
+    // The sizes STK offers (when the AV pack and the console's video settings allow them): 640x480, and on a console
+    // with 128 MB 720x480 and 720p. The larger tracks cannot spare their memory on 64 MB: 720p takes 7.3 MB more,
+    // 720x480 0.9 MB, with which tuxtollway went down to 0.5 MB free (PORT_NOTES.md, 720p and widescreen). 1080i is
+    // left out.
+    const bool upper_memory = xodk::runtime::memory::GetTotalMemoryBytes() > (64u << 20);
     for (int i = 0; modes && i < count; i++) {
+        const bool offered = (modes[i]->w == 640 && modes[i]->h == 480)
+                          || (upper_memory && modes[i]->w == 720 && modes[i]->h == 480)
+                          || (upper_memory && modes[i]->w == 1280 && modes[i]->h == 720);
+        if (!offered)
+            continue;
         bool seen = false;
         for (const c12::Rect &r : rects)
             seen |= r.w == modes[i]->w && r.h == modes[i]->h;
@@ -400,6 +416,18 @@ int stk_sdl12_NumJoysticks(void)
     for (int i = 0; ids && i < count; i++)
         OpenStick(ids[i]);
     SDL_free(ids);
+    // SDL lists the pads in the order XODK found them on USB, which need not follow the ports: with three pads, port 3
+    // had been player 1 (PORT_NOTES.md, controller order). XODK gives each pad its port less one as its player index;
+    // number the pads in port order (pads in ports 1 and 3 are players 1 and 2), any without a port last.
+    auto port = [](const Stick &stick) {
+        int index = SDL_GetGamepadPlayerIndex(stick.pad);
+        return index < 0 ? MAX_STICKS : index;
+    };
+    std::stable_sort(g_sticks, g_sticks + g_stick_count,
+                     [&](const Stick &a, const Stick &b) { return port(a) < port(b); });
+    for (int i = 0; g_reported_count < 0 && i < g_stick_count; i++) // once (STK asks again when it quits)
+        printf("STK: gamepad %d: %s, port %d\n", i, SDL_GetGamepadName(g_sticks[i].pad),
+               SDL_GetGamepadPlayerIndex(g_sticks[i].pad) + 1);
     g_reported_count = g_stick_count;
     return g_stick_count;
 }

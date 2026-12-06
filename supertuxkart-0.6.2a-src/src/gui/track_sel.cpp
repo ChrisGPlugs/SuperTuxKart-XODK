@@ -58,7 +58,12 @@ TrackSel::TrackSel()
     {
         float offset = (float)(m_max_entries-1)/2.0f+(float)abs((int)(i-(m_max_entries-1)/2))*0.7f+1.0f;
         w = widget_manager->addTextButtonWgt(WTOK_TRACK0+i, 40, HEIGHT, "");
+#ifdef XODK
+        // about 1.25 times upstream's small font (22 against 18), the user's choice: easier to read on a TV.
+        widget_manager->setWgtTextSize(WTOK_TRACK0+i, (WidgetFontSize)22);
+#else
         widget_manager->setWgtTextSize(WTOK_TRACK0+i, WGT_FNT_SML);
+#endif
         w->setPosition(WGT_DIR_FROM_RIGHT, 0.03f*offset-0.12f, NULL, 
                        WGT_DIR_UNDER_WIDGET, 0.f, prev_widget);
         prev_widget = w;
@@ -421,6 +426,19 @@ void TrackSel::select()
 
 void TrackSel::handle(GameAction action, int value)
 {
+#ifdef XODK
+    // The list only moves up and down, its centre entry always the selected one (the user's choice): left and right
+    // do nothing here (upstream moved the selection off the list, to the pictures or the arrows, and up/down then
+    // scrolled the list under a selection that stayed off centre).
+    if(action==GA_CURSOR_LEFT || action==GA_CURSOR_RIGHT) return;
+    if((action==GA_CURSOR_UP || action==GA_CURSOR_DOWN) && widget_manager->getSelectedWgt()!=WTOK_TRACK0+(int)(m_max_entries-1)/2)
+    {
+        const int previous = widget_manager->getSelectedWgt();
+        widget_manager->setSelectedWgt(WTOK_TRACK0+(int)(m_max_entries-1)/2);
+        if(previous!=WidgetManager::WGT_NONE) widget_manager->darkenWgtColor(previous);
+        widget_manager->lightenWgtColor(WTOK_TRACK0+(int)(m_max_entries-1)/2);
+    }
+#endif
     // Forward keypresses to basegui
     if(value) return BaseGUI::handle(action, value);
 

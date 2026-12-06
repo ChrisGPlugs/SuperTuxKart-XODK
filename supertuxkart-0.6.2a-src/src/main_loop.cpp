@@ -32,8 +32,10 @@
 #include "gui/menu_manager.hpp"
 #include "network/network_manager.hpp"
 #include "xbox/xbox_platform.hpp"
+#include "xbox/frame_profile.hpp"
 #ifdef XODK
 #  include "xbox/kart_textures.hpp"
+#  include "xbox/menu_pictures.hpp"
 #endif
 
 MainLoop* main_loop = 0;
@@ -54,6 +56,12 @@ MainLoop::~MainLoop()
 //-----------------------------------------------------------------------------
 void MainLoop::loadBackgroundImages()
 {
+#ifdef XODK
+    // Only the picked pair is in memory (xbox/menu_pictures.hpp); reloading gives them new texture names. Not while a
+    // race is on (a quick start, -N, has loaded it before the main loop runs): the menus load them when they draw.
+    if(race_manager->raceIsActive()) return;
+    XboxMenuPictures::keepPicked();
+#endif
     int ind = user_config->getBackgroundIndex();
     const std::string &main = stk_config->getMainMenuPicture(ind);
     m_title_screen_texture = material_manager->getMaterial(main)->getState()->getTextureHandle();
@@ -75,6 +83,7 @@ void MainLoop::run()
     while(!m_abort)
     {
         inputDriver->input();
+        XODK_PROFILE_LAP(INPUT);
 
         m_prev_time = m_curr_time;
 
@@ -131,7 +140,9 @@ void MainLoop::run()
             if(user_config->m_profile) dt=1.0f/60.0f;
             // In the first call dt might be large (includes loading time),
             // which can cause the camera to significantly tilt
+            XODK_PROFILE_LAP(OTHER);
             scene->draw(RaceManager::getWorld()->getPhase()==SETUP_PHASE ? 0.0f : dt);
+            XODK_PROFILE_LAP(SCENE);
 
             // Again, only receive updates if the race isn't over - once the
             // race results are displayed (i.e. game is in finish phase) 
@@ -143,7 +154,9 @@ void MainLoop::run()
             if ( RaceManager::getWorld()->getPhase() != LIMBO_PHASE)
             {
                 history->update(dt);
+                XODK_PROFILE_LAP(OTHER);
                 RaceManager::getWorld()->update(dt);
+                XODK_PROFILE_LAP(LOGIC);
 
                 if(user_config->m_profile>0)
                 {
@@ -194,6 +207,10 @@ void MainLoop::run()
             
             //Draw the splash screen
             
+#ifdef XODK
+            // Freed while a race loaded and ran (xbox/menu_pictures.hpp): back for the menus.
+            if(!XboxMenuPictures::pickedLoaded()) loadBackgroundImages();
+#endif
             if(menu_manager->isMainMenuActive())
                 glBindTexture(GL_TEXTURE_2D, m_title_screen_texture);
             else 
@@ -208,11 +225,15 @@ void MainLoop::run()
             glEnd () ;
         }
 
+        XODK_PROFILE_LAP(OTHER);
         menu_manager->update();
+        XODK_PROFILE_LAP(HUD);
         sound_manager->update(dt);
+        XODK_PROFILE_LAP(SOUND);
 
         glFlush();
         SDL_GL_SwapBuffers();
+        XODK_PROFILE_LAP(SWAP);
         XODK_FRAME_SHOWN(!race_manager->raceIsActive() && menu_manager->isMainMenuActive(),
                          race_manager->raceIsActive());
     }  // while !m_exit

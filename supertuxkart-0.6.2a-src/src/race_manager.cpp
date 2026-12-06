@@ -18,6 +18,9 @@
 //  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "race_manager.hpp"
+#ifdef XODK
+#  include "xbox/xbox_platform.hpp"
+#endif
 
 #include <iostream>
 
@@ -173,6 +176,16 @@ void RaceManager::computeRandomKartList()
     }
     m_random_kart_list=kart_properties_manager->getRandomKartList(n,
                                                                   m_player_karts);
+#ifdef XODK
+    // Test builds (--xodk-heavy-karts): the computer karts are hexley2, elephpant and wilber2, the three with
+    // 1024x1024 skins, to measure a track's worst case (PORT_NOTES.md, memory).
+    if(XboxPlatform::testFlag("heavy-karts"))
+    {
+        static const char *const HEAVY[] = {"hexley2", "elephpant", "wilber2"};
+        for(unsigned int i=0; i<m_random_kart_list.size() && i<3; i++)
+            m_random_kart_list[i] = HEAVY[i];
+    }
+#endif
 
 }   // computeRandomKartList
 

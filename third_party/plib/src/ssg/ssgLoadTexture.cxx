@@ -54,6 +54,7 @@ static int total_texels_loaded = 0 ;
 #endif
 static GLint ssgInternalFormat ( int xsize, int ysize, int zsize )
 {
+  if ( ssgXodkUncompressed ) return zsize ;
   bool pow2 = (xsize & (xsize-1)) == 0 && (ysize & (ysize-1)) == 0 ;
   if ( pow2 && zsize == 3 ) return GL_COMPRESSED_RGB_S3TC_DXT1_EXT ;
   if ( pow2 && zsize == 4 ) return GL_COMPRESSED_RGBA_S3TC_DXT5_EXT ;
@@ -83,6 +84,9 @@ bool ssgMakeMipMaps ( GLubyte *image, int xsize, int ysize, int zsize, bool free
   }
 
   GLubyte *texels [ 20 ] ;   /* One element per level of MIPmap */
+#ifdef UL_XODK
+  unsigned long long mip_t0 = __builtin_ia32_rdtsc () ;
+#endif
 
   for ( int l = 0 ; l < 20 ; l++ )
     texels [ l ] = NULL ;
@@ -139,6 +143,10 @@ else
   }
 
   texels [ lev+1 ] = NULL ;
+#ifdef UL_XODK
+  unsigned long long up_t0 = __builtin_ia32_rdtsc () ;
+  ssgXodkLoading.mipmap_cycles += up_t0 - mip_t0 ;
+#endif
 
   glPixelStorei ( GL_UNPACK_ALIGNMENT, 1 ) ;
 
@@ -203,6 +211,9 @@ else
     if ( freeData || ( i > 0 ) )
       delete [] texels [ i ] ;
   }
+#ifdef UL_XODK
+  ssgXodkLoading.upload_cycles += __builtin_ia32_rdtsc () - up_t0 ;
+#endif
 
   return true ;
 }
@@ -330,7 +341,107 @@ bool ssgConvertTexture( char * fname_output, const char * fname_input )
 
 
 
+#ifdef UL_XODK
+/* SuperTuxKart for XODK: FILENAME.dds, if the port's tools/make_dxt.py made one: the DXT levels that ssgMakeMipMaps
+   and XODK's compression on upload would make from FILENAME, made once on the PC. They go to the GL as they are
+   (glCompressedTexImage2D), which saves decoding, mipmaps and compression on the console (PORT_NOTES.md, Phase 4:
+   slow track loads). False, with nothing given to the GL, when there is no such file or it does not fit. */
+static bool ssgLoadCompressedTexture ( const char * filename, ssgTextureInfo* info )
+{
+  char name [ 1024 ] ;
+  if ( ssgXodkUncompressed )
+    return false ;
+  if ( snprintf ( name, sizeof ( name ), "%s.dds", filename ) >= (int) sizeof ( name ) )
+    return false ;
+  FILE *file = fopen ( name, "rb" ) ;
+  if ( file == NULL )
+    return false ;
+  unsigned char *data = NULL ;
+  long size = 0 ;
+  if ( fseek ( file, 0, SEEK_END ) == 0 && ( size = ftell ( file ) ) > 128 && fseek ( file, 0, SEEK_SET ) == 0 )
+  {
+    data = (unsigned char *) malloc ( size ) ;
+    if ( data != NULL && fread ( data, 1, size, file ) != (size_t) size )
+    {
+      free ( data ) ;
+      data = NULL ;
+    }
+  }
+  fclose ( file ) ;
+  if ( data == NULL )
+    return false ;
+
+  /* The DDS header: "DDS ", then height at 12, width at 16, levels at 28 and the four-character code at 84. */
+  unsigned int fields [ 32 ] ;
+  memcpy ( fields, data, sizeof ( fields ) ) ;
+  const int height = (int) fields [ 3 ], width = (int) fields [ 4 ], levels = (int) fields [ 7 ] ;
+  const bool dxt1 = memcmp ( data + 84, "DXT1", 4 ) == 0, dxt5 = memcmp ( data + 84, "DXT5", 4 ) == 0 ;
+  const GLenum format = dxt5 ? GL_COMPRESSED_RGBA_S3TC_DXT5_EXT : GL_COMPRESSED_RGB_S3TC_DXT1_EXT ;
+  const int block_bytes = dxt5 ? 16 : 8 ;
+  bool fits = memcmp ( data, "DDS ", 4 ) == 0 && ( dxt1 || dxt5 ) && width > 0 && height > 0 && levels > 0 &&
+              levels <= 20 ;
+  long needed = 128 ;
+  for ( int level = 0 ; fits && level < levels ; level++ )
+  {
+    const int w = ( width >> level ) > 0 ? ( width >> level ) : 1 ;
+    const int h = ( height >> level ) > 0 ? ( height >> level ) : 1 ;
+    needed += (long) ( ( w + 3 ) / 4 ) * ( ( h + 3 ) / 4 ) * block_bytes ;
+  }
+  if ( fits && needed > size )
+    fits = false ;
+  if ( fits )
+  {
+    /* As ssgMakeMipMaps: a size the GL would not take goes the old way (which halves it). */
+    GLint accepted = 0 ;
+    glTexImage2D ( GL_PROXY_TEXTURE_2D, 0, format, width, height, 0, dxt5 ? GL_RGBA : GL_RGB, GL_UNSIGNED_BYTE,
+                   NULL ) ;
+    glGetTexLevelParameteriv ( GL_PROXY_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &accepted ) ;
+    fits = accepted != 0 ;
+  }
+  if ( ! fits )
+  {
+    ulSetError ( UL_WARNING, "ssgLoadTexture: '%s' is not a DXT file this loader takes; using '%s'", name, filename ) ;
+    free ( data ) ;
+    return false ;
+  }
+
+  long offset = 128 ;
+  for ( int level = 0 ; level < levels ; level++ )
+  {
+    const int w = ( width >> level ) > 0 ? ( width >> level ) : 1 ;
+    const int h = ( height >> level ) > 0 ? ( height >> level ) : 1 ;
+    const int bytes = ( ( w + 3 ) / 4 ) * ( ( h + 3 ) / 4 ) * block_bytes ;
+    glCompressedTexImage2D ( GL_TEXTURE_2D, level, format, w, h, 0, bytes, data + offset ) ;
+    offset += bytes ;
+    total_texels_loaded += w * h ;
+  }
+  free ( data ) ;
+
+  if ( info != NULL )
+  {
+    info -> width = width ;
+    info -> height = height ;
+    info -> depth = dxt5 ? 4 : 3 ;
+    info -> alpha = dxt5 ;
+  }
+  ssgXodkLoading.compressed_files++ ;
+  return true ;
+}
+
+static bool ssgLoadTextureTimed ( const char * filename, ssgTextureInfo* info ) ;
 bool ssgLoadTexture ( const char * filename, ssgTextureInfo* info )
+{
+  unsigned long long t0 = __builtin_ia32_rdtsc () ;
+  bool result = ( filename != NULL && *filename != '\0' && ssgLoadCompressedTexture ( filename, info ) ) ||
+                ssgLoadTextureTimed ( filename, info ) ;
+  ssgXodkLoading.textures++ ;
+  ssgXodkLoading.total_cycles += __builtin_ia32_rdtsc () - t0 ;
+  return result ;
+}
+static bool ssgLoadTextureTimed ( const char * filename, ssgTextureInfo* info )
+#else
+bool ssgLoadTexture ( const char * filename, ssgTextureInfo* info )
+#endif
 {
   if ( info != NULL )
   {

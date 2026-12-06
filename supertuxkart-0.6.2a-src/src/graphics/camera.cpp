@@ -31,6 +31,31 @@
 #include "utils/constants.hpp"
 #include "utils/coord.hpp"
 
+#ifdef XODK
+#  include "xbox/xbox_platform.hpp"
+#  include <cmath>
+#endif
+
+// ----------------------------------------------------------------------------
+/** Sets a race camera's field of view, in degrees (PLIB's rule: a vertical
+ *  of 0 is 3/4 of the horizontal). On the Xbox the view follows the
+ *  picture's shape on the TV (XboxPlatform::screenAspect): the vertical view
+ *  stays, and the horizontal one widens from 4:3 to 16:9 (at 4:3 the same as
+ *  upstream; at 720p and anamorphic widescreen more is seen at the sides,
+ *  instead of the 4:3 view stretched over the screen). PORT_NOTES.md,
+ *  widescreen.
+ */
+static void setCameraFOV(ssgContext *context, float horizontal, float vertical)
+{
+#ifdef XODK
+    if (vertical <= 0.0f) vertical = horizontal * 3.0f / 4.0f;
+    const float wider = XboxPlatform::screenAspect() / (4.0f / 3.0f);
+    const float half  = horizontal * 0.5f * (float)M_PI / 180.0f;
+    horizontal = 2.0f * atanf(tanf(half) * wider) * 180.0f / (float)M_PI;
+#endif
+    context->setFOV(horizontal, vertical);
+}   // setCameraFOV
+
 Camera::Camera(int camera_index, const Kart* kart)
 {
     m_mode     = CM_NORMAL;
@@ -66,12 +91,12 @@ void Camera::setScreenPosition(int camera_index)
 
     if (num_players == 1)
     {
-        m_context -> setFOV ( 75.0f, 0.0f ) ;
+        setCameraFOV ( m_context, 75.0f, 0.0f ) ;
         m_x = 0.0f; m_y = 0.0f; m_w = 1.0f; m_h = 1.0f ;
     }
     else if (num_players == 2)
     {
-        m_context -> setFOV ( 85.0f, 85.0f*3.0f/8.0f ) ;
+        setCameraFOV ( m_context, 85.0f, 85.0f*3.0f/8.0f ) ;
         switch ( camera_index )
         {
         case 0 : m_x = 0.0f; m_y = 0.5f; m_w = 1.0f; m_h = 0.5f; break;
@@ -80,18 +105,18 @@ void Camera::setScreenPosition(int camera_index)
     }
     else if (num_players == 3)
     {
-        m_context -> setFOV ( 50.0f, 0.0f );
+        setCameraFOV ( m_context, 50.0f, 0.0f );
         switch ( camera_index )
         {
         case 0 : m_x = 0.0f; m_y = 0.5f; m_w = 0.5f; m_h = 0.5f; break;
         case 1 : m_x = 0.5f; m_y = 0.5f; m_w = 0.5f; m_h = 0.5f; break;
         case 2 : m_x = 0.0f; m_y = 0.0f; m_w = 1.0f; m_h = 0.5f;
-                 m_context -> setFOV ( 85.0f, 85.0f*3.0f/8.0f ); break;
+                 setCameraFOV ( m_context, 85.0f, 85.0f*3.0f/8.0f ); break;
         }
     }
     else if (num_players == 4)
     {
-        m_context -> setFOV ( 50.0f, 0.0f );
+        setCameraFOV ( m_context, 50.0f, 0.0f );
         switch ( camera_index )
         {
         case 0 : m_x = 0.0f; m_y = 0.5f; m_w = 0.5f; m_h = 0.5f; break;
@@ -282,6 +307,19 @@ void Camera::apply ()
                  (int)((float)height * m_y),
                  (int)((float)width  * m_w),
                  (int)((float)height * m_h) ) ;
+#ifdef XODK
+    // Split screen: the scissor box keeps each player's view in its part of the screen. OpenGL clips primitives to the
+    // view volume, which keeps them in the viewport; XODK on the NV2A does not (PORT_NOTES.md, "Split-screen views
+    // drew over each other"). Off again after the cameras (Scene::draw). Test builds: --xodk-no-scissor.
+    if ((m_w < 1.0f || m_h < 1.0f) && !XboxPlatform::testFlag("no-scissor"))
+    {
+        glEnable  ( GL_SCISSOR_TEST ) ;
+        glScissor ( (int)((float)width  * m_x),
+                    (int)((float)height * m_y),
+                    (int)((float)width  * m_w),
+                    (int)((float)height * m_h) ) ;
+    }
+#endif
 
     m_context -> makeCurrent () ;
 }   // apply

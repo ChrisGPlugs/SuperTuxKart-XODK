@@ -76,7 +76,7 @@ NetworkGUI::NetworkGUI()
     widget_manager->hideWgt(WTOK_CONNECTED);
     widget_manager->deactivateWgt(WTOK_CONNECTED);
 
-    w=widget_manager->addTextButtonWgt( WTOK_QUIT, 60, 7, _("Press <ESC> to go back") );
+    w=widget_manager->addTextButtonWgt( WTOK_QUIT, 60, 7, STK_PRESS_TO_GO_BACK );
     w->setPosition(WGT_DIR_CENTER, 0, WGT_DIR_FROM_BOTTOM, 0);
 
     w=widget_manager->addTextWgt(WTOK_MESSAGE, 30, 7, "");

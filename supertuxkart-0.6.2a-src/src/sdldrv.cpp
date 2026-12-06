@@ -50,7 +50,13 @@
 
 #define DEADZONE_MOUSE        150
 #define DEADZONE_MOUSE_SENSE  200
+#ifdef XODK
+// 7% of the axis (upstream: 2000, 6%): the Duke's triggers and sticks do not always come back to zero, and a trigger
+// resting past the dead zone counts as held (an early-start penalty, a kart that creeps).
+#define DEADZONE_JOYSTICK    2294
+#else
 #define DEADZONE_JOYSTICK    2000
+#endif
 #define MULTIPLIER_MOUSE      750
 
 SDLDriver *inputDriver;
@@ -75,8 +81,10 @@ SDLDriver::SDLDriver()
     {
         //STK crashed last time
         user_config->m_crashed = false;  //reset flag
+#ifndef XODK
         // set window mode as a precaution
         user_config->m_fullscreen = false;
+#endif
         // blacklist the res if not already done
         std::ostringstream o;
         o << user_config->m_width << "x" << user_config->m_height;
@@ -105,6 +113,22 @@ SDLDriver::SDLDriver()
         }
     }
     
+#ifdef XODK
+    // A size this console does not offer (720p saved on a 128 MB console, then the disk moved to a 64 MB one, or 720p
+    // turned off in the console's video settings): back to 640x480.
+    {
+        bool offered = false;
+        SDL_Rect **modes = SDL_ListModes(NULL, SDL_OPENGL | SDL_FULLSCREEN | SDL_HWSURFACE);
+        for (int i = 0; modes && modes != (SDL_Rect **)-1 && modes[i]; i++)
+            offered |= modes[i]->w == user_config->m_width && modes[i]->h == user_config->m_height;
+        if (!offered)
+        {
+            printf("STK: %dx%d is not offered on this console: 640x480\n", user_config->m_width, user_config->m_height);
+            user_config->m_width = user_config->m_prev_width = 640;
+            user_config->m_height = user_config->m_prev_height = 480;
+        }
+    }
+#endif
     if(user_config->m_fullscreen)
         m_flags |= SDL_FULLSCREEN;
         
@@ -166,6 +190,11 @@ void SDLDriver::initStickInfos()
                 // Deadzone is taken only if its not null.
                 if ((*sc_ite)->m_deadzone)
                     (*si_ite)->m_deadzone = (*sc_ite)->m_deadzone;
+#ifdef XODK
+                // Configs saved before kept upstream's 2000; a larger one (set by hand) stays.
+                if ((*si_ite)->m_deadzone < DEADZONE_JOYSTICK)
+                    (*si_ite)->m_deadzone = DEADZONE_JOYSTICK;
+#endif
                            
                 // Restore former used index and other properties.
                 (*si_ite)->m_index = (*sc_ite)->m_preferredIndex;
@@ -308,7 +337,9 @@ void SDLDriver::setVideoMode(bool resetTextures)
         }   // !m_main_surface
     }   // !m_main_surface
 
-#if defined(WIN32) || defined(__APPLE__)
+// XODK (which defines WIN32) keeps the context, its textures and display
+// lists when the video mode changes (xbox/sdl12_compat.cpp).
+#if (defined(WIN32) || defined(__APPLE__)) && !defined(XODK)
     if(resetTextures)
     {
         // Clear plib internal texture cache

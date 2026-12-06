@@ -34,6 +34,9 @@
 #include "network/network_manager.hpp"
 #include "utils/translation.hpp"
 #ifdef XODK
+#  include "xbox/xbox_platform.hpp"
+#endif
+#ifdef XODK
 #  include "xbox/kart_textures.hpp"
 #endif
 
@@ -142,7 +145,12 @@ CharSel::CharSel(int whichPlayer)
         widget_manager->addImgButtonWgt(WTOK_RACER0 + i, 8, HEIGHT,
                                         kp->getIconFile() );
         widget_manager->addTextButtonWgt(WTOK_NAME0+i, 30, HEIGHT, "");
+#ifdef XODK
+        // 1.5 times upstream's small font (27 against 18), the user's choice: easier to read on a TV.
+        widget_manager->setWgtTextSize(WTOK_NAME0+i, (WidgetFontSize)27);
+#else
         widget_manager->setWgtTextSize(WTOK_NAME0+i, WGT_FNT_SML);
+#endif
         widget_manager->breakLine();
     }
 
@@ -419,7 +427,13 @@ void CharSel::update(float dt)
         int h = user_config->m_height;
         glViewport ( 0, h*1/4, (int)(0.7f*w), (int)(0.7f*h));
 
+#ifdef XODK
+        // Pixels shown wider than tall (anamorphic widescreen) or narrower
+        // (720x480 at 4:3): the kart keeps its shape (PORT_NOTES.md, widescreen).
+        m_context -> setFOV ( 65.0f, 65.0f * h/(w*XboxPlatform::pixelAspect()) ) ;
+#else
         m_context -> setFOV ( 65.0f, 65.0f * h/w ) ;
+#endif
         m_context -> setNearFar ( 0.05f, 1000.0f ) ;
 
         sgCoord cam_pos;
@@ -572,6 +586,19 @@ void CharSel::select()
 //----------------------------------------------------------------------------
 void CharSel::handle(GameAction action, int value)
 {
+#ifdef XODK
+    // The list only moves up and down, its centre entry always the selected one (the user's choice): left and right
+    // do nothing here (upstream moved the selection off the list, to the pictures or the arrows, and up/down then
+    // scrolled the list under a selection that stayed off centre).
+    if(action==GA_CURSOR_LEFT || action==GA_CURSOR_RIGHT) return;
+    if((action==GA_CURSOR_UP || action==GA_CURSOR_DOWN) && widget_manager->getSelectedWgt()!=WTOK_NAME0+(int)(m_max_entries-1)/2)
+    {
+        const int previous = widget_manager->getSelectedWgt();
+        widget_manager->setSelectedWgt(WTOK_NAME0+(int)(m_max_entries-1)/2);
+        if(previous!=WidgetManager::WGT_NONE) widget_manager->darkenWgtColor(previous);
+        widget_manager->lightenWgtColor(WTOK_NAME0+(int)(m_max_entries-1)/2);
+    }
+#endif
     // Forward keypresses to basegui
     if(value) return BaseGUI::handle(action, value);
 

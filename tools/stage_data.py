@@ -12,7 +12,8 @@ never edited.
 Generated files: fonts/Cantarell-Latin1.txf, from third_party/fonts/Cantarell-Regular.otf by tools/make_txf.py, with
 its licence as fonts/Cantarell-OFL.txt (remade when the font, the reference font or the converter changes); and
 textures/xodk-loading.bin, the start-up loading screen, from the title screen and Images/Just tux in his kart.png by
-tools/make_loading.py.
+tools/make_loading.py. And TEXTURE.rgb.dds next to each power-of-two RGB or RGBA texture: its DXT levels, made by
+tools/make_dxt.py (remade when the texture or the converter changes).
 """
 
 import os
@@ -72,7 +73,19 @@ def generate(source, stage):
     inputs = (font, tux, make_loading.__file__, os.path.join(source, "textures", "st_title_screen.rgb"))
     if not os.path.exists(loading) or os.path.getmtime(loading) < max(os.path.getmtime(p) for p in inputs):
         make_loading.compose_file(source, font, tux, loading)
-    return [os.path.relpath(p, stage) for p in (txf, licence, loading)]
+    generated = [txf, licence, loading]
+
+    import make_dxt
+    textures = []
+    for root, dirs, files in os.walk(stage):
+        textures += [os.path.join(root, name) for name in files if name.endswith(".rgb")]
+    converted = make_dxt.convert_all(sorted(textures), os.path.join(os.path.dirname(stage), "host"))
+    if converted:
+        kinds = [result for result in converted.values()]
+        print(f"[ DXT  ] {len(converted)} textures converted: {kinds.count('dxt1')} DXT1, {kinds.count('dxt5')} DXT5, "
+              f"{len(kinds) - kinds.count('dxt1') - kinds.count('dxt5')} left as they are")
+    generated += [t + ".dds" for t in textures if os.path.exists(t + ".dds")]
+    return [os.path.relpath(p, stage) for p in generated]
 
 
 def main():

@@ -2589,6 +2589,38 @@ inline  sgFrustum *ssgGetFrustum ()
 void ssgInit () ;
 
 void ssgCullAndDraw ( ssgBranch *root ) ;
+#ifdef UL_XODK
+/* XODK (SuperTuxKart port): what ssgCullAndDraw did, summed until the caller clears it (SuperTuxKart's
+   src/xbox/frame_profile.cpp). Cycles are the processor's cycle counter. */
+struct ssgXodkDrawStatistics
+{
+  unsigned int leaves ;              /* leaves drawn: one draw each (a display list or an array) */
+  unsigned int translucent_leaves ;  /* of those, drawn after the rest (the deferred list) */
+  unsigned int texture_binds ;       /* glBindTexture calls from the leaves' states */
+  unsigned int cull_tests ;          /* bounding spheres tested against the view */
+  unsigned long long draw_cycles ;   /* in the leaves' draw (state, callbacks and the draw itself) */
+  unsigned long long graph_cycles ;  /* in ssgCullAndDraw as a whole: the rest is walking and culling the tree */
+} ;
+extern ssgXodkDrawStatistics ssgXodkStatistics ;
+/* XODK: where texture loading's time goes, summed since the caller cleared it (SuperTuxKart's track loading). */
+struct ssgXodkLoadStatistics
+{
+  unsigned int textures ;            /* ssgLoadTexture calls */
+  unsigned int compressed_files ;    /* of those, loaded from a .dds made offline (tools/make_dxt.py) */
+  unsigned long long total_cycles ;  /* in ssgLoadTexture as a whole */
+  unsigned long long file_cycles ;   /* opening and reading the files (SGI) */
+  unsigned long long mipmap_cycles ; /* making the smaller levels (ssgMakeMipMaps) */
+  unsigned long long upload_cycles ; /* glTexImage2D: the GL's conversion and copy to GPU memory */
+} ;
+extern ssgXodkLoadStatistics ssgXodkLoading ;
+/* XODK: the anisotropic filtering mipmapped textures get as they load (GL_TEXTURE_MAX_ANISOTROPY_EXT; 1, off, by
+   default): SuperTuxKart sets it while its track loads. */
+extern int ssgXodkAnisotropy ;
+/* XODK: when set (a test build), textures load as PLIB loaded them, without DXT (no .dds files, no compression). */
+extern int ssgXodkUncompressed ;
+/* XODK: when set (a test build's draw census), called for each leaf drawn, translucent ones as they are drawn last. */
+extern void ( *ssgXodkLeafDrawn ) ( class ssgLeaf *leaf, int translucent ) ;
+#endif
 void ssgCullAndPick ( ssgBranch *root, sgVec2 botleft, sgVec2 topright ) ;
 int  ssgIsect       ( ssgBranch *root, sgSphere*s,sgMat4 m, ssgHit **results ) ;
 int  ssgHOT         ( ssgBranch *root, sgVec3  s, sgMat4 m, ssgHit **results ) ;

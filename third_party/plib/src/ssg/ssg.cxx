@@ -270,8 +270,19 @@ void ssgCullAndPick ( ssgBranch *r, sgVec2 botleft, sgVec2 topright )
 }
 
 
+#ifdef UL_XODK
+ssgXodkDrawStatistics ssgXodkStatistics ;
+ssgXodkLoadStatistics ssgXodkLoading ;
+int ssgXodkAnisotropy = 1 ;
+int ssgXodkUncompressed = 0 ;
+void ( *ssgXodkLeafDrawn ) ( ssgLeaf *leaf, int translucent ) = NULL ;
+#endif
+
 void ssgCullAndDraw ( ssgBranch *r )
 {
+#ifdef UL_XODK
+  const unsigned long long start_cycles = __builtin_ia32_rdtsc () ;
+#endif
   if ( _ssgCurrentContext == NULL )
   {
     ulSetError ( UL_FATAL, "ssg: No Current Context: Did you forgot to call ssgInit()?" ) ;
@@ -310,6 +321,9 @@ void ssgCullAndDraw ( ssgBranch *r )
 
   _ssgEndOfFrameCleanup () ;
   _ssgFrameCounter++ ;
+#ifdef UL_XODK
+  ssgXodkStatistics.graph_cycles += __builtin_ia32_rdtsc () - start_cycles ;
+#endif
 }
 
 

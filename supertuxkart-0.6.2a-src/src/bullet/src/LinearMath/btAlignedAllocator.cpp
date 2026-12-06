@@ -14,6 +14,9 @@ subject to the following restrictions:
 */
 
 #include "btAlignedAllocator.h"
+#ifdef XODK
+#include "xbox/xbox_platform.hpp"
+#endif
 
 int gNumAlignedAllocs = 0;
 int gNumAlignedFree = 0;
@@ -134,6 +137,10 @@ void*	btAlignedAllocInternal	(size_t size, int alignment)
     ret = (void *)((real + sizeof(void *)) + offset);
     *((void **)(ret)-1) = (void *)(real);
   } else {
+#ifdef XODK
+    // Bullet uses its allocations without checking them: stop cleanly instead (PORT_NOTES.md, hardware crash 2).
+    XboxPlatform::outOfMemory("Bullet (physics)", size);
+#endif
     ret = (void *)(real);
   }
   return (ret);

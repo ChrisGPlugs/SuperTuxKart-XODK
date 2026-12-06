@@ -78,7 +78,7 @@ GrandPrixSelect::GrandPrixSelect() : m_curr_track_img(0), m_clock(0.0f)
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 100, 1 );
     widget_manager->breakLine();
 
-    widget_manager->addTextButtonWgt(WTOK_QUIT, 40, 7, _("Press <ESC> to go back") );
+    widget_manager->addTextButtonWgt(WTOK_QUIT, 40, 7, STK_PRESS_TO_GO_BACK );
     widget_manager->setWgtTextSize(WTOK_QUIT, WGT_FNT_SML);
 
     widget_manager->layout(WGT_AREA_ALL);

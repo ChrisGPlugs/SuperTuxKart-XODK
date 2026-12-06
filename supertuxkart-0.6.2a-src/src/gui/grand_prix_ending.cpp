@@ -41,6 +41,9 @@
 #include "karts/kart_properties.hpp"
 #include "karts/kart_properties_manager.hpp"
 #include "utils/translation.hpp"
+#ifdef XODK
+#  include "xbox/xbox_platform.hpp"
+#endif
 
 enum WidgetTokens
 {
@@ -192,7 +195,13 @@ void GrandPrixEnd::update(float dt)
     // FIXME: A bit hackish...
     glViewport ( 0, 0, 800, 320);
 
+#ifdef XODK
+    // Pixels shown wider or narrower than tall: the kart keeps its shape
+    // (PORT_NOTES.md, widescreen).
+    m_context -> setFOV ( 45.0f, 45.0f * 320.0f/(800.0f*XboxPlatform::pixelAspect()) ) ;
+#else
     m_context -> setFOV ( 45.0f, 45.0f * 320.0f/800.0f ) ;
+#endif
     m_context -> setNearFar ( 0.05f, 1000.0f ) ;
 
     sgCoord cam_pos;

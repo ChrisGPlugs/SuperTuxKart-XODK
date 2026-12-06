@@ -57,6 +57,10 @@ private:
     void finalCamera       (float dt);   // handle the final camera
 public:
          Camera            (int camera_index, const Kart* kart);
+#ifdef XODK
+    /** Test builds (--xodk-follow-ai): the camera follows another kart. */
+    void setKart(const Kart *kart) { m_kart = kart; }
+#endif
         ~Camera            ();
     void setMode           (Mode mode_);    /** Set the camera to the given mode */
     Mode getMode();

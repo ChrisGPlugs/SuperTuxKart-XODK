@@ -70,6 +70,7 @@
 #include "karts/kart.hpp"
 #include "network/network_manager.hpp"
 #include "xbox/xbox_platform.hpp"
+#include "xbox/alloc_trace.hpp"
 #ifdef XODK
 #  include "xbox/loading_screen.hpp"
 #endif
@@ -547,6 +548,8 @@ int main(int argc, char *argv[] )
 #ifdef XODK
         // Test builds (STK_ARGS=--xodk-show-fps): the frame rate in races from the start.
         if(XboxPlatform::testFlag("show-fps")) user_config->m_display_fps = true;
+        // Test builds (STK_ARGS=...,--xodk-trace-allocations): what each race leaves alive (alloc_trace.hpp).
+        if(XboxPlatform::testFlag("trace-allocations")) XboxAllocTrace::start();
 #endif
         
         if (user_config->m_log_errors) //Enable logging of stdout and stderr to logfile
@@ -654,6 +657,24 @@ int main(int argc, char *argv[] )
                 // Quickstart (-N)
                 // ===============
                 // all defaults are set in InitTuxkart()
+#ifdef XODK
+                // Test builds: --xodk-players-2 (or -3, -4) starts a split-screen race, the other players on gooey,
+                // puffy and nolok (the screenshot tool drives one controller, and each player's kart selection
+                // answers that player's own).
+                {
+                    const int players = XboxPlatform::testFlag("players-4") ? 4 : XboxPlatform::testFlag("players-3") ? 3
+                                      : XboxPlatform::testFlag("players-2") ? 2 : 1;
+                    if (players > 1)
+                    {
+                        static const char *const OTHERS[] = {"gooey", "puffy", "nolok"};
+                        const std::string first = race_manager->getLocalKartInfo(0).getKartName();
+                        race_manager->setNumLocalPlayers(players);
+                        race_manager->setLocalKartInfo(0, first);
+                        for (int p = 1; p < players; p++)
+                            race_manager->setLocalKartInfo(p, OTHERS[p - 1]);
+                    }
+                }
+#endif
                 network_manager->setupPlayerKartInfo();
                 race_manager->startNew();
             }

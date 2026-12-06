@@ -18,6 +18,7 @@
 //  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include <vector>
+#include <algorithm>
 
 #include "file_manager.hpp"
 #include "user_config.hpp"
@@ -81,6 +82,22 @@ Font::~Font()
 #endif
 }   // ~Font
 
+// How much text is scaled for the screen's size.
+static float textScale()
+{
+#ifdef XODK
+    // By the smaller of width/800 and height/600: at 640x480 both give 0.8,
+    // upstream's scale; at 720p (16:9) the height decides, so text takes the
+    // same share of the screen's height as at 640x480 (PORT_NOTES.md, 720p).
+    return std::min((float)user_config->m_width/800.0f,
+                    (float)user_config->m_height/600.0f);
+#else
+    // Only scale for lower resolution
+    return user_config->m_width<800 ? ((float)user_config->m_width/800.0f)
+                                    : 1.0f;
+#endif
+}   // textScale
+
 // -----------------------------------------------------------------------------
 
 void Font::Print(const char *text, int size, 
@@ -90,9 +107,7 @@ void Font::Print(const char *text, int size,
                  int left, int right, int top, int bottom, bool doShadow)
 {
     
-    // Only scale for lower resolution
-    float fontScaling = user_config->m_width<800 ? ((float)user_config->m_width/800.0f) 
-                                                 : 1.0f;
+    float fontScaling = textScale();
     int   sz          = (int)(size*std::max(scale_x,scale_y)*fontScaling);
 
     float l,r,t,b;
@@ -144,9 +159,7 @@ void Font::PrintBold(const std::string &text, int size, int x, int y,
                      const GLfloat* color, float scale_x, float scale_y,
                      int left, int right, int top, int bottom            )
 {
-    // Only scale for lower resolution
-    float fontScaling = user_config->m_width<800 ? ((float)user_config->m_width/800.0f) 
-                                                 : 1.0f;
+    float fontScaling = textScale();
     int   sz          = (int)(size*std::max(scale_x,scale_y)*fontScaling);
 
     float l,r,t,b;
@@ -215,8 +228,8 @@ void Font::getBBox(const std::string &text, int size, bool italic,
                   float *left, float *right, float *bot, float *top)
 {
     m_fnt->getBBox(text.c_str(), (float)size, italic, left, right, bot, top);
-    if(user_config->m_width<800) {
-        float fract=(float)user_config->m_width/800.0f;
+    const float fract = textScale();
+    if(fract != 1.0f) {
         *left  *= fract;
         *right *= fract;
         if(bot) *bot   *= fract;
@@ -243,8 +256,8 @@ void Font::getBBoxMultiLine(const std::string &text, int size, bool italic,
         if(right)*right = std::max(*right, r); 
         if(top)  *top   = std::max(*top,   t);
     }
-    if(user_config->m_width<800) {
-        float fract=(float)user_config->m_width/800.0f;
+    const float fract = textScale();
+    if(fract != 1.0f) {
         *left  *= fract;
         *right *= fract;
         if(bot) *bot   *= fract;

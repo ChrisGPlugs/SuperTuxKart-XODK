@@ -30,6 +30,9 @@
 #include "menu_manager.hpp"
 #include "sdldrv.hpp"
 #include "utils/translation.hpp"
+#ifdef XODK
+#  include "xbox/xbox_platform.hpp"
+#endif
 
 
 enum WidgetTokens
@@ -58,6 +61,10 @@ ConfigDisplay::ConfigDisplay()
     widget_manager->addTitleWgt( WTOK_TITLE, 60, 7, _("Display Settings"));
     widget_manager->hideWgtRect(WTOK_TITLE);
     
+#ifdef XODK
+    // The console has no windows: no "Window mode" button (its place is kept).
+    widget_manager->addEmptyWgt( WTOK_FULLSCREEN, 1, 7);
+#else
     if( isBlacklisted( m_curr_width, m_curr_height ))
     {
         widget_manager->addEmptyWgt( WTOK_FULLSCREEN, 1, 7);
@@ -80,6 +87,7 @@ ConfigDisplay::ConfigDisplay()
                 _("Fullscreen mode"));
         }
     }
+#endif
 
     widget_manager->addTextButtonWgt(WTOK_NEXT_BACKGROUND, 60, 7, _("Next background"));
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 60, 2 );
@@ -105,7 +113,7 @@ ConfigDisplay::ConfigDisplay()
 
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 1, 2 );
 
-    widget_manager->addTextButtonWgt( WTOK_QUIT, 60, 7, _("Press <ESC> to go back"));
+    widget_manager->addTextButtonWgt( WTOK_QUIT, 60, 7, STK_PRESS_TO_GO_BACK);
     widget_manager->setWgtTextSize( WTOK_QUIT, WGT_FNT_SML );
 
     widget_manager->layout( WGT_AREA_ALL );
@@ -176,6 +184,26 @@ void ConfigDisplay::select()
         break;
 
     case WTOK_APPLY_RES:
+#ifdef XODK
+        // XODK cannot change the video mode while the GPU shows frames: the
+        // size is saved and the game starts again with it. Only sizes this
+        // console offers are listed (640x480, and 720p with 128 MB), and a
+        // saved size it does not offer falls back to 640x480 (sdldrv.cpp).
+        if (m_curr_width != m_sizes[m_curr_res].first ||
+            m_curr_height != m_sizes[m_curr_res].second)
+        {
+            const int old_width = user_config->m_width, old_height = user_config->m_height;
+            user_config->m_width  = user_config->m_prev_width  = m_sizes[m_curr_res].first;
+            user_config->m_height = user_config->m_prev_height = m_sizes[m_curr_res].second;
+            user_config->m_crashed = false;
+            user_config->saveConfig();
+            XboxPlatform::restart("new screen size");
+            user_config->m_width  = user_config->m_prev_width  = old_width;
+            user_config->m_height = user_config->m_prev_height = old_height;
+            user_config->saveConfig();
+        }
+        break;
+#endif
         if (m_curr_width != m_sizes[m_curr_res].first ||
             m_curr_height != m_sizes[m_curr_res].second)
         {

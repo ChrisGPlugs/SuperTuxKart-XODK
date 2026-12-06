@@ -53,6 +53,10 @@ public:    /* Yuk!  Need to hide some of this public stuff! */
   int           isSwapped;
   unsigned char *rle_temp;
   bool          loadSGI_bool;
+#ifdef UL_XODK
+  void          *file_data = NULL;   // the whole file, read at once; image_fd reads it from memory
+  void           closeFile ();
+#endif
 
 
   ssgSGIHeader () ;
@@ -333,8 +337,12 @@ ssgSGIHeader::ssgSGIHeader ( const char *fname, ssgTextureInfo* info )
     }
   }
 
+#ifdef UL_XODK
+  closeFile () ;
+#else
   fclose ( image_fd ) ;
   image_fd = NULL ;
+#endif
 
   delete [] rbuf   ;
   delete [] gbuf   ;
@@ -358,6 +366,17 @@ ssgSGIHeader::ssgSGIHeader ( const char *fname, ssgTextureInfo* info )
 
 
 
+#ifdef UL_XODK
+void ssgSGIHeader::closeFile ()
+{
+  if ( image_fd != NULL )
+    fclose ( image_fd ) ;
+  image_fd = NULL ;
+  free ( file_data ) ;
+  file_data = NULL ;
+}
+#endif
+
 ssgSGIHeader::~ssgSGIHeader()
 {
   if (start != NULL)
@@ -366,8 +385,12 @@ ssgSGIHeader::~ssgSGIHeader()
   if (leng != NULL)
     delete [] leng;
   
+#ifdef UL_XODK
+  closeFile () ;
+#else
   if (image_fd != NULL)
     fclose(image_fd);
+#endif
   
   if (rle_temp != NULL)
     delete [] rle_temp;
@@ -438,8 +461,40 @@ bool ssgSGIHeader::openFile(const char *fname)
 {
   ssgSGIHeader *sgihdr=this;
   
+#ifdef UL_XODK
+  unsigned long long file_t0 = __builtin_ia32_rdtsc () ;
+#endif
   strcpy ( image_fname, fname ) ;
   image_fd = fopen ( image_fname, "rb" ) ;
+#ifdef UL_XODK
+  // SuperTuxKart for XODK: an RLE image is read a row and a channel at a time, with a seek before each, so a
+  // 1024x512 texture took about 1,500 reads from the disk's file system, each refilling the C library's buffer from
+  // the new place. The file is read whole and decoded from memory instead (PORT_NOTES.md, Phase 4: slow track
+  // loads). Without the memory for it, the file is read as before.
+  if ( image_fd != NULL && fseek ( image_fd, 0, SEEK_END ) == 0 )
+  {
+    long size = ftell ( image_fd ) ;
+    rewind ( image_fd ) ;
+    void *data = size > 0 ? malloc ( size ) : NULL ;
+    if ( data != NULL && fread ( data, 1, size, image_fd ) == (size_t) size )
+    {
+      FILE *memory = fmemopen ( data, size, "rb" ) ;
+      if ( memory != NULL )
+      {
+        fclose ( image_fd ) ;
+        image_fd = memory ;
+        file_data = data ;
+        data = NULL ;
+      }
+    }
+    free ( data ) ;
+    if ( file_data == NULL )
+      rewind ( image_fd ) ;
+  }
+#endif
+#ifdef UL_XODK
+  ssgXodkLoading.file_cycles += __builtin_ia32_rdtsc () - file_t0 ;
+#endif
 
   if ( image_fd == NULL )
   {

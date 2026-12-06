@@ -11,7 +11,7 @@ Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept c
 | 2 Boots to the menu | **done in xemu**: READY at the main menu after 17.8 s, 22.9 MB free, a steady 60 fps on the menu. Textures are DXT-compressed on upload. The crash at race start (Bullet's 41 MB of pools) is fixed: races load on lighthouse, xr591 and startrack | boot, paths, saves, stage markers, memory, menu frame rate | everything; above all DXT image quality and load time (stb_dxt on the 733 MHz CPU) |
 | 3 One race, input, audio | **controller done in xemu**: the full menu → race → result → menu flow passes with the virtual pad; every binding checked. Audio on SDL_mixer: sound and music in every menu and in races | menus, race, pause, bindings, results, the mix's level | the controller (dead zone), how it sounds (clipping), the CPU cost of audio |
 | 4 Speed | not started | | |
-| 5 Split-screen, IGR, saves (ask first) | not started | | |
+| 5 Split-screen, IGR, saves (ask first) | not started. **The user found split-screen races do not work (2026-12-06, console): look at them first when Phase 5 starts.** First log (4 players, tuxtollway, nolok hexley2 elephpant tux): the race ran, about 26 fps (scene 29 ms, draws 24 ms: each view sends the scene again), 0.5 MB free at the start and one GL error 0x505 (out of memory) at 2 s; the user left it with IGR (the race menu opening and closing at the end was the IGR combo's Start). What does not work (the user): **each player's view is not clipped to its part of the screen: the views draw over each other.** Likely cause: `Camera::apply` sets only `glViewport`; OpenGL clips primitives to the view volume, which keeps them inside the viewport, and XODK on the NV2A apparently does not (guard band?). **Fixed (2026-12-06):** `glScissor` to each camera's rectangle when it does not cover the screen (`Camera::apply`, under XODK; off after the cameras in `Scene::draw`). xemu shows the bug too: 2 players on tuxtollway (`--xodk-players-2`, a new test option that starts a split-screen race; `--xodk-no-scissor` for the old behaviour): without it player 1's view covered the whole screen; with it, two views. XODK (v0.1.7 and v0.1.10) clips draws to the scissor box or the surface, never to the viewport (`emitter.cpp`, `ScissorRectangle`): XODK issue #5, with a test title that runs its snippet (in xemu, `glReadPixels` finds the triangle below a top-half viewport). The user's console run (2026-12-06): **split screen works as expected** (2 and 3 players on lighthouse at 58-59 fps; 3 and 4 on tuxtollway at 38-41 fps, under 1 MB free, one GL 0x505 at the start). **Open, parked by the user:** with 4 players the pause menu shows only partly, and the bottom-left map and the bottom two players' lap numbers are missing. The frame rate on heavy tracks and the memory of 4 players remain | | |
 
 ## The source
 
@@ -44,7 +44,7 @@ Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept c
 | GLUT | Not in the pre-read. `HAVE_GLUT` adds an optional physics debug view; it stays off. |
 | Minimum system | The upstream README asks for **128 MB of RAM** and a 450 MHz CPU. That is twice the Xbox's memory: see the memory budget. |
 
-## XODK facts, checked against `sdk/current` (v0.1.7)
+## XODK facts, checked against `sdk/current` (v0.1.7; the port moved to v0.1.10 on 2026-12-06, below)
 
 | Question | Answer (and where it comes from) |
 |---|---|
@@ -355,18 +355,23 @@ all, but a race does not need them.
 |---|---|---|
 | A | accept | accelerate |
 | B | back | brake / reverse |
-| X | clear a binding (options) | fire |
-| Y | | rescue |
+| X | clear a binding (options) | drift (skid) |
+| Y | | nitro |
 | Right trigger | | accelerate (analog) |
 | Left trigger | | brake |
 | Left stick | move | steer (analog) |
 | D-pad | move | steer (left/right) |
-| Black | | nitro |
-| White | | drift (skid) |
+| Black | | rescue |
+| White | | fire |
 | Back | back | look behind |
 | Start | accept | pause (STK's race menu); B or "Return To Race" resumes |
 | Right stick, stick clicks | | unused |
 
+- X and White swapped at the user's request (2026-12-06): drift on X, fire on White. The help page names X for
+  the sharp turn. X still clears a binding in Player Config (a menu binding, apart from the race ones). Checked in xemu
+  (`--xodk-log-actions`): X → drift, White → fire.
+- Y and Black swapped at the user's request (2026-12-05): nitro on Y, easier to reach mid-race; rescue on Black, out
+  of the way of a slip.
 - XODK reports White as `LEFT_SHOULDER` and Black as `RIGHT_SHOULDER` (`xodk/src/engines/sdl3/joystick/sdl_joystick.cpp`).
   The triggers are axes from 0 to 32767.
 - Players 1 and 2 keep STK's keyboard keys as a last binding, for a USB keyboard.
@@ -376,8 +381,10 @@ all, but a race does not need them.
 - **Upstream bug fixed:** `UserConfig::getInputDeviceName` indexed the gamepad configs by pad number before SDL had
   created any, and crashed while the first config was saved. Upstream's keyboard defaults never reached it; the
   gamepad defaults do. It now checks the index.
-- **To check on a console:** STK's joystick dead zone is 2000 of 32768 (6%). The Duke's sticks are not precise, so a
-  kart that creeps while the stick is left alone means the dead zone needs raising.
+- **Dead zone 7% (2294 of 32767; upstream 6%, 2000), from the console:** "Penalty time!!" showed now and then at a
+  race's start. That is STK's early-start penalty (any race control held during "Ready, Set": one second held after
+  "Go"), and a Duke trigger resting just past the dead zone counts as held. A saved config's smaller dead zone (the old
+  default) is raised to it; a larger one, set by hand, is kept. Hardware fit only: the penalty itself is unchanged.
 - Pads are counted once, when STK starts (`SDL_NumJoysticks`). A controller plugged in later is not seen.
 - One edge case is as upstream: holding A and the right trigger together, then letting one go, stops accelerating
   until the other is pressed again. The last event wins, as with the keyboard and a stick.
@@ -457,6 +464,7 @@ Results (xemu, serial kernel):
 - **Test builds:** `STK_ARGS=--xodk-show-fps` turns it on from the start.
 - **On the Xbox** it also shows the average frame time and free memory: `33 fps 30.1 ms 16.1 MB`. Like upstream, it
   is updated every 50 frames.
+- **Size:** 40, the race timer's size, on the timer's line (upstream 48; the user, 2026-12-05).
 - **The state is saved** with the rest of the config (`displayFPS`), as upstream does.
 - **Cost:** a handful of font quads and a `snprintf` every 50 frames. In xemu on lighthouse, alternating 20 s blocks
   with it on and off showed no difference: 33.1 fps on, 30.9 off. The difference is noise; both swing between 15
@@ -718,17 +726,600 @@ Results (xemu, serial kernel):
 - **xemu:** 28 pictures in 11.7 s, then menus and a race as before; xemu screenshots show the picture and the bar
   filling. The console shows how it looks on a TV.
 
+## Hardware crash 2: starting startrack after another race (fixed, 2026-12-05)
+- **On the console** (the Phase 4 build, 5a03b8f): lighthouse to the finish, back through the menus, then startrack.
+  OXOS showed bug check 0x1E, an access violation at 0x0009E527 writing to 0x0000000C. The log stops after
+  `STK: stage race: items` (12.0 MB free), so it happened while the track loaded.
+- **Symbolised** (`llvm-symbolizer` on that build's `build/bin/main.exe`): `btAlignedObjectArray<btVector3>::copy`,
+  inlined into `reserve` and `push_back`, from `btTriangleMesh::addTriangle`. That's Bullet building the track's
+  collision mesh. Bullet grows the vertex array by doubling. `btAlignedAllocInternal` returned NULL, Bullet never
+  checks, and copying the first vertex wrote its 4th float to NULL + 12.
+- **Why there was no memory:** startrack's mesh is 25,322 triangles, 1.2 MB of vertices. The last doubling asks for
+  1.5 MB in one piece while the old 0.75 MB array is still held. After a race the heap is fragmented: on the console
+  free memory at the same stage was 20.4 MB for the first race and 12.0 MB for the second. Loading startrack's model
+  and textures takes about 8 MB of that before the physics mesh is built.
+- **xemu does not reproduce it.** I added the test flag `--xodk-then-startrack`: 3 s into the results of the first
+  race, it goes back to the menus and starts startrack (`make STK_ARGS=-N,--track,lighthouse,--laps,1,--xodk-finish-early,--xodk-then-startrack`).
+  Even without the fix startrack loads, with 17.3 MB free at `items` against the console's 12.0 MB. xemu skips the
+  menus and kart texture reloads the user went through, and its memory is laid out differently.
+- **Fixes (XODK only):**
+  - `Track::createPhysicsModel` counts the triangles first (`countTrackTriangles`, the same filter as
+    `convertTrackToBullet`) and reserves each mesh at its final size. Bullet's own hook does it:
+    `btTriangleMesh::preallocateVertices`, a no-op upstream. Building the mesh is now one allocation of exactly 1.2 MB,
+    with no doublings and no old array held. In xemu the mesh step cost 2.6 MB of free memory instead of 3.6 MB.
+  - Bullet's allocator (`btAlignedAllocInternal`) now calls `XboxPlatform::outOfMemory` when `malloc` fails. That logs
+    `STK: out of memory: <what> needs N MB in one piece, M MB free in all` to serial and `stk-log.txt`, flushes the log
+    and returns to the dashboard's error page. Untested: no run has run out of memory there since.
+  - New log lines: `STK: track physics: N triangles (MB of vertices) ... free` and the stage
+    `race: track physics mesh`.
+- **Tested in xemu:** the two-race reproducer with the fix. startrack loads and the race starts, 5.8 MB free at
+  `ready`.
+- **Found while testing, still open:** in the second race XODK's OpenGL printed
+  `OpenGL: out of memory: the command stops with GL_OUT_OF_MEMORY` once while startrack loaded. That's a C++
+  allocation failing inside a GL call (`GuardAllocations`), most likely a display list or an array copy of the track.
+  It doesn't crash, but some of the track may not be drawn. It doesn't happen when startrack is the first race. Both
+  issues come from memory being short after a race, which is the next thing to look at: what a finished race leaves
+  allocated.
+
+## Phase 4: profiling on the console (started 2026-12-05)
+- **What the console has shown so far** (race summaries): startrack 48.4 fps with 2.8 MB free at the lowest;
+  lighthouse 39.2 fps and snowmountain 40.8 fps, with 10-14% of frames over 33 ms and worst frames of 80-110 ms.
+- **First, measure where the time goes** (XODK's `PERFORMANCE.md`, section 1: on a console, splitting the CPU's
+  work from the waits for the GPU and the vertical blank). `src/xbox/frame_profile.cpp`:
+  - The main loop marks the end of each part of a race frame (`XODK_PROFILE_LAP`): input, logic (`World::update`:
+    physics, karts, AI, items), scene (`Scene::draw`: the 3D scene), hud (`MenuManager::update`), sound
+    (`SoundManager::update`), other (the frame limiter, network calls, history) and swap (`glFlush` and the swap:
+    the GPU finishing the frame, then the vertical blank).
+  - Each part's time comes from the processor's cycle counter (733 MHz). Each part's wait for push buffer room,
+    from `gpu::GetPushBufferStatistics`, is shown as "(gpu N)": the GPU is behind there.
+  - Sounds loaded from the disc during a frame (they load on first use) are counted, since they are a likely cause
+    of single slow frames.
+  - **Lines, during races:**
+    - `STK: frame parts: ...` once a second, after the fps line: each part's average a frame, and the push buffer's
+      size a frame (a measure of the drawing sent).
+    - `STK: slow frame N ms: ...` for a frame over 50 ms, at most 3 a second: its parts, and the sounds loaded in it.
+    - `STK: race parts: ...` after the race summary: the race's averages, and how many frames over 33 ms each part
+      was the largest in.
+  - The audio mixer runs on its own thread; its time falls into whichever part was running. A race with music and
+    sound effects off (STK's options) shows its share.
+- **xemu** (only that the lines work; its speed is not the console's): on mines the parts add up to the frame time,
+  the scene takes most of it, and no GPU waits are reported.
+- **First console race with the profile** (lighthouse, 4 karts): `input 0.1 logic 3.7 scene 18.0 hud 3.7 sound 0.0
+  swap 0.2 ms a frame; push buffer 163 KB a frame; frames over 33 ms by largest part: input 1, logic 3, scene 822`.
+  There are no GPU waits and the swap is short, so the CPU is the limit, and almost all of it is drawing the scene.
+- **Console run 2026-12-05** (`console-logs/stk-log-5-12-11-20.txt`, with the crash 2 fix). lighthouse, then
+  startrack, then lighthouse again; the third race has no music line, so it was most likely the run with audio off.
+  | Race | fps | logic | scene | hud | swap | push buffer | frames over 33 ms (largest part: scene) |
+  |---|---|---|---|---|---|---|---|
+  | lighthouse | 39.9 | 3.5 | 17.4 | 3.8 | 0.2 | 154 KB | 12.0% (845 of 848) |
+  | startrack | 38.1 | 3.6 | 16.4 | 5.8 | 0.2 | 168 KB | 10.8% (1169 of 1174) |
+  | lighthouse, audio off | 42.3 | 3.2 | 16.6 | 3.6 | 0.1 | 166 KB | 11.2% (835 of 837) |
+  - startrack loaded after lighthouse without a crash; the mesh step took 6.2 MB down to 3.8 MB free. Memory is
+    still tight: 2.6 MB free at `ready` and 1.3 MB at the lowest during the race.
+  - **CPU-bound:** no GPU waits in any part and the swap is 0.1-0.2 ms, so the GPU and the vertical blank never hold
+    a frame. 16-bit colour or the swap interval would not help. The time is the CPU sending the scene: 16-17 ms a
+    frame, and the largest part in almost every slow frame. The slowest lighthouse frames sent about 355 KB of push
+    buffer, twice the average.
+  - Audio costs about 1.5 ms a frame (39.9 vs 42.3 fps).
+  - The HUD costs 3.6-5.8 ms a frame, a lot for 2D.
+  - Sound loads caused 1 of 85 slow-frame reports.
+- **Console run with the draw counts** (`console-logs/stk-log-5-12-12-10.txt`, deployed over the network, audio off):
+  | Race | fps | scene | of it: tree walk | draws | draws a frame | texture binds | frames over 33 ms |
+  |---|---|---|---|---|---|---|---|
+  | lighthouse | 40.9 | 17.7 | 1.8 | 15.8 | 1200 | 35 | 11.7% |
+  | startrack | 44.4 | 14.2 | 1.4 | 12.7 | 938 | 35 | 3.9% |
+  - Each draw costs about 13 microseconds on the console, and the scene time follows the draw count. Seconds with
+    2,200 draws took 28 ms of draws, seconds with 800 took 11 ms. The texture changes are few (about 35 a frame), so
+    the draws are many small pieces of the track sharing a handful of textures.
+  - **The next change:** merge the leaves that share a state (below).
+  - startrack after lighthouse: 1.8 MB free at `ready` and at the lowest, with no crash.
+- **Next:** the user's console runs, then changes where the numbers point (from `PERFORMANCE.md`: 16-bit colour,
+  swap interval, draw submission, first-use costs).
+
+## Phase 4: merging draws (2026-12-05)
+- **Where the draws were** (test flag `--xodk-dump-scene`: the scene graph's top-level entries, 5 s into a race): not
+  the track. lighthouse's track model is 24 leaves. Each kart is 427-663 leaves of 5-9 triangles:
+  `KartModel::loadModels` runs PLIB's `ssgStripify`, which turns the model into hundreds of short strips, each its
+  own draw. Strips of one triangle got no display list either (`SSGHelp::createDisplayLists` skips them), so they
+  were drawn from client arrays. 4 karts in view were about 2,100 of the 2,250 draws a frame.
+- **`src/xbox/merge_draws.cpp`, `mergeSiblings`,** for kart models after `ssgStripify`: in each branch, the leaves
+  that share a state, draw callbacks and face culling become one indexed leaf (`ssgVtxArray`, `GL_TRIANGLES`). They
+  stay in the branch's own space, so the wheels' transforms and anything moving are untouched. Example: tux.ac, 634
+  leaves into 6.
+  - Left as they were: selectors' kids (they pick by number), translucent leaves (drawn last, in tree order), leaves
+    without normals or texture coordinates, lines and points, and leaves with traversal callbacks.
+  - A group is left as it is when free memory is under twice its estimated size plus 2 MB, or when an allocation
+    fails (`std::bad_alloc`).
+  - `--xodk-no-merge` (test builds) turns it off, to compare.
+- **A track merge was tried and removed:** joining the track's static leaves by state, in pieces of about 1,000
+  triangles. A track's model is already few leaves (lighthouse 24 into 11, startrack 19 into 15), and on startrack it
+  cost 2.1 MB of free memory. On the console, startrack after lighthouse then ran out of memory in it (`std::bad_alloc`,
+  1.3 MB free); STK caught it and quit to the dashboard.
+- **The staging ring** for client arrays is 512 KB instead of XODK's default 2 MB (`XODK_GL_STAGING_BYTES`, as
+  `PERFORMANCE.md` suggests for titles drawing from display lists).
+- **Memory, xemu:** 26.5 MB free when the first race starts (21.4 MB before: hundreds of small leaves cost more than a
+  few large ones). startrack after lighthouse: 10.5 MB free at `ready` (3.7 MB before), no `GL_OUT_OF_MEMORY`.
+- **Memory a race left behind (found and fixed, xemu):** malloc had 4.1 MB in use when lighthouse started and 7.4 MB at
+  the same point of the next race.
+  - **How:** `src/xbox/alloc_trace.cpp`. In test builds it replaces operator new and delete and records each live
+    allocation's size and caller. With `--xodk-trace-allocations`, as each race after the first loads, it lists by
+    caller what the previous race allocated and never freed. The callers are symbolised against
+    `build/bin/main.exe` with `llvm-symbolizer`. Normal builds leave operator new alone.
+  - **Found:** 2.29 MB still alive from race 1.
+    - **1.9 MB: STK's race history** (`History`). It records each kart's controls, position and rotation for the
+      last 10,000 frames, for replaying a race on a PC (`--history`). The vectors are sized at the first race and
+      kept: 0.5 MB a kart, 3.8 MB with 8 karts. Nothing on the Xbox saves or replays it, so under XODK
+      `initRecording` frees them and records nothing unless `--xodk-history` is given (test builds). No gameplay
+      change.
+    - **300 KB: the particle systems' arrays** (smoke and nitro, 2 a kart). They were made from memory PLIB's arrays
+      don't own (`new sgVec3[]`), so they were never freed; upstream marks it "FIXME LEAK". Fixed unconditionally:
+      the arrays allocate their own memory, full size, and go with the leaf.
+    - **Left:** about 90 KB of display lists of the kart models (kept with the models, rebuilt each race) and the GPU
+      heap's bookkeeping.
+  - **After:** 0.14 MB still alive from race 1. malloc has 5.2 MB in use when the second race starts (7.4 MB before),
+    and 2 MB more is free there.
+  - Stage lines show malloc's use, and `malloc_trim` runs before each race loads. It gave back 0-0.1 MB: the space
+    malloc keeps is not at its heap's top.
+
+## Console run after the merge and the memory fixes (2026-12-05, new FATX drive, gdb attached)
+`console-logs/stk-log-5-12-gdb-14-00.txt` (the gdb session's output). Audio on.
+| Race | fps | slowest second | worst frame | frames over 33 ms | scene | draws a frame | free at `ready` / lowest |
+|---|---|---|---|---|---|---|---|
+| lighthouse | 59.2 | 47.4 | 80 ms | 0.0% | 5.2 ms | 177 | 23.0 / 20.6 MB |
+| startrack, after lighthouse | 59.6 | 51.3 | 85 ms | 0.0% | 4.9 ms | 164 | 5.5 / 5.3 MB |
+- Before the merge: lighthouse 40.9 fps with 11.7% of frames over 33 ms, startrack 44.4 fps with 3.9%.
+- startrack after lighthouse loaded and finished (it ran out of memory twice before).
+- **The user checked on the TV:** the merged karts look right, and the frame rate line at the timer's size reads well.
+- **Open:** startrack's track took 42 s to load (`items` to `track physics mesh`), against about 16-20 s in the
+  earlier console runs. This was the first run on the new drive and with gdb attached; the next runs will show
+  which.
+
+## Phase 4: the HUD
+- **Measured** with `--xodk-hud-profile` (test builds): `STK: hud parts:` every 120 race frames, each piece's time a
+  frame. In xemu on startrack the HUD took about 8 ms, 5 of them the minimap.
+- **The minimap** (`Track::draw2Dview`) sent the track's outline in immediate mode every frame: a filled strip, the
+  two edges as lines and a point at each joint, 8 vertices a driveline point. Upstream's FIXME there says it should
+  be prebuilt. Under XODK the outline is compiled into a display list the first time it is drawn and replayed after
+  that; it is rebuilt if its place changes and deleted with the track (`Track::cleanup`). The same GL commands, so
+  the same picture (checked in a screenshot). The karts' dots are still drawn each frame.
+- **After (xemu, startrack):** the map 5.0 to 0.2 ms, the HUD 8 to 3.3 ms, the push buffer 106 to 80 KB a frame.
+- **What's left** is text, about 0.1-0.3 ms a string (each `PrintShadow` draws it twice): kart icons 1.0 ms, the
+  frame rate line 0.8 ms (only when shown), lap 0.4, energy meter 0.3, timer 0.3.
+- **Console:** not measured yet.
+
+## Phase 4: slow track loads (fixed)
+- **On the console** startrack's track took 21 s to load in the morning's runs (exFAT drive), 41 s with gdb attached
+  and 33 s without it on the new FATX drive (`console-logs/stk-log-5-12-tracks.txt`). In xemu it takes about 10 s.
+- **Ruled out:** the GL staging ring (2 MB and 512 KB load alike in xemu) and the drive's speed (startrack's files
+  read back over FTP at 8-10 MB/s, the network's limit).
+- **The cause: many small reads.** PLIB's SGI loader read an RLE texture a row and a channel at a time, seeking before
+  each read: about 1,500 reads of the disk for a 1024x512 texture. Each costs a trip through the kernel's file
+  system, which on the FATX drive is much dearer than on exFAT. Under XODK the file is read whole and decoded from
+  memory (`ssgLoadSGI.cxx`; without the memory for it, as before). No difference in xemu, where reads are cheap.
+- **Measured:** `STK: track textures: N loaded in T s: files F s, mipmaps M s, GL upload U s` as each track loads
+  (PLIB's `ssgXodkLoading`).
+
+| startrack on the console (FATX) | load (`world created` to `ready`) | textures | files | mipmaps | GL upload |
+|---|---|---|---|---|---|
+| before (row by row) | 34 s | | | | |
+| after (whole files), `stk-log-5-12-tracks2.txt` | 12 s | 8.3 s | 1.0 s | 1.1 s | 4.3 s |
+
+- xr591 after it: 6.6 s, its 39 textures 1.9 s (most of them already loaded for the menus).
+- **What was left** of startrack's 12 s was mostly the textures: the GL upload is XODK compressing each level to DXT
+  (stb_dxt) on the CPU, and decoding the RLE about 2 s.
+
+### Textures compressed offline (DXT files)
+- **`tools/make_dxt.py`**, run by `tools/stage_data.py` when the data is staged, writes `TEXTURE.rgb.dds` next to each
+  power-of-two RGB or RGBA texture: the levels PLIB and XODK made on the console, made once on the PC:
+  - the image as PLIB's SGI loader reads it (rows bottom first; the decoder matches Pillow's, flipped, on the
+    textures tried);
+  - PLIB's mipmaps (`ssgMakeMipMaps`: 2x2 averages rounded down, alpha their maximum, down to 1x1);
+  - XODK's compression on upload (v0.1.7): stb_dxt v1.13 normal mode, DXT1 for RGB (opaque), DXT5 for RGBA, edge
+    blocks repeating the last row and column (`tools/dxt_blocks.c`, built for the PC; `third_party/stb/stb_dxt.h`,
+    the same file XODK builds with).
+- **Result:** 444 of the 445 textures (174 DXT1, 270 DXT5; one grey texture loads as before), 51 MB more data. About
+  2 s to make them all; remade when a texture or the converter changes.
+- **On the console's side** PLIB's `ssgLoadTexture` (under XODK) looks for `FILENAME.dds` first, checks it (DDS
+  header, DXT1 or DXT5, its levels all there, a size the GL takes) and gives the levels to `glCompressedTexImage2D` as
+  they are. Without a file, or with one it does not take, the texture loads as before. The track-texture line counts
+  them: `21 loaded (21 from DXT files)`.
+- **Same picture:** the same algorithm and compressor, so the same blocks. Checked in xemu screenshots of startrack
+  and lighthouse: no flipped or changed textures; the still parts of startrack's view differ by 1-2.5 levels of 255 on
+  average from a screenshot taken before (the moving karts and HUD differ).
+- **xemu:** startrack's track textures 5.6 s to under 0.1 s; startrack's load about 10 s to 4.8 s; the first race
+  ready 5.1 s after boot instead of 13.4 s (the menus' and karts' textures too).
+- **Console** (`console-logs/stk-log-5-12-dxt.txt`, every texture from its DXT file; the user saw no texture problems):
+
+| | before (SGI, whole-file reads) | DXT files |
+|---|---|---|
+| boot to the main menu (READY) | 18.6-22.3 s | 9.8 s |
+| startrack (`world created` to `ready`) | 12.2 s (34 s with row-by-row reads) | 4.5 s |
+| xr591, after startrack | 6.6 s | 5.2 s |
+| beach | | 2.2 s |
+| lighthouse | about 1 s | 1.0 s |
+
+- The same run's races: startrack 59.7 fps, xr591 54.6 fps (slowest second 31.2, 0.1% of frames over 33 ms: still
+  the track's draws), beach 59.0, lighthouse 59.3. No music state change to stopped. Sound and music as a whole are
+  to be looked at later (the user).
+
+## Controllers and Player Config: open items from the user's console (2026-12-06, for later)
+- **Controller order with three pads (fixed):** the pad in port 3 acted as player 1,
+  port 1 as player 2, port 2 as player 3. All three were "Xbox Controller S", so STK's own renumbering (stick
+  configs matched by name, `SDLDriver::initStickInfos`) kept the order it was given: SDL's list, in the order XODK
+  found the pads on USB, not by port. XODK gives each pad its port less one as its player index
+  (`SDL_GetGamepadPlayerIndex`); `stk_sdl12_NumJoysticks` (`xbox/sdl12_compat.cpp`) now numbers the pads in port
+  order, without gaps (pads in ports 1 and 3 are players 1 and 2), and logs "STK: gamepad N: NAME, port P". xemu
+  gives one pad only (port 1: checked). Console (2026-12-06): four pads, ports 1-4 were players 1-4 (the user
+  checked in a 4-player race).
+- **Player Config needs "Reset to defaults"** for the controls (back to `UserConfig::setXboxPadDefaults` for that
+  player). With it, check that custom mappings are saved in the settings and come back after a restart (the user's
+  request). They do not today: under XODK, `loadConfig` skips the saved controls (`if (0)` before `readPlayerInput`),
+  because STK's config keeps one input per action and the Xbox map has two for some (A and the right trigger both
+  accelerate); a mapping changed in Player Config lasts until the game quits. So first: save and read every binding of
+  an action (a config version bump), then the reset.
+- **Player names:** Player Config lets a name be edited, but only from a keyboard; with a controller alone there is no
+  way out of the name field except IGR. To do: standard names for players 1-4 (e.g. "Player 1"...), and/or entry with
+  an on-screen keyboard; at least, B or Start must leave the field.
+
+## Music stopping (open)
+- The user heard the music stop partway through startrack on the console (after a pause and a visit to Options).
+  startrack's music is 172 s long; in xemu it loops past that and keeps playing.
+- `MusicMixer::update` now logs each change of the music's state (`STK: music FILE: playing/paused/stopped`). In the
+  next console run (startrack 418 s with a pause and Options, then xr591) the log shows the music playing, paused and
+  playing again, and never stopped.
+
+## The music's level
+- The user found the music much louder than the sound effects on the console. Upstream plays both at full gain
+  (OpenAL `AL_GAIN` 1 for the music; the effects at their own gains), so the port matched it.
+- At the user's request the music now plays at half its level (-6 dB, `MUSIC_LEVEL` in `xbox/audio_mixer.cpp`); STK's
+  own fades and pitch changes still apply on top. The effects are unchanged. Not a gameplay change.
+
+## Console run with the HUD and load fixes (2026-12-05, `console-logs/stk-log-5-12-tracks2.txt`)
+| Race | fps | slowest second | frames over 33 ms | scene | HUD | draws a frame | free at `ready` |
+|---|---|---|---|---|---|---|---|
+| startrack | 59.8 | 48.8 | 0.0% | 4.8 ms | 2.5 ms (was 5.2-5.5) | 169 | 10.3 MB |
+| xr591 | 54.9 | 33.5 | 0.0% | 9.1 ms | 2.4 ms | 294 | 9.1 MB |
+- **xr591 is the first track below 60 fps:** 103 of its 440 seconds under 50 fps. In those the scene draws about
+  600 leaves (200 translucent, 170 texture binds) and takes 20 ms. Its scene (xemu, `--xodk-dump-scene`): the track
+  is one branch of 264 leaves (32,105 triangles, not merged: the track merge was removed), the karts 26-45 leaves
+  each, and about 70 items of 1-3 leaves each.
+
+## Phase 4: where xr591's draws come from (measured)
+- **How:** test flags `--xodk-draw-census` (PLIB calls `ssgXodkLeafDrawn` for each leaf drawn; every 30 s of race the
+  log gives the window's average draws and its busiest frame by owner and texture) and `--xodk-follow-ai` (the camera
+  follows the first computer-driven kart, so a test race shows the track as a racing kart sees it). STK's own
+  `--profile` mode crashes (upstream: it has no player kart but `resetAllKarts` asks one for its camera), so it is not
+  used.
+- **xemu, xr591, 3 laps behind a computer kart:** the average climbs from 150 draws a frame in the first 30 s to
+  about 250-300; the busiest frames 628 at 16 s, 830-930 later, 1110 at 198 s.
+
+| Busiest frame at 198 s | draws |
+|---|---|
+| other opaque: **skid marks** (untextured leaves of 0-16 triangles at the scene's root) | about 450 |
+| other opaque: items (nitro tanks, gift boxes, bananas: 2-3 textured leaves each) | about 170 |
+| other translucent: items (the nitro tanks' glass) | 41 |
+| track opaque (264 leaves, not merged; 110 of them untextured) | 246 |
+| kart translucent: **mriceblock's 155 translucent leaves** (the merge leaves translucent leaves alone) | 159 |
+| kart opaque (after the merge) | 39 |
+
+- **Skid marks** (`graphics/skid_marks.cpp`): each skid adds two leaves (left and right wheel) to the scene, up to
+  `max-skidmarks` 100 a kart (`data/stk_config.data`), each fading over 60 s: up to 800 leaves with 4 karts. They
+  pile up as the race goes on, on any track where the karts skid; xr591's bends make the computer's karts skid a lot.
+- **mriceblock** is in the race when its 159 translucent draws show (its ice block).
+- On the console the slow seconds of xr591 had about 600 draws, 200 of them translucent: mriceblock and the items.
+
+## Phase 4: skid marks as two leaves a kart
+- **Before:** each skid added two leaves (left and right wheel) to the scene, one draw each, kept until the kart's
+  `max-skidmarks` (100) ring reused them: up to 800 draws with 4 karts late in a race.
+- **Now (`graphics/skid_marks.cpp`, under XODK):** the `SkidMarkQuads` still hold each mark's vertices and alpha and
+  fade exactly as upstream (0.1 steps; upstream's loop fades only the marks before the newest in the ring, kept), but
+  they are not in the scene. Each kart has two `SkidMarksLeaf`s: the finished marks, oldest first, in a vertex
+  buffer (rebuilt when a mark finishes or is replaced, and for fades at most twice a second, so a fade step shows up
+  to 0.5 s late), and the marks being laid, drawn from their array and rebuilt each frame while the kart skids.
+  Triangles of the quads' winding, each vertex the mark's colour, the normal up, the same state: the same picture.
+- **Tried first:** the finished marks in a display list. Making it took about 65 ms in xemu (11,000-14,000 vertices a
+  kart), 5-6 times a second as marks faded: logic went from 4.9 to 14.5 ms a frame. A vertex buffer is filled with a
+  copy (`glBufferData`).
+- **A bug found on the way:** a leaf's `recalcBSphere` must clear `bsphere_is_invalid` and dirty its parents as
+  `ssgVtxTable::recalcBSphere` does; without it the leaves were culled and no marks showed (screenshots against the
+  old code, xr591).
+- **xemu, xr591, 3 laps behind a computer kart (`--xodk-follow-ai --xodk-draw-census`):**
+
+| | before | after |
+|---|---|---|
+| average draws a frame (30 s windows) | 150, rising to 250-295 | 116-149, flat |
+| busiest frame of a window | 470-1110, rising | 324-433 |
+| scene a frame (average) | 9.9 ms | 7.1 ms |
+| logic a frame (average) | 4.9 ms | 5.0 ms |
+
+- Marks checked in screenshots: they show as before (dark, fading). Console: not measured yet.
+
+## Phase 4: translucent kart leaves merged in order
+- **Found:** the kart merge kept every translucent leaf as it was: mriceblock 155 (its ice block), gnu 197. Each is
+  a draw when that kart is in view (159 of xr591's busiest frames' translucent draws). The merge's log line now says
+  why leaves were kept (`kept: N translucent, M other`).
+- **Change (`xbox/merge_draws.cpp`):** PLIB draws translucent leaves after the rest in the scene's order, without
+  sorting, so only runs of consecutive translucent siblings with the same state, callbacks and face culling are
+  joined, their triangles in the same order, and each merged leaf takes its run's first leaf's place
+  (`replaceKid`). The drawing order is the same as before. Opaque siblings in between do not break a run (they are
+  drawn in the other pass); anything else does. A run longer than 30,000 vertices becomes several leaves, each at
+  its own first leaf's place.
+- **Result:** gnu 235 leaves into 2 (was 38 into 1 plus 197 kept), mriceblock 1,068 into 12 (was 913 into 10 plus
+  155 kept). No kart keeps a translucent leaf now.
+- **Same picture (xemu screenshots, the player's kart standing at the start, merged against `--xodk-no-merge`):**
+  mriceblock identical to the pixel; gnu the same to the eye (the difference covers the road behind it too: gnu
+  floats and settles slightly differently each run).
+
+## Phase 4: the track merge, done carefully
+- **Measured first (`--xodk-track-census`, test builds):** xr591's model is 264 leaves; 262 opaque ones could join, in
+  about 71 states. 122 of them are untextured (a colour each, no texture coordinates), which the first track merge
+  (removed earlier, see "Phase 4: merging draws") refused. Every leaf has exactly one colour. tuxtollway: 527 leaves,
+  196 translucent, 21 moving physics objects.
+- **What went wrong with the first track merge, and the fixes:**
+  - *Memory.* Its merged copies were made while the originals' display lists already sat in the GPU heap, and the
+    large new arrays could not reuse malloc's small freed holes: malloc's area grew and kept the space. Now the track's
+    display lists are made after the merge (`loadTrackModel` keeps the models and makes their lists last), and each
+    merged leaf is a display list compiled from one scratch array reused for every piece, so nothing merged stays in
+    main memory and malloc does not grow. Merged pieces also keep a leaf's one colour as one colour, not 16 bytes a
+    vertex.
+  - *Drawing order.* With `GL_LESS`, of two coplanar surfaces the first drawn shows (the start lines on the road).
+    Appending merged pieces at the end put the road over lighthouse's, mines' and beach's start lines. Now a merged
+    piece is drawn where its first leaf was, in that leaf's parent's space, and a leaf joins a piece only if nothing
+    drawn between the piece's place and its own overlaps it (boxes, 5 cm margin); otherwise it starts a new piece.
+    Leaves join within cells of 100 m (by their centre) and pieces of about 1,000 triangles, so view culling works.
+  - *An XODK or xemu problem found on the way (open):* merged pieces drawn from buffer objects
+    (`glVertexPointer` into a `GL_ARRAY_BUFFER`, interleaved position, normal, texture coordinates, stride 32,
+    `glDrawRangeElements`) did not show for some pieces in xemu (olivermath's backpack); the same data from client
+    arrays did. With an element array buffer for the indices as well, things drawn after them went missing too. Not yet
+    narrowed down to a small test; display lists are used instead.
+- **Checked:** screenshots of every track's start, merged against three unmerged runs (two unmerged runs differ too:
+  the computer karts are random, boxes get taken). All 21 tracks the same; differences are the camera's sway and skid
+  marks.
+- **xemu, joined (track loaded, race start):** xr591 155 leaves into 57; tuxtollway 243 into 65; olivermath 224 into
+  70; lighthouse 8 into 3; startrack none (its 19 leaves do not pair).
+- **Memory, the track's own cost (free at "world created" minus at "track loaded", so the random karts cancel):**
+  xr591 10.6 MB with and without; tuxtollway 20.7 against 21.7 MB. lighthouse then startrack (the console's earlier
+  out-of-memory case): startrack's load costs 13.9 MB with and 14.0 MB without, counting the GPU heap's spare space;
+  8.6 MB free in the race.
+- **xemu, xr591, 3 laps behind a computer kart:** the track's draws in the busiest frames 129-157 (were 191-245);
+  busiest frames 307-335 (were 324-433); scene 6.7 ms a frame (was 7.1). Console: not measured yet.
+- `--xodk-no-track-merge` (test builds) turns only this off; `--xodk-no-merge` turns off both merges.
+- **Also fixed:** PLIB's `getColour` reads before the array when a leaf has no colours; the kart merge now gives such
+  leaves white, as they draw.
+
+## The HUD: start/finish line on the map, penalty message lower (user's requests)
+- The minimap shows the start/finish line: a yellow bar 3 pixels thick across the track where a lap is counted (the
+  driveline's first point, where the distance along the track wraps to 0), half the track's width longer on each side.
+  Drawn as a filled strip: `glLineWidth(3)` lines came out 1-2 pixels wide in xemu. Part of the map's display list.
+- "Penalty time!!" (STK's early-start penalty) is drawn at y 100 instead of 200, below "Ready!" and "Go!"; its right
+  end touches the speedometer's top left corner.
+
+## xemu versions draw 3D differently (2026-12-05)
+- xemu 0.8.136 (the AppImage the workspace used until now) draws the karts' tyres grey; 0.8.139 (Debian package, the
+  app menu's) draws them black, as STK's models are. Same ISO and BIOS; 2D (menus, HUD) identical to the pixel. The
+  workspace now uses 0.8.139 (`~/.local/bin/xemu` links to `/usr/bin/xemu`). Screenshots in these notes from before
+  this date were taken with 0.8.136; each comparison used one version throughout.
+
+## 720p on 128 MB consoles (2026-12-05)
+720p is offered only on consoles with 128 MB (upgraded ones; debug kits). The user asked for it that way after the
+tests below; not yet run on a console.
+
+- **Why not on 64 MB.** At 720p in 32-bit colour the screen (three colour buffers, 24-bit depth with stencil) takes
+  7.3 MB more than at 640x480. On 64 MB tuxtollway ran out of memory: 0 MB free after loading, then `std::bad_alloc` in
+  the race (it has about 4 MB to spare at 640x480). 16-bit colour (+4.1 MB) and 16-bit colour with double buffering
+  (+2.3 MB) still left it short (0.8 and 1.6 MB after loading, then out of memory); 16-bit depth would have cost the
+  menus' stencil. lighthouse fitted every way.
+- **On 128 MB** tuxtollway at 720p, 32-bit: 60.5 MB free after loading, the race ran through (xemu, about 57 fps,
+  which says nothing about the console: the GPU fills 2.25 times the pixels).
+- **The XBE's 64 MB flag.** XODK's cxbe set the header's "limit to 64 MB" init flag (bit 4 at 0x124) on every XBE
+  up to v0.1.9; with it, the kernel keeps the title to 64 MB on a 128 MB console (OXOS's title loader checks it, as
+  the stock kernel does). A script cleared it after each build until XODK v0.1.10 added the option, which the Makefile
+  now sets (`XODK_MEMORY_128MB := yes`; GPU memory stays in the first 64 MB). A 64 MB console is not affected.
+- **Which sizes the game offers** (`xbox/sdl12_compat.cpp`, `SDL_ListModes`): 640x480 always; 1280x720 when the console
+  has more than 64 MB (`xodk::runtime::memory::GetTotalMemoryBytes`) and its video settings and AV pack allow 720p (XODK
+  lists the modes they allow); 720x480 the same way (widescreen section below). 1080i is left out. A saved size the console does not offer (the
+  disk moved to a 64 MB console, 720p turned off in the dashboard) falls back to 640x480 at start (`sdldrv.cpp`, log
+  line `STK: 1280x720 is not offered on this console: 640x480`). The default stays 640x480; 720p is picked in Options,
+  Display.
+- **Changing the size restarts the game.** XODK cannot change the video mode while the GPU shows frames (it would need
+  the context destroyed, and every texture and model loaded again). On the Xbox, Apply saves the size and starts the
+  game again from its own image (`XboxPlatform::restart`, `xodk::title::LaunchTitle`); upstream's 5-second confirm
+  screen is not used. Upstream's way, tried first: the GL buffers became 1280x720 while the TV mode stayed 640x480
+  (the top-left of the picture shown), and its texture reload (taken because XODK defines `WIN32`) crashed in
+  `ItemManager::removeTextures`; that reload is now skipped under XODK.
+- **Upstream's crash guard.** Before a size change upstream saves the config marked "crashed" and clears the mark only
+  when the game quits; a console is usually switched off, so the next start took the size for one that crashed,
+  went back to the old one and blacklisted it. The restart saves the config without the mark; after a real crash the
+  window stays full screen on the Xbox (upstream switched to window mode).
+- **The Display menu** has no "Window mode" button on the Xbox (its place is kept).
+- **HUD at 720p.** It is laid out on a screen 480 high (853x480) and stretched over the real one
+  (`RaceGUI::drawStatusText`), so the map, speedometer and icons take the share of the screen they take at 640x480 (in
+  pixels they came out at two thirds). Text scales by the smaller of width/800 and height/600 (`Font`): the same as
+  upstream at 640x480, and by the height at 16:9, so menus and HUD text keep their size against the screen's height.
+
+## Widescreen and 720x480 (2026-12-05)
+The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen setting). Tested in xemu only.
+
+- **The picture's shape** (`XboxPlatform::screenAspect`): 16:9 at 720p, and at 640x480 and 720x480 when the dashboard's
+  widescreen setting is on (XODK's `XODK.display.widescreen`); 4:3 otherwise, the letterbox setting included. A
+  pixel's shape on the TV (`pixelAspect`) is that over the mode's width/height: 4/3 at 640x480 widescreen, 32/27 at
+  720x480 widescreen, 8/9 at 720x480 4:3. Log line: `STK: screen 640x480 shown at 16:9`.
+- **The race camera** (`camera.cpp`, `setCameraFOV`): upstream's view is fixed (PLIB's frustum ignores the screen;
+  75 by 56.25 degrees for one player), so at 720p the 4:3 view was stretched over 16:9 (a flaw of the 720p work above,
+  found here). The vertical view stays and the horizontal one widens by the screen's shape over 4:3 (more is seen at
+  the sides); at 4:3 the view is upstream's to the pixel. Split screen the same way. The kart previews (kart
+  selection, Grand Prix ending) take the pixel's shape into their field of view.
+- **The HUD** is laid out on a screen 480 high with the picture's shape (853x480 at 16:9, 640x480 at 4:3) and
+  stretched over the real one, so it keeps its shape on the TV in every mode.
+- **The menus** (`WidgetManager::update`): the projection is widened or narrowed by the pixel's shape, so boxes and
+  text keep their shape: squeezed towards the middle at anamorphic 16:9, a little wider at 720x480 4:3 (its widest
+  boxes still fit).
+- **The menu backgrounds and the loading picture stretch** over the screen at every size (the user's choice: cropping
+  cut the title picture's logo, and bars at the sides were not wanted).
+- **720x480 memory.** It takes 0.9 MB more than 640x480 (XODK's table). tuxtollway at 720x480 on 64 MB (three races,
+  test builds with memory equal to a release build's, below): 4.0-5.4 MB free after loading, lowest 1.5, 2.0 and
+  0.5 MB during the race, no failures. At 640x480 the same track went down to 1.7 MB. Too close to offer on 64 MB, so
+  720x480 is offered on 128 MB consoles only. (Earlier runs that ran out of memory at 720x480 were 2.1 MB short; next
+  point.)
+- **Test builds were 2.1 MB short (fixed).** `xbox/alloc_trace.cpp` (the allocation tracer) is built into every build
+  with `STK_ARGS`, and its 2 MB table was static, so it took memory whether tracing was on or not; and only `main.cpp`
+  waited for the regenerated `stk_args.h`, so under `make -j` the tracer compiled against the previous build's header
+  and some test builds had the table and others not (`STK: BOOT` 54.0 or 56.1 MB on 64 MB). It looked like a console
+  setting at first: it is not (fresh boots with every AV pack and video setting gave the same figure). Now the table
+  is allocated only when tracing is turned on, and the tracer waits for the header too; test builds are within 72 KB
+  of a release build. Release builds (no `STK_ARGS`) never had the table. Memory figures from test builds before
+  2026-12-06 may be 2.1 MB low; comparisons made within one build (the track costs) are not affected.
+- xemu shows an anamorphic picture squeezed in its 4:3 window; screenshots were stretched to 16:9 to judge them.
+
+## Skid marks ran a long race out of memory (fixed, 2026-12-06)
+The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway ended in `std::bad_alloc` after about
+4.5 minutes. Free memory was 3.9 MB at the start and fell in steps to 0.5 MB. The test races before were 1 lap.
+
+- **Found with** a new log line every 10 s (`STK: memory: free ..., GPU heap ... used, malloc ... in use ...; skid
+  marks ... MB`, `xbox/xbox_platform.cpp`) and the test flag `--xodk-no-skid-marks` (no skid marks, to measure them).
+- **The cause:** the Phase 4 skid marks (above) kept each kart's finished marks twice: a CPU copy at 28 bytes a vertex
+  (three vertices for each point of a mark's strip, the colour in floats; the vector's spare capacity on top) and the
+  GPU buffer, refilled at a new size at each rebuild. By the end of the race they held 2.5 MB.
+- **Now:** the finished marks are built in one scratch array all karts share and kept only in the GPU buffer, 16 bytes
+  a vertex (the colour in bytes); the buffer keeps its size, doubled when the marks outgrow it, and is refilled with
+  `glBufferData(size, NULL)` then `glBufferSubData`, so XODK reuses its memory or replaces it with a block of the same
+  size, without waiting for the GPU.
+- **3 laps of tuxtollway, 4 karts, 64 MB (xemu):**
+
+| | free at the start | lowest free | the skid marks' own memory at the end |
+|---|---|---|---|
+| Phase 4 skid marks | 3.9 MB | 0.5 MB | 2.5 MB |
+| the fix, 100 marks a kart | 3.9 MB | 1.9 MB | 1.2 MB |
+| the fix, 50 marks a kart (now) | 5.2 MB | 3.5 MB | 0.6 MB |
+| no skid marks (test flag) | 3.3 MB | 2.8 MB | 0 |
+
+  (Free memory at the start differs with the computer karts, which are random.)
+- **At most 50 marks a kart** (`stk_config.cpp`, under XODK; upstream's `max-skidmarks` is 100), the user's choice:
+  the rest of what the marks take is upstream's own storage, each mark its own scene object with four PLIB arrays
+  growing while the kart skids. Older marks vanish sooner; gameplay is the same. malloc grew 1.1 MB over the race
+  (1.6 MB with 100).
+- Marks checked in screenshots on xr591 behind a computer kart: dark, see-through, as before.
+
+## Kart and track lists stay centred (2026-12-06)
+The user's choice (`gui/char_sel.cpp`, `gui/track_sel.cpp`, `handle`, under XODK): left and right do nothing on these
+screens, and up/down bring the selection back to the list's centre entry if it was elsewhere. Upstream already scrolled
+the list under a centred selection, but left/right moved the selection off the list (to the kart pictures or the
+^ / v buttons), where it then stayed while the list scrolled. Checked in xemu screenshots (left, right, up, down on
+both screens: the centre entry stays selected and its kart or track is shown).
+
+## Larger names on the kart and track selection screens (2026-12-06)
+The user's choice, for reading on a TV (`gui/char_sel.cpp`, `gui/track_sel.cpp`, under XODK): kart names at 27 (1.5
+times upstream's small font, 18), track names at 22 (about 1.25 times). The longest, "mr. iceblock" and "Around the
+Lighthouse", fit their buttons (xemu screenshots, 640x480).
+
+## Menu text names the Xbox buttons (2026-12-06)
+At the user's request, under XODK: "Press <ESC> to go back" is "Press B to go back" on every menu
+(`STK_PRESS_TO_GO_BACK`, `gui/widget_manager.hpp`); "Press <ESC> to Cancel" is "Press B to cancel"; a control being
+rebound shows "Press a button"; help page one says "button bindings", "the nitro button (Y)" and "the 'sharp turn'
+button (White)", the default map's buttons. These new strings have no translations (the Xbox build is English).
+- **Player Config** lists the controller's own names, short, after the controller's number
+  (`UserConfig::getInputAsString`, under XODK): "P1 A", "P2 White", "P1 D-pad left", "P1 LS right", "P1 RT",
+  "P1 RS click"... instead of "joy 0 btn 0" or "joy 0 axis 0 +". "Pad 2: Left stick right" was too wide for its
+  button; the short form was the user's choice. Keyboard keys keep their names.
+
+## Anisotropic filtering on the track (2026-12-06)
+The user saw the centre lines on tuxtollway go fuzzy in the distance. Upstream asks only for trilinear filtering
+(PLIB's `setDefaultGlParams`: `GL_LINEAR_MIPMAP_LINEAR`), so a line seen at a grazing angle comes from a small mip
+level and blurs into the road: the PC version does the same. The port had not changed it.
+
+- **Now:** the track's textures load with 4x anisotropic filtering (`GL_TEXTURE_MAX_ANISOTROPY_EXT`, which XODK sets on
+  the NV2A): PLIB's `ssgXodkAnisotropy`, set by `World::loadTrack` around `loadTrackModel` (under XODK; karts, menus
+  and items keep trilinear). No memory cost.
+- **Test options:** `--xodk-anisotropy-off`, `-2`, `-8`; `--xodk-no-dxt` loads the track's textures as PLIB did,
+  uncompressed (PLIB's `ssgXodkUncompressed`; it needs a 128 MB console).
+- **xemu, tuxtollway start line (screenshots, 128 MB):** off: the second centre line is already a grey smear; 4x and
+  8x: the second and third stay crisp, and the marks beyond show; 8x is barely different from 4x. Off without DXT is as
+  blurry as with it: DXT is not the cause.
+- **Cost:** more texture reads on the GPU (`PERFORMANCE.md`). The console frame is CPU-bound on this track (scene
+  8.3 ms, swap 2.9 ms, 60 fps before the change), so it may not show. **Console: not measured yet.**
+
+## XODK v0.1.10 (2026-12-06)
+The port moved from XODK v0.1.7 to v0.1.10 (`sdk/current`; v0.1.7 is kept beside it). What it changed here:
+- `XODK_MEMORY_128MB := yes` in the Makefile replaces `tools/xbe_allow_128mb.py` (removed); the XBE's init flags are
+  0x1 (no 64 MB limit).
+- Nothing else in the port changed. Point sprites for particles (`GL_ARB_point_sprite`) are new and not used yet: a
+  candidate for the CPU-bound seconds with many translucent draws (smoke, nitro).
+- **Checked in xemu:** a clean build; the loading stages' memory is the same as v0.1.7 to the tenth of a MB; 3 laps of
+  tuxtollway on 64 MB (4.4 MB free at the start, 3.7 MB lowest, 58 fps); 128 MB: 120 MB free at boot, a 720p race on
+  tuxtollway with 59.7 MB free at the start; menus, selection screens and a race in screenshots. A race whose karts
+  included hexley2, elephpant and wilber2 (the three 1024x1024 skins) started with 2.0 MB free and ran out of memory:
+  the open tuxtollway memory problem, as on v0.1.7. **Console: not run yet.**
+
+## The skid marks wrote to freed memory (fixed, 2026-12-06)
+The user's console (XODK v0.1.10 build, 64 MB) stopped on OXOS's panic screen after a race.
+- **Read with gdb over `oxos_gdb` while the console sat on the panic screen** (no reboot): access violation
+  (`0xc0000005`) reading 0x0f68cd0a in dlmalloc's `free` (consolidating backward, `unlink_chunk`), called from
+  `~World` freeing `m_kart`'s storage, from `RaceResultsGUI::update` leaving the results. The chunk before the vector's
+  had been overwritten: 0x7149f2ca three times and 0xf149f2ca three times, +1e30f and -1e30f, which
+  `SkidMarksLeaf::clear()` writes into `m_min` / `m_max` (the last members of the object, just before the next chunk).
+- **Cause (the Phase 4 skid marks, not upstream):** the two `SkidMarksLeaf`s were held only by the scene. The race's
+  end empties the scene (`RaceManager::exit_race`: `scene->clear()`, then `delete world`), which deleted them; then each
+  kart's `~SkidMarks` called `reset()`, which cleared and committed the deleted leaves (writing into freed memory and
+  calling `glBufferData` with a freed buffer name). It happened at every race end; it crashed only when the freed
+  chunk was merged afterwards.
+- **Now:** `SkidMarks` holds its own reference to both leaves (`ref()`, then `ssgDeRefDelete` in `~SkidMarks` after
+  `scene->remove`, which does nothing when the scene has already let go).
+- **xemu:** two races (`--xodk-autopilot --xodk-finish-early`) through results, main menu and race again: no crash.
+  A use-after-free does not crash every time, so this shows the path works, not that the bug is gone; the memory read
+  on the console shows the cause. **Console: to play.**
+
+## The menu pictures (2026-12-06)
+STK loads its two title screens and two menu backgrounds (`stk_config.data`; 1024x1024, 1.3 MB each as DXT5) with the
+shared materials at start and keeps all four: 5.3 MB of the 9.2 MB the shared materials take on the GPU heap.
+- **Now (`xbox/menu_pictures.cpp`, under XODK):** the pair the Display menu has not picked is freed at start
+  (`MainLoop::loadBackgroundImages`); the picked pair is freed when a race loads (`World::init`, before the kart
+  textures and the track) and loaded again when the menus draw (`MainLoop::run`, then the handles are read again).
+  "Next background" loads the other pair and frees the first.
+- **Saves** 2.7 MB at all times and 5.3 MB during a race (1.3 MB and 2.7 MB since they are DXT1, below). No change on
+  screen. A quick start (`-N`) sets up the race before the main loop runs: `loadBackgroundImages` loads nothing while
+  a race is on (it had loaded the pair back at the start of such a race).
+- **tuxtollway with the three 1024x1024 skins** (`--xodk-heavy-karts`, a new test option: the computer karts are
+  hexley2, elephpant and wilber2), 3 laps, 64 MB, xemu: 6.9 MB free at the start (2.0 MB before, and out of memory),
+  4.9 MB lowest, 58 fps.
+- **xemu:** two races through the menus (`--xodk-autopilot --xodk-finish-early`): the title screen and backgrounds show
+  before, between and after the races; the log: `menu pictures: 2 freed for the race: 2.7 MB`, then `2 loaded` back
+  in the menus; "Next background" shows the second title screen (`2 loaded, 2 freed`).
+
+## Opaque RGBA textures as DXT1 (2026-12-06)
+167 of the 270 RGBA textures (24 MB as DXT5) have alpha 255 everywhere: the two title screens and two menu
+backgrounds, elephpant's and one of wilber2's 1024x1024 skins, islandtrack's sky, startrack's planets, most of the old
+mine's walls...
+- **Now:** `tools/make_dxt.py` writes such an image as DXT1, as if it were RGB (stb_dxt's colour blocks are the same in
+  DXT1 and DXT5, so the colour does not change): half the size. All DXT files: 37.7 MB (about 50 MB before); 341 DXT1,
+  103 DXT5.
+- **What else changes:** PLIB reports such a texture without alpha (`info.alpha` from the DXT file), and its AC loader
+  makes a leaf translucent when its texture has alpha (`ssgLoadAC.cxx`, line 243). Leaves whose texture has no
+  materials.dat entry therefore draw with the opaque leaves now (depth written, not sorted, no blending); with alpha 1
+  everywhere the blend gave the same pixels.
+- **tuxtollway, `--xodk-heavy-karts`, 3 laps, 64 MB, xemu:** 10.4 MB free at the start (6.9 MB before this change),
+  8.4 MB lowest, 58 fps; translucent draws a frame about the same (87 against 90 at the same moment).
+- **Checked:** xemu screenshots before and after on mines, islandtrack, startrack, skyline and tuxtollway with
+  elephpant, wilber2 and hexley2 in the race: the same pictures; the menus' title screen and background the same.
+- **Console (2026-12-06):** five races (tuxtollway three times, startrack, xr591): no crash, 58-60 fps, tuxtollway
+  8.0-11.9 MB free at the start and 7.6 MB lowest (0.9 MB and out of memory that morning). The user saw no difference
+  in the textures.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
   with no path, which lists the whole title folder (`.git` and data included) on every make. A file there with a `:`
-  in its name (a log saved as `stk-log-4-12-9:55.txt`) stops every build with `*** multiple target patterns`. Worth
-  an XODK fix; until then, no colons in file names in the title folder.
+  in its name (a log saved as `stk-log-4-12-9:55.txt`) stopped every build with `*** multiple target patterns`. Fixed
+  in XODK v0.1.8 (#2).
 - `WIN32` is predefined, so every `#ifdef WIN32` in 2009 code is taken, including `<windows.h>` includes.
+- cxbe set the XBE's "limit to 64 MB" flag on every XBE up to v0.1.9, so a title never got a 128 MB console's upper
+  half (720p above). v0.1.10 added `XODK_MEMORY_128MB := yes` (#3).
+- The video mode cannot change while the GPU shows frames (`SDL_SetWindowSize` then fails with "destroy the renderer
+  first"; through SDL 1.2's `SDL_SetVideoMode` the failure went unseen). v0.1.10: `SDL_SyncWindow` reports it (#4);
+  the port still restarts the title for a new size.
 - `_XBOX` is predefined too: 2008-era code (Bullet) reads it as the Xbox 360 and includes `ppcintrinsics.h`.
-- **SDK gap (v0.1.7): `opendir`, `readdir` and `closedir` are declared in `<dirent.h>` but not in any library.** Use
+- **SDK gap (v0.1.7, still in v0.1.10): `opendir`, `readdir` and `closedir` are declared in `<dirent.h>` but not in any library.** Use
   `_findfirst` (`<io.h>`) or `std::filesystem`. Worth an issue upstream.
-- **SDK gap (v0.1.7): `<GL/gl.h>` declares functions that libxodk does not define:** `glPushAttrib`, `glPopAttrib`,
+- **SDK gap (v0.1.7, still in v0.1.10): `<GL/gl.h>` declares functions that libxodk does not define:** `glPushAttrib`, `glPopAttrib`,
   `glPushClientAttrib`, `glPopClientAttrib`, `glBitmap`, `glPushName`, `glPopName`, `glLoadName` (and maybe more: these
   are the ones STK and PLIB reach). Worth an issue upstream.
 - SDL3's headers define macros under SDL 1.2's names (`SDLK_UP`, `SDL_INIT_VIDEO`; `SDL_oldnames.h` turns old

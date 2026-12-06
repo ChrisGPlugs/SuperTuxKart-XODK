@@ -156,7 +156,7 @@ GameMode::GameMode()
     w_prev=w;
 
     // return button
-    w=widget_manager->addTextButtonWgt(WTOK_QUIT, WIDTH, HEIGHT, _("Press <ESC> to go back"));
+    w=widget_manager->addTextButtonWgt(WTOK_QUIT, WIDTH, HEIGHT, STK_PRESS_TO_GO_BACK);
     widget_manager->setWgtTextSize( WTOK_QUIT, WGT_FNT_SML );
     w->setPosition(WGT_DIR_CENTER, 0.0f, NULL, WGT_DIR_FROM_BOTTOM, 0.0f, w_prev);
 
