@@ -304,21 +304,19 @@ void UserConfig::setXboxPadDefaults()
     set(GA_ADD_MAPPING,
         Input(Input::IT_KEYBOARD, SDLK_INSERT),
         Input(Input::IT_STICKBUTTON, 0, Y));
+    // The menus move with the D-pad only: a drifting stick moved the
+    // selection (the user's pads, 2026-12-06). The stick still steers.
     set(GA_CURSOR_UP,
         Input(Input::IT_KEYBOARD, SDLK_UP),
-        Input(Input::IT_STICKMOTION, 0, LEFT_Y, Input::AD_NEGATIVE),
         Input(Input::IT_STICKBUTTON, 0, DPAD_UP));
     set(GA_CURSOR_DOWN,
         Input(Input::IT_KEYBOARD, SDLK_DOWN),
-        Input(Input::IT_STICKMOTION, 0, LEFT_Y, Input::AD_POSITIVE),
         Input(Input::IT_STICKBUTTON, 0, DPAD_DOWN));
     set(GA_CURSOR_LEFT,
         Input(Input::IT_KEYBOARD, SDLK_LEFT),
-        Input(Input::IT_STICKMOTION, 0, LEFT_X, Input::AD_NEGATIVE),
         Input(Input::IT_STICKBUTTON, 0, DPAD_LEFT));
     set(GA_CURSOR_RIGHT,
         Input(Input::IT_KEYBOARD, SDLK_RIGHT),
-        Input(Input::IT_STICKMOTION, 0, LEFT_X, Input::AD_POSITIVE),
         Input(Input::IT_STICKBUTTON, 0, DPAD_RIGHT));
     // Start pauses (STK's race menu) on any of the four pads.
     set(GA_LEAVE_RACE,

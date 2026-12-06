@@ -359,7 +359,7 @@ all, but a race does not need them.
 | Y | | nitro |
 | Right trigger | | accelerate (analog) |
 | Left trigger | | brake |
-| Left stick | move | steer (analog) |
+| Left stick | (not in menus since 2026-12-06: drift moved the selection) | steer (analog) |
 | D-pad | move | steer (left/right) |
 | Black | | rescue |
 | White | | fire |
@@ -1021,6 +1021,10 @@ Results (xemu, serial kernel):
   opposite one (`UserConfig::clearStickMotion`, then `addInput`), or it is added after Y; its D-pad and buttons stay.
   The other side is logged too. xemu, virtual pad: left set to the stick gave right "D-pad right + LS right"; after X
   on right, Y with the stick on left gave right "LS right".
+- **Menus move with the D-pad only (2026-12-06, the user's request):** the left stick was a menu direction too
+  (`setXboxPadDefaults`), and the user's pads' drift moved the selection. The menu map is not saved, so the defaults
+  are enough. xemu, virtual pad: the stick pushed down three times then A opened the first item (menu 7), the D-pad
+  three times then A Options (menu 13); in a race the stick still steered ("action left 32000").
 - **Player names:** Player Config lets a name be edited, but only from a keyboard. Typing (`SDLDriver::LOWLEVEL`)
   is not MENU mode, so pads kept their own numbers there, and the menu's A and B are bound on pad 0 only (every pad
   is pad 0 in MENU mode): from any other pad (port 1 was pad 1 in the user's three-pad session) only IGR left the
