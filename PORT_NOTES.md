@@ -1221,6 +1221,24 @@ The port moved from XODK v0.1.7 to v0.1.10 (`sdk/current`; v0.1.7 is kept beside
   included hexley2, elephpant and wilber2 (the three 1024x1024 skins) started with 2.0 MB free and ran out of memory:
   the open tuxtollway memory problem, as on v0.1.7. **Console: not run yet.**
 
+## The skid marks wrote to freed memory (fixed, 2026-12-06)
+The user's console (XODK v0.1.10 build, 64 MB) stopped on OXOS's panic screen after a race.
+- **Read with gdb over `oxos_gdb` while the console sat on the panic screen** (no reboot): access violation
+  (`0xc0000005`) reading 0x0f68cd0a in dlmalloc's `free` (consolidating backward, `unlink_chunk`), called from
+  `~World` freeing `m_kart`'s storage, from `RaceResultsGUI::update` leaving the results. The chunk before the vector's
+  had been overwritten: 0x7149f2ca three times and 0xf149f2ca three times, +1e30f and -1e30f, which
+  `SkidMarksLeaf::clear()` writes into `m_min` / `m_max` (the last members of the object, just before the next chunk).
+- **Cause (the Phase 4 skid marks, not upstream):** the two `SkidMarksLeaf`s were held only by the scene. The race's
+  end empties the scene (`RaceManager::exit_race`: `scene->clear()`, then `delete world`), which deleted them; then each
+  kart's `~SkidMarks` called `reset()`, which cleared and committed the deleted leaves (writing into freed memory and
+  calling `glBufferData` with a freed buffer name). It happened at every race end; it crashed only when the freed
+  chunk was merged afterwards.
+- **Now:** `SkidMarks` holds its own reference to both leaves (`ref()`, then `ssgDeRefDelete` in `~SkidMarks` after
+  `scene->remove`, which does nothing when the scene has already let go).
+- **xemu:** two races (`--xodk-autopilot --xodk-finish-early`) through results, main menu and race again: no crash.
+  A use-after-free does not crash every time, so this shows the path works, not that the bug is gone; the memory read
+  on the console shows the cause. **Console: to play.**
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`

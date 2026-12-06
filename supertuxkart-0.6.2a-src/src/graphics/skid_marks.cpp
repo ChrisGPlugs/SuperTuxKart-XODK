@@ -188,6 +188,11 @@ SkidMarks::SkidMarks(const Kart& kart, float width) : m_kart(kart)
 #ifdef XODK
     m_finished_leaf = new SkidMarksLeaf(m_skid_state, true);
     m_active_leaf   = new SkidMarksLeaf(m_skid_state, false);
+    // Our own reference as well as the scene's: the race's end empties the scene (RaceManager::exit_race,
+    // Scene::clear) before it deletes the karts, and ~SkidMarks still uses the leaves (PORT_NOTES.md, "The skid
+    // marks wrote to freed memory").
+    m_finished_leaf->ref();
+    m_active_leaf->ref();
     scene->add(m_finished_leaf);
     scene->add(m_active_leaf);
     m_finished_dirty = false;
@@ -203,6 +208,8 @@ SkidMarks::~SkidMarks()
 #ifdef XODK
     scene->remove(m_finished_leaf);
     scene->remove(m_active_leaf);
+    ssgDeRefDelete(m_finished_leaf);
+    ssgDeRefDelete(m_active_leaf);
 #endif
     ssgDeRefDelete(m_skid_state);
 }   // ~SkidMarks
