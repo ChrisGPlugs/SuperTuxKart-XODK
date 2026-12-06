@@ -438,12 +438,20 @@ void RaceGUI::drawPlayerIcons (const KartIconDisplayInfo* info)
         y = user_config->m_height*7/8-20 - ( (position == -1 ? i : position-1)*(ICON_PLAYER_WIDTH+2));
 
         GLfloat COLOR[] = {info[i].r, info[i].g, info[i].b, 1.0f};
-        font_race->PrintShadow(info[i].time.c_str(), 30, ICON_PLAYER_WIDTH+x, y+5, COLOR);
+#ifdef XODK
+        // The counters beside the icons (the time behind the leader, laps):
+        // two thirds of upstream's size at the user's request, centred on the
+        // icon's height as before.
+        const int COUNTER_SIZE = 20, COUNTER_Y = y + 9;
+#else
+        const int COUNTER_SIZE = 30, COUNTER_Y = y + 5;
+#endif
+        font_race->PrintShadow(info[i].time.c_str(), COUNTER_SIZE, ICON_PLAYER_WIDTH+x, COUNTER_Y, COLOR);
         
         if(info[i].special_title.length() >0)
         {
             GLfloat const RED[] = { 1.0f, 0, 0, 1.0f};
-            font_race->PrintShadow(info[i].special_title.c_str(), 30, ICON_PLAYER_WIDTH+x, y+5, RED );
+            font_race->PrintShadow(info[i].special_title.c_str(), COUNTER_SIZE, ICON_PLAYER_WIDTH+x, COUNTER_Y, RED );
         }
         
         glEnable(GL_CULL_FACE);
@@ -875,6 +883,28 @@ void RaceGUI::drawMusicDescription()
 {
     const MusicInformation* mi=sound_manager->getCurrentMusic();
     if(!mi) return;
+#ifdef XODK
+    // Brighter and easier to read (the user): a little larger, white with a
+    // black outline (the text printed in black one pixel off each way under
+    // it), and a few pixels off the screen's bottom edge.
+    std::vector<std::string> lines;
+    if(mi->getComposer()!="") lines.push_back("by "+mi->getComposer());
+    lines.push_back("\""+mi->getTitle()+"\"");
+    static const GLfloat BLACK[] = {0, 0, 0, 1}, WHITE[] = {1, 1, 1, 1};
+    const int SIZE = 28, RIGHT = user_config->m_width-1;
+    int line_y = 6;
+    for(unsigned int i=0; i<lines.size(); i++)
+    {
+        const char *s = lines[i].c_str();
+        static const int OFF[4][2] = { {-1, 0}, {1, 0}, {0, -1}, {0, 1} };
+        for(int o=0; o<4; o++)
+            font_race->Print(s, SIZE, Font::CENTER_OF_SCREEN, line_y+OFF[o][1], BLACK,
+                             1.0f, 1.0f, OFF[o][0], RIGHT+OFF[o][0]);
+        font_race->Print(s, SIZE, Font::CENTER_OF_SCREEN, line_y, WHITE);
+        line_y += 22;
+    }
+    return;
+#endif
     int y=0;
     if(mi->getComposer()!="")
     {
