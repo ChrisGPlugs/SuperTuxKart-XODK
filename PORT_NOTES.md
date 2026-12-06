@@ -1380,6 +1380,30 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
 - xemu (lighthouse, `--xodk-particles-on`): Modern is a bright cyan-white jet behind the kart; Classic a looser blue
   cloud. The menu row fits under "Next background".
 
+## UI changes (2026-12-06, the user's list)
+1. **A loading bar in the "Loading race..." box** (`gui/start_race_feedback.cpp`, `drawLoading`): the race loads in
+   one call (`race_manager->startNew`), so the screen is redrawn from inside it by `XboxLoading::beginWith` (the
+   start-up loading screen's module, now with a caller-drawn mode): the menu background, the box, a light blue bar
+   inside it, then the text over the bar. The bar moves by the race's load stages (`logStage` in
+   `xbox/xbox_platform.cpp`, weighted by tuxtollway's console times: models 3-62%, physics mesh 62-92%, the rest of
+   the track and the karts to 100%) and, through the track's models, by how far PLIB's AC loader has read each file
+   (`ssgXodkLoadProgress`, new in `third_party/plib`; a later, smaller file's lower figure is ignored). At most a
+   picture every 150 ms. The menu background now stays loaded while the race loads (`XboxMenuPictures::freeAll(true)`;
+   a DXT1 picture of a few hundred KB) and is freed when the race is ready, after the bar's last picture. `-N` quick
+   starts (test builds) skip this menu and show no bar. xemu: 30, 53, 61, 96% in shots 0.6 s apart.
+2. **The finish message** in capitals ("YOU WON" / "YOU FINISHED", "THE RACE!") for 6 s instead of 2 s
+   (`PlayerKart::raceFinished`).
+3. **Screen size in Display Settings:** "Resolution  < 720x480 >" (left, right or A: the next size the console
+   offers, round to the first; "(now)" on the size in use) and "Apply" ("Apply 720x480" when another is picked),
+   instead of upstream's Current / Increase / Decrease / Apply. Applying works as before (saved, the game restarts).
+4. **The counters beside the player icons** (the time behind the leader) at 20 instead of 30, two thirds, still
+   centred on the icon (`RaceGUI::drawPlayerIcons`).
+5. **The music credits at the race's start:** 28 instead of 25, white with a black outline (the text drawn in black
+   a pixel off each way first), 6 pixels off the screen's bottom (`RaceGUI::drawMusicDescription`).
+6. **Track selection:** the pictures 10% from the top instead of 20%, and the credits ("Designed by ...") just
+   under them and further left (4% from the left instead of 10%) instead of on the screen's bottom edge, where
+   longer ones were cut off (`TrackSel::TrackSel`).
+
 ## Skid marks ran a long race out of memory (fixed, 2026-12-06)
 The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway ended in `std::bad_alloc` after about
 4.5 minutes. Free memory was 3.9 MB at the start and fell in steps to 0.5 MB. The test races before were 1 lap.
