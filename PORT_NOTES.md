@@ -1239,7 +1239,7 @@ tests below; not yet run on a console.
   now sets (`XODK_MEMORY_128MB := yes`; GPU memory stays in the first 64 MB). A 64 MB console is not affected.
 - **Which sizes the game offers** (`xbox/sdl12_compat.cpp`, `SDL_ListModes`): 640x480 always; 1280x720 when the console
   has more than 64 MB (`xodk::runtime::memory::GetTotalMemoryBytes`) and its video settings and AV pack allow 720p (XODK
-  lists the modes they allow); 720x480 the same way (widescreen section below). 1080i is left out. A saved size the console does not offer (the
+  lists the modes they allow); 720x480 when they allow it, on 64 MB too since 2026-12-06 (720x480 on 64 MB below). 1080i is left out. A saved size the console does not offer (the
   disk moved to a 64 MB console, 720p turned off in the dashboard) falls back to 640x480 at start (`sdldrv.cpp`, log
   line `STK: 1280x720 is not offered on this console: 640x480`). The default stays 640x480; 720p is picked in Options,
   Display.
@@ -1282,7 +1282,7 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   test builds with memory equal to a release build's, below): 4.0-5.4 MB free after loading, lowest 1.5, 2.0 and
   0.5 MB during the race, no failures. At 640x480 the same track went down to 1.7 MB. Too close to offer on 64 MB, so
   720x480 is offered on 128 MB consoles only. (Earlier runs that ran out of memory at 720x480 were 2.1 MB short; next
-  point.)
+  point.) **Now offered on 64 MB too (next section).**
 - **Test builds were 2.1 MB short (fixed).** `xbox/alloc_trace.cpp` (the allocation tracer) is built into every build
   with `STK_ARGS`, and its 2 MB table was static, so it took memory whether tracing was on or not; and only `main.cpp`
   waited for the regenerated `stk_args.h`, so under `make -j` the tracer compiled against the previous build's header
@@ -1292,6 +1292,28 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   of a release build. Release builds (no `STK_ARGS`) never had the table. Memory figures from test builds before
   2026-12-06 may be 2.1 MB low; comparisons made within one build (the track costs) are not affected.
 - xemu shows an anamorphic picture squeezed in its 4:3 window; screenshots were stretched to 16:9 to judge them.
+
+## 720x480 on 64 MB (2026-12-06, the user's request)
+- **Why now:** since the 720x480 test above, the race memory work freed the menu pictures during races and made opaque
+  textures DXT1; the user's console runs at 640x480 went no lower than 9.2 MB free (4 karts on tuxtollway). 720x480
+  costs about 1 MB, so it is offered on every console whose video settings and AV pack allow it
+  (`stk_sdl12_ListModes` in `xbox/sdl12_compat.cpp`). 720p stays 128 MB only (7.3 MB more). The default stays 640x480.
+- xemu, 64 MB, tuxtollway on autopilot, 300 s each, 720x480 against 640x480 (`-s WxH` in `STK_ARGS`):
+  | Race | 720x480 lowest free | 640x480 lowest free |
+  |---|---|---|
+  | 4 players (nolok puffy gooey tux) | 11.8 MB | 13.0 MB |
+  | 1 player, heaviest AI karts (`--xodk-heavy-karts`: hexley2 elephpant wilber2) | 7.5 MB | 6.5 MB |
+  The single-player pair differ by the race itself (the AI's items and the skid marks), not the size: one run each.
+  No failures or GL 0x505. xemu's frame rate says nothing of the NV2A's fill rate (12.5% more pixels): the console
+  decides that.
+- **The user's console (64 MB, 720x480 at 16:9, `console-logs/stk-log-6-12-720x480.txt`):** no failures or GL errors.
+  | Race | fps avg / 10% / lowest | lowest free |
+  |---|---|---|
+  | tuxtollway, 1 player (eviltux tux nolok mriceblock), finished | 58.5 / 54.1 / - | 10.4 MB |
+  | tuxtollway, 4 players, the four largest karts (puffy elephpant wilber2 hexley2), 335 s | 34.1 / 29.0 / 25.3 | 5.9 MB |
+  At 640x480 earlier: tuxtollway 1 player 58.6 fps and 9.2 MB (`stk-log-6-12-sound.txt`, other karts); 4 players
+  32-41 fps (lighter karts, before the sound changes). So 720x480 costs no clear frame rate on tuxtollway; the 4
+  largest karts in 4-player split-screen are the lowest memory seen at 720x480, 5.9 MB.
 
 ## Skid marks ran a long race out of memory (fixed, 2026-12-06)
 The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway ended in `std::bad_alloc` after about

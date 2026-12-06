@@ -310,14 +310,13 @@ c12::Rect **stk_sdl12_ListModes(const void *, Uint32)
     list.clear();
     int count = 0;
     SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes(SDL_GetPrimaryDisplay(), &count);
-    // The sizes STK offers (when the AV pack and the console's video settings allow them): 640x480, and on a console
-    // with 128 MB 720x480 and 720p. The larger tracks cannot spare their memory on 64 MB: 720p takes 7.3 MB more,
-    // 720x480 0.9 MB, with which tuxtollway went down to 0.5 MB free (PORT_NOTES.md, 720p and widescreen). 1080i is
-    // left out.
+    // The sizes STK offers (when the AV pack and the console's video settings allow them): 640x480 and 720x480, and
+    // on a console with 128 MB 720p. 720p takes 7.3 MB more, which the larger tracks cannot spare on 64 MB; 720x480
+    // takes 0.9 MB, which they can since the race memory work (PORT_NOTES.md, 720x480 on 64 MB). 1080i is left out.
     const bool upper_memory = xodk::runtime::memory::GetTotalMemoryBytes() > (64u << 20);
     for (int i = 0; modes && i < count; i++) {
         const bool offered = (modes[i]->w == 640 && modes[i]->h == 480)
-                          || (upper_memory && modes[i]->w == 720 && modes[i]->h == 480)
+                          || (modes[i]->w == 720 && modes[i]->h == 480)
                           || (upper_memory && modes[i]->w == 1280 && modes[i]->h == 720);
         if (!offered)
             continue;
