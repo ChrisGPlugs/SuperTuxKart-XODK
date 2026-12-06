@@ -1274,6 +1274,8 @@ mine's walls...
   makes a leaf translucent when its texture has alpha (`ssgLoadAC.cxx`, line 243). Leaves whose texture has no
   materials.dat entry therefore draw with the opaque leaves now (depth written, not sorted, no blending); with alpha 1
   everywhere the blend gave the same pixels.
+- **tuxtollway, `--xodk-heavy-karts`, 3 laps, 64 MB, xemu:** 10.4 MB free at the start (6.9 MB before this change),
+  8.4 MB lowest, 58 fps; translucent draws a frame about the same (87 against 90 at the same moment).
 - **Checked:** xemu screenshots before and after on mines, islandtrack, startrack, skyline and tuxtollway with
   elephpant, wilber2 and hexley2 in the race: the same pictures; the menus' title screen and background the same.
 
