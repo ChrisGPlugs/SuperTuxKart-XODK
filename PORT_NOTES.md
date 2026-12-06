@@ -381,11 +381,12 @@ all, but a race does not need them.
 - **Upstream bug fixed:** `UserConfig::getInputDeviceName` indexed the gamepad configs by pad number before SDL had
   created any, and crashed while the first config was saved. Upstream's keyboard defaults never reached it; the
   gamepad defaults do. It now checks the index.
-- **Dead zone 7% (2294 of 32767; upstream 6%, 2000), from the console:** "Penalty time!!" showed now and then at a
+- **Dead zone 10% (3277 of 32767; upstream 6%, 2000; 7%, 2294, until 2026-12-06, when the user's pads' stick drift
+  got through), from the console:** "Penalty time!!" showed now and then at a
   race's start. That is STK's early-start penalty (any race control held during "Ready, Set": one second held after
   "Go"), and a Duke trigger resting just past the dead zone counts as held. A saved config's smaller dead zone (the old
   default) is raised to it; a larger one, set by hand, is kept. Hardware fit only: the penalty itself is unchanged.
-- Pads are counted once, when STK starts (`SDL_NumJoysticks`). A controller plugged in later is not seen.
+- Pads plugged in later are seen since the controller slots (below, "Controller slots").
 - One edge case is as upstream: holding A and the right trigger together, then letting one go, stops accelerating
   until the other is pressed again. The last event wins, as with the keyboard and a stick.
 
@@ -965,7 +966,8 @@ Results (xemu, serial kernel):
   - The config is saved on leaving Player Config (STK saves when it quits; IGR or power-off lost the change).
   - xemu (one boot; its disk is not written back): Fire set to Y, Nitro then shows "L" (player 1's keyboard key, its
     other input); the same after leaving and coming back.
-- **Stick drift in Player Config (done):** one dead zone per pad (`DEADZONE_JOYSTICK`, 2294 of 32767, 7%) applies to
+- **Stick drift in Player Config (done):** one dead zone per pad (`DEADZONE_JOYSTICK`, 2294 of 32767, 7%, then; 10%
+  since the user asked, 2026-12-06) applies to
   every mode alike (menus, races, sensing), before the mode is looked at. Player Config takes the first input that
   passes it and comes back, so a drifting stick was taken before the button meant. Under XODK, while sensing, a stick
   or trigger counts from half way (`SENSE_AXIS_MIN`, 16384), and a return to the centre ends the sensing only for the
@@ -1013,6 +1015,12 @@ Results (xemu, serial kernel):
     pad (no way to get stuck).
   - xemu, virtual pads: port 2's pad plugged in at the main menu took player 1; Start in a wait changed nothing, the
     next wait took Y; pulling it out logged "port 2: disconnected"; menus went on.
+- **Left and right mirror (fixed):** STK gives right the opposite stick direction when left is set to one (and the
+  other way round). Under XODK that went through the replacing `setInput`, so right lost its D-pad (the user's
+  console, 2026-12-06); and it also ran after Y (add). Now the other side's stick directions are replaced by the
+  opposite one (`UserConfig::clearStickMotion`, then `addInput`), or it is added after Y; its D-pad and buttons stay.
+  The other side is logged too. xemu, virtual pad: left set to the stick gave right "D-pad right + LS right"; after X
+  on right, Y with the stick on left gave right "LS right".
 - **Player names:** Player Config lets a name be edited, but only from a keyboard. Typing (`SDLDriver::LOWLEVEL`)
   is not MENU mode, so pads kept their own numbers there, and the menu's A and B are bound on pad 0 only (every pad
   is pad 0 in MENU mode): from any other pad (port 1 was pad 1 in the user's three-pad session) only IGR left the

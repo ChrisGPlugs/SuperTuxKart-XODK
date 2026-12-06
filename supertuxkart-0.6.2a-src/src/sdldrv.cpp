@@ -51,9 +51,10 @@
 #define DEADZONE_MOUSE        150
 #define DEADZONE_MOUSE_SENSE  200
 #ifdef XODK
-// 7% of the axis (upstream: 2000, 6%): the Duke's triggers and sticks do not always come back to zero, and a trigger
-// resting past the dead zone counts as held (an early-start penalty, a kart that creeps).
-#define DEADZONE_JOYSTICK    2294
+// 10% of the axis (upstream: 2000, 6%): the Duke's triggers and sticks do not always come back to zero, and a trigger
+// resting past the dead zone counts as held (an early-start penalty, a kart that creeps); 7% (2294) let the user's
+// pads' stick drift through (2026-12-06). Saved stick configs below it are raised to it (initStickInfos).
+#define DEADZONE_JOYSTICK    3277
 // Player Config takes a stick or trigger from half way only (sensing).
 #define SENSE_AXIS_MIN       16384
 #else
@@ -446,7 +447,7 @@ void SDLDriver::input(Input::InputType type, int id0, int id1, int id2,
                     menu->handle(GA_SENSE_CANCEL, 0);
                 return;
             }
-            // A stick that drifts past the deadzone (7%) and back was taken
+            // A stick that drifts past the deadzone (10%) and back was taken
             // before the button the player meant (PORT_NOTES.md, stick drift):
             // while sensing, an axis counts from half way, and its return to
             // the centre ends the sensing only for the axis that was taken.

@@ -347,28 +347,37 @@ void PlayerControls::handle(GameAction ga, int value)
                 const Input old_input = user_config->getInput(m_player_index, 
                                                                m_edit_action);
 #ifdef XODK
-                if (m_adding)
-                {
+                const bool adding = m_adding;
+                m_adding = false;
+                if (adding)
                     user_config->addInput(m_player_index, m_edit_action, new_input);
-                    // Adding a stick direction to left adds the opposite one
-                    // to right (and the other way round).
-                    if ((m_edit_action == KA_LEFT || m_edit_action == KA_RIGHT) &&
-                        new_input.type == Input::IT_STICKMOTION &&
-                        new_input.id2 != Input::AD_NEUTRAL)
-                    {
-                        Input inp(new_input);
-                        inp.id2 = (inp.id2==Input::AD_NEGATIVE) ? Input::AD_POSITIVE
-                                                                : Input::AD_NEGATIVE;
-                        user_config->addInput(m_player_index,
-                                              m_edit_action==KA_LEFT ? KA_RIGHT : KA_LEFT, inp);
-                    }
-                    m_adding = false;
-                }
                 else
 #endif
                 user_config->setInput(m_player_index,
                                       m_edit_action,
                                       new_input);
+#ifdef XODK
+                // A stick direction on left gives right the opposite one (and
+                // the other way round): added if it was added; otherwise in
+                // place of the other side's stick inputs only, so its D-pad
+                // and buttons stay (they were replaced, the D-pad lost).
+                if((m_edit_action == KA_LEFT || m_edit_action == KA_RIGHT) &&
+                   new_input.type == Input::IT_STICKMOTION &&
+                   new_input.id2 != Input::AD_NEUTRAL)
+                {
+                    Input inp(new_input);
+                    inp.id2 = (inp.id2==Input::AD_NEGATIVE) ? Input::AD_POSITIVE
+                                                            : Input::AD_NEGATIVE;
+                    const KartAction other = m_edit_action==KA_LEFT ? KA_RIGHT : KA_LEFT;
+                    if (!adding)
+                        user_config->clearStickMotion(m_player_index, other);
+                    user_config->addInput(m_player_index, other, inp);
+                    printf("STK: Player Config: player %d %s: %s\n", m_player_index+1,
+                           KartActionStrings[other].c_str(),
+                           user_config->getPadMappingAsString(m_player_index, other).c_str());
+                }
+                if (false)
+#endif
                 // If left/right is set to a stick motion, and right/left is
                 // currently set to be something else. Only for left and right:
                 // any other action set to a stick direction changed left too.

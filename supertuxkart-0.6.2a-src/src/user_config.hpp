@@ -288,6 +288,7 @@ public:
     void setPlayerPad(int player, int pad);
     void resetPlayerControls(int player);
     void addInput(int player, KartAction ka, const Input &input);
+    void clearStickMotion(int player, KartAction ka);
     std::string getPadMappingAsString(int player, KartAction ka);
 #endif
     const Input &getInput(int player_index, KartAction ka) const;

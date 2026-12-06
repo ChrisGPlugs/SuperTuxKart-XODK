@@ -1356,6 +1356,17 @@ void UserConfig::resetPlayerControls(int player)
     }
 }   // resetPlayerControls
 
+/** Removes the action's stick directions (its D-pad and buttons stay). */
+void UserConfig::clearStickMotion(int player, KartAction ka)
+{
+    InputMapEntry &e = m_input_map[GA_FIRST_KARTACTION + player*KC_COUNT + ka];
+    int kept = 0;
+    for (int k = 0; k < e.count; k++)
+        if (e.inputs[k].type != Input::IT_STICKMOTION)
+            e.inputs[kept++] = e.inputs[k];
+    e.count = kept;
+}   // clearStickMotion
+
 /** Player Config's Y: INPUT becomes one more input of the action. */
 void UserConfig::addInput(int player, KartAction ka, const Input &input)
 {
