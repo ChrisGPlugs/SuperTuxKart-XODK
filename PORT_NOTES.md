@@ -1289,6 +1289,9 @@ mine's walls...
   8.4 MB lowest, 58 fps; translucent draws a frame about the same (87 against 90 at the same moment).
 - **Checked:** xemu screenshots before and after on mines, islandtrack, startrack, skyline and tuxtollway with
   elephpant, wilber2 and hexley2 in the race: the same pictures; the menus' title screen and background the same.
+- **Console (2026-12-06):** five races (tuxtollway three times, startrack, xr591): no crash, 58-60 fps, tuxtollway
+  8.0-11.9 MB free at the start and 7.6 MB lowest (0.9 MB and out of memory that morning). The user saw no difference
+  in the textures.
 
 ## XODK pitfalls found
 
