@@ -1314,6 +1314,7 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   At 640x480 earlier: tuxtollway 1 player 58.6 fps and 9.2 MB (`stk-log-6-12-sound.txt`, other karts); 4 players
   32-41 fps (lighter karts, before the sound changes). So 720x480 costs no clear frame rate on tuxtollway; the 4
   largest karts in 4-player split-screen are the lowest memory seen at 720x480, 5.9 MB.
+
 ## Smoke and nitro as point sprites (2026-12-06, the user's request)
 - **What:** XODK v0.1.10 has point sprites (ARB_point_sprite, ARB_point_parameters; its `gl_particles` sample).
   STK's `ParticleSystem` (both the skid smoke and the nitro) drew each particle as a camera-facing quad: four
