@@ -54,6 +54,7 @@
 #ifdef XODK
 #  include "xbox/kart_textures.hpp"
 #  include "xbox/menu_pictures.hpp"
+#  include "xbox/loading_screen.hpp"
 #endif
 
 #if defined(WIN32) && !defined(__CYGWIN__)
@@ -96,7 +97,8 @@ void World::init()
         std::vector<std::string> racing_karts;
         for(unsigned int i=0; i<race_manager->getNumKarts(); i++)
             racing_karts.push_back(race_manager->getKartName(i));
-        XboxMenuPictures::freeAll();
+        // The background stays for the loading screen until the race is ready.
+        XboxMenuPictures::freeAll(true);
         XboxKartTextures::keepOnly(racing_karts);
         XboxAllocTrace::raceLoading();
         XboxPlatform::releaseHeap("race: before loading");
@@ -181,6 +183,12 @@ void World::init()
 #endif
 
     callback_manager->initAll();
+#ifdef XODK
+    // The loading screen's last picture, then its background goes too.
+    XboxLoading::end();
+    ssgXodkLoadProgress = NULL;
+    XboxMenuPictures::freeAll();
+#endif
     menu_manager->switchToRace();
 
     m_track->startMusic();

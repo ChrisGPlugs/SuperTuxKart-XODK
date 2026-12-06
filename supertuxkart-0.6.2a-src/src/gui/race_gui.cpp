@@ -20,6 +20,7 @@
 
 #include "gui/race_gui.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -366,6 +367,57 @@ void RaceGUI::drawMap ()
 
     RaceManager::getTrack() -> draw2Dview ( (float)xLeft,   (float)yTop   );
 
+#ifdef XODK
+    // The karts as circles (the user: the 3 and 5 pixel squares were small,
+    // the player's hard to tell apart, and dark ones vanished on the map's
+    // black edges): each a disc in the kart's colour inside a dark outline,
+    // the players' bigger, with a white ring, and drawn last so they are on
+    // top of the others.
+    {
+        const Track *track = RaceManager::getTrack();
+        const int SEGMENTS = 16;
+        float cs[SEGMENTS+1], sn[SEGMENTS+1];
+        for (int s = 0; s <= SEGMENTS; s++)
+        {
+            cs[s] = cosf(s * 6.2831853f / SEGMENTS);
+            sn[s] = sinf(s * 6.2831853f / SEGMENTS);
+        }
+        glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        for (int pass = 0; pass < 2; pass++)   // the AI's karts, then the players'
+        {
+            for (unsigned int i = 0; i < race_manager->getNumKarts(); i++)
+            {
+                Kart* kart = RaceManager::getKart(i);
+                if (kart->isEliminated() || (kart->isPlayerKart() ? 1 : 0) != pass) continue;
+                float cx, cy;
+                track->mapPoint(kart->getXYZ().toFloat(), (float)xLeft, (float)yTop, &cx, &cy);
+                // radius of each layer, outermost first: player white ring,
+                // dark outline, colour
+                const float player_r[3] = {7.0f, 5.5f, 4.5f};
+                const float ai_r[3]     = {0.0f, 4.5f, 3.5f};
+                const float *r = pass ? player_r : ai_r;
+                for (int layer = 0; layer < 3; layer++)
+                {
+                    if (r[layer] <= 0.0f) continue;
+                    if (layer == 0)      glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+                    else if (layer == 1) glColor4f(0.0f, 0.0f, 0.0f, 0.85f);
+                    else                 glColor3fv(kart->getColor().toFloat());
+                    glBegin(GL_TRIANGLE_FAN);
+                    glVertex2f(cx, cy);
+                    for (int s = 0; s <= SEGMENTS; s++)
+                        glVertex2f(cx + cs[s] * r[layer], cy + sn[s] * r[layer]);
+                    glEnd();
+                }
+            }
+        }
+        glPopAttrib();
+        glEnable(GL_TEXTURE_2D);
+        return;
+    }
+#endif
+
     glBegin ( GL_QUADS ) ;
 
     for ( unsigned int i = 0 ; i < race_manager->getNumKarts() ; i++ )
@@ -438,12 +490,15 @@ void RaceGUI::drawPlayerIcons (const KartIconDisplayInfo* info)
         y = user_config->m_height*7/8-20 - ( (position == -1 ? i : position-1)*(ICON_PLAYER_WIDTH+2));
 
         GLfloat COLOR[] = {info[i].r, info[i].g, info[i].b, 1.0f};
-        font_race->PrintShadow(info[i].time.c_str(), 30, ICON_PLAYER_WIDTH+x, y+5, COLOR);
+        // (XODK: two thirds of this was too small, the user: upstream's size,
+        // shorter text instead: LinearWorld::getKartsDisplayInfo.)
+        const int COUNTER_SIZE = 30, COUNTER_Y = y + 5;
+        font_race->PrintShadow(info[i].time.c_str(), COUNTER_SIZE, ICON_PLAYER_WIDTH+x, COUNTER_Y, COLOR);
         
         if(info[i].special_title.length() >0)
         {
             GLfloat const RED[] = { 1.0f, 0, 0, 1.0f};
-            font_race->PrintShadow(info[i].special_title.c_str(), 30, ICON_PLAYER_WIDTH+x, y+5, RED );
+            font_race->PrintShadow(info[i].special_title.c_str(), COUNTER_SIZE, ICON_PLAYER_WIDTH+x, COUNTER_Y, RED );
         }
         
         glEnable(GL_CULL_FACE);
@@ -875,6 +930,28 @@ void RaceGUI::drawMusicDescription()
 {
     const MusicInformation* mi=sound_manager->getCurrentMusic();
     if(!mi) return;
+#ifdef XODK
+    // Brighter and easier to read (the user): a little larger, white with a
+    // black outline (the text printed in black one pixel off each way under
+    // it), and a few pixels off the screen's bottom edge.
+    std::vector<std::string> lines;
+    if(mi->getComposer()!="") lines.push_back("by "+mi->getComposer());
+    lines.push_back("\""+mi->getTitle()+"\"");
+    static const GLfloat BLACK[] = {0, 0, 0, 1}, WHITE[] = {1, 1, 1, 1};
+    const int SIZE = 28, RIGHT = user_config->m_width-1;
+    int line_y = 6;
+    for(unsigned int i=0; i<lines.size(); i++)
+    {
+        const char *s = lines[i].c_str();
+        static const int OFF[4][2] = { {-1, 0}, {1, 0}, {0, -1}, {0, 1} };
+        for(int o=0; o<4; o++)
+            font_race->Print(s, SIZE, Font::CENTER_OF_SCREEN, line_y+OFF[o][1], BLACK,
+                             1.0f, 1.0f, OFF[o][0], RIGHT+OFF[o][0]);
+        font_race->Print(s, SIZE, Font::CENTER_OF_SCREEN, line_y, WHITE);
+        line_y += 22;
+    }
+    return;
+#endif
     int y=0;
     if(mi->getComposer()!="")
     {

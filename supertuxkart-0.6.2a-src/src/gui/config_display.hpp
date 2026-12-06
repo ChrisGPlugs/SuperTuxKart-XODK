@@ -39,6 +39,7 @@ public:
 private:
 #ifdef XODK
     void showNitroStyle();
+    void showResolution();
 #endif
     std::vector< std::pair<int,int> > m_sizes;
     int m_curr_res;

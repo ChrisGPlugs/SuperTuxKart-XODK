@@ -103,6 +103,15 @@ ConfigDisplay::ConfigDisplay()
 #endif
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 60, 2 );
 
+#ifdef XODK
+    // The screen size is picked like the effects: "Resolution  < 720x480 >"
+    // (left, right or A: the next of the sizes this console offers), then
+    // Apply (the user's request; upstream: Current, Increase, Decrease).
+    widget_manager->addTextButtonWgt( WTOK_INCR_RES, 60, 7, "");
+    widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 1, 2 );
+    widget_manager->addTextButtonWgt( WTOK_APPLY_RES, 60, 7, _("Apply"));
+    showResolution();
+#else
     char msg [MAX_MESSAGE_LENGTH];
     //I18N: displays current resolution
     snprintf( msg, MAX_MESSAGE_LENGTH, _("Current: %dx%d"), m_curr_width, m_curr_height );
@@ -116,6 +125,7 @@ ConfigDisplay::ConfigDisplay()
 
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 1, 2 );
     widget_manager->addTextButtonWgt( WTOK_APPLY_RES, 60, 7, _("Apply "));
+#endif
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 1, 2 );
 
     widget_manager->addEmptyWgt( WTOK_CLEAR_BLACKLIST, 60, 7);
@@ -153,9 +163,32 @@ void ConfigDisplay::showNitroStyle()
 }
 
 //-----------------------------------------------------------------------------
+/** The size row ("< 720x480 >", "(now)" when it is the size in use) and the
+ *  Apply button ("Apply 720x480" when another size is picked). */
+void ConfigDisplay::showResolution()
+{
+    char msg[MAX_MESSAGE_LENGTH];
+    const int w = m_sizes[m_curr_res].first, h = m_sizes[m_curr_res].second;
+    const bool now = w == m_curr_width && h == m_curr_height;
+    snprintf(msg, MAX_MESSAGE_LENGTH, now ? "Resolution  < %dx%d >  (now)" : "Resolution  < %dx%d >", w, h);
+    widget_manager->setWgtText(WTOK_INCR_RES, msg);
+    if (now) snprintf(msg, MAX_MESSAGE_LENGTH, "%s", _("Apply"));
+    else     snprintf(msg, MAX_MESSAGE_LENGTH, _("Apply %dx%d"), w, h);
+    widget_manager->setWgtText(WTOK_APPLY_RES, msg);
+}
+
+//-----------------------------------------------------------------------------
 void ConfigDisplay::handle(GameAction ga, int value)
 {
     const int row = widget_manager->getSelectedWgt();
+    if (!value && row == WTOK_INCR_RES &&
+        (ga == GA_CURSOR_LEFT || ga == GA_CURSOR_RIGHT))
+    {
+        const int n = (int)m_sizes.size();
+        m_curr_res = (m_curr_res + (ga == GA_CURSOR_LEFT ? n - 1 : 1)) % n;
+        showResolution();
+        return;
+    }
     if (!value && (row == WTOK_NITRO || row == WTOK_SMOKE) &&
         (ga == GA_CURSOR_LEFT || ga == GA_CURSOR_RIGHT))
     {
@@ -219,6 +252,12 @@ void ConfigDisplay::select()
         main_loop->loadBackgroundImages();
         break;
     case WTOK_INCR_RES:
+#ifdef XODK
+        // A on the size row: the next size, round to the first.
+        m_curr_res = (m_curr_res + 1) % (int)m_sizes.size();
+        showResolution();
+        break;
+#endif
         {
             const int NUM_RES = (int)m_sizes.size();
             m_curr_res = std::min(NUM_RES - 1, m_curr_res + 1);

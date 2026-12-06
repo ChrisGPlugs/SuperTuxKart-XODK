@@ -46,6 +46,7 @@
 #ifdef XODK
 #include "xbox/xbox_platform.hpp"
 #include "xbox/merge_draws.hpp"
+#include "xbox/loading_screen.hpp"
 #endif
 
 const float Track::NOHIT           = -99999.9f;
@@ -839,6 +840,14 @@ void Track::draw2Dview (float x_offset, float y_offset) const
      *we have to draw the joints too, in order to fill small spaces
      *between lines
      */
+#ifndef XODK
+    // XODK: not drawn. The NV2A has no round points (XODK draws GL_POINT_SMOOTH
+    // points as squares), so a 2x2 square at every driveline point (up to 800
+    // a side) made the edges thick and blocky, like a railway track (the
+    // user). They showed for the race's first few seconds and then stopped
+    // being drawn (point state left by other drawing, not tracked down), so
+    // the map changed look as the race began. The smoothed lines alone join
+    // up and look the same throughout.
     glBegin ( GL_POINTS) ;
     for ( size_t i = 0 ; i < DRIVELINE_SIZE ; ++i )
     {
@@ -849,6 +858,7 @@ void Track::draw2Dview (float x_offset, float y_offset) const
 	      y_offset + ( m_right_driveline[i].getY() - m_driveline_min.getY() ) * m_scale_y ) ;
     }
     glEnd () ;
+#endif
 
 #ifdef XODK
     // The start/finish line: across the track where a lap is counted (the driveline's first point, where the distance
@@ -1152,6 +1162,7 @@ void Track::createPhysicsModel()
     // hardware crash 2).
     int collide = 0, zipper = 0;
     countTrackTriangles(m_model, &collide, &zipper);
+    XboxLoading::phase(0.62f, 0.80f);   // the race's loading bar (xbox_platform.cpp, logStage)
     printf("STK: track physics: %d triangles (%.1f MB of vertices), %d zipper triangles, free %.1f MB\n", collide,
            collide*3*sizeof(btVector3)/1048576.0, zipper, XboxPlatform::freeMegabytes());
     m_track_mesh->reserve(collide);

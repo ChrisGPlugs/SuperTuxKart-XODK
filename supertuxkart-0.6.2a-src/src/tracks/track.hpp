@@ -202,6 +202,15 @@ public:
             y_offset+(v[1]-m_driveline_min[1])*m_scale_y);
     }
 
+#ifdef XODK
+    /** Where a point of the track is on the minimap (glVtx without drawing). */
+    void               mapPoint          (sgVec2 v, float x_offset, float y_offset,
+                                          float *x, float *y) const
+    {
+        *x = x_offset+(v[0]-m_driveline_min[0])*m_scale_x;
+        *y = y_offset+(v[1]-m_driveline_min[1])*m_scale_y;
+    }
+#endif
     void  getAABB(Vec3 *min, Vec3 *max) const {*min=m_aabb_min; *max=m_aabb_max; }
 private:
     void  loadTrack                      (std::string filename);

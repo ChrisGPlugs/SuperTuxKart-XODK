@@ -26,6 +26,7 @@
 #include "ssgVertSplitter.h"
 
 static FILE *loader_fd ;
+static long  loader_size ;   /* XODK: the file's size, for ssgXodkLoadProgress */
 
 struct _ssgMaterial
 {
@@ -305,6 +306,8 @@ static int do_material ( char *s )
 
 static int do_object   ( char *  /* s */ )
 {
+  if ( ssgXodkLoadProgress != NULL && loader_size > 0 )
+    ssgXodkLoadProgress ( (float) ftell ( loader_fd ) / (float) loader_size ) ;
 /*
   int obj_type = search ( obj_type_tags, s ) ;  
 */
@@ -902,6 +905,10 @@ ssgEntity *ssgLoadAC ( const char *fname, const ssgLoaderOptions* options )
     ulSetError ( UL_WARNING, "ssgLoadAC: Failed to open '%s' for reading", filename ) ;
     return NULL ;
   }
+
+  fseek ( loader_fd, 0, SEEK_END ) ;
+  loader_size = ftell ( loader_fd ) ;
+  fseek ( loader_fd, 0, SEEK_SET ) ;
 
   char buffer [ 1024 ] ;
   int firsttime = TRUE ;

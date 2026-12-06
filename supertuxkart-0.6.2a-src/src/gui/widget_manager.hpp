@@ -303,6 +303,10 @@ public:
 
     //FIXME: maybe this should be setWgtRectColor ? and put after the other rect funcs?
     void setWgtColor(const int TOKEN, const GLfloat* const COLOR);
+#ifdef XODK
+    /** A widget's box after layout(), in the menus' coordinates (0, 0 at the bottom left); false if it is not there. */
+    bool getWgtRect(const int TOKEN, int *x, int *y, int *width, int *height) const;
+#endif
     void setWgtRoundCorners(const int TOKEN, const WidgetArea CORNERS);
     //The radius given is the percentage of the height or the width of the
     //widget, whatever is smaller; however, the maximum is 50% (the corner's
