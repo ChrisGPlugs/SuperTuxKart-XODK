@@ -145,7 +145,12 @@ CharSel::CharSel(int whichPlayer)
         widget_manager->addImgButtonWgt(WTOK_RACER0 + i, 8, HEIGHT,
                                         kp->getIconFile() );
         widget_manager->addTextButtonWgt(WTOK_NAME0+i, 30, HEIGHT, "");
+#ifdef XODK
+        // 1.5 times upstream's small font (27 against 18), the user's choice: easier to read on a TV.
+        widget_manager->setWgtTextSize(WTOK_NAME0+i, (WidgetFontSize)27);
+#else
         widget_manager->setWgtTextSize(WTOK_NAME0+i, WGT_FNT_SML);
+#endif
         widget_manager->breakLine();
     }
 

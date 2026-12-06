@@ -1178,6 +1178,11 @@ The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway 
   (1.6 MB with 100).
 - Marks checked in screenshots on xr591 behind a computer kart: dark, see-through, as before.
 
+## Larger names on the kart and track selection screens (2026-12-06)
+The user's choice, for reading on a TV (`gui/char_sel.cpp`, `gui/track_sel.cpp`, under XODK): kart names at 27 (1.5
+times upstream's small font, 18), track names at 22 (about 1.25 times). The longest, "mr. iceblock" and "Around the
+Lighthouse", fit their buttons (xemu screenshots, 640x480).
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
