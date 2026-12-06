@@ -15,6 +15,7 @@
 //  along with this program; if not, write to the Free Software
 //  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
+#include <cstring>
 #include "modes/linear_world.hpp"
 
 #include <algorithm>
@@ -431,6 +432,21 @@ KartIconDisplayInfo* LinearWorld::getKartsDisplayInfo(const RaceGUI* caller)
                 str[0]='+'; str[1]=0;
                 caller->TimeToString(timeBehind, str+1);
             }
+#ifdef XODK
+            // Shorter counters (the user): the minutes only once there are
+            // any, and the seconds' leading zero below 10 s ("+0:02:7" is
+            // "+2:7", "+1:02:7" stays), so they stay at their size and grow
+            // outwards only as the numbers do.
+            {
+                char *t = str+1;
+                if(t[0]=='0' && t[1]==':')
+                {
+                    memmove(t, t+2, strlen(t+2)+1);
+                    if(t[0]=='0' && t[1]>='0' && t[1]<='9')
+                        memmove(t, t+1, strlen(t+1)+1);
+                }
+            }
+#endif
             rank_info.time = str;
         }
         else

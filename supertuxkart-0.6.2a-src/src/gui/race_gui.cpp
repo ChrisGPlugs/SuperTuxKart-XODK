@@ -438,14 +438,9 @@ void RaceGUI::drawPlayerIcons (const KartIconDisplayInfo* info)
         y = user_config->m_height*7/8-20 - ( (position == -1 ? i : position-1)*(ICON_PLAYER_WIDTH+2));
 
         GLfloat COLOR[] = {info[i].r, info[i].g, info[i].b, 1.0f};
-#ifdef XODK
-        // The counters beside the icons (the time behind the leader, laps):
-        // two thirds of upstream's size at the user's request, centred on the
-        // icon's height as before.
-        const int COUNTER_SIZE = 20, COUNTER_Y = y + 9;
-#else
+        // (XODK: two thirds of this was too small, the user: upstream's size,
+        // shorter text instead: LinearWorld::getKartsDisplayInfo.)
         const int COUNTER_SIZE = 30, COUNTER_Y = y + 5;
-#endif
         font_race->PrintShadow(info[i].time.c_str(), COUNTER_SIZE, ICON_PLAYER_WIDTH+x, COUNTER_Y, COLOR);
         
         if(info[i].special_title.length() >0)
