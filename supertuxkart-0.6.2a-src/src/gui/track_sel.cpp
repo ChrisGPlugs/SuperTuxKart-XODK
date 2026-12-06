@@ -74,7 +74,13 @@ TrackSel::TrackSel()
     w->setPosition(WGT_DIR_FROM_RIGHT, arrows_x, NULL, WGT_DIR_UNDER_WIDGET, 0, prev_widget);
 
     w = widget_manager->addImgWgt(WTOK_IMG0, 35, 29, 0);
+#ifdef XODK
+    // The pictures a little higher, to make room under them for the track's
+    // credits, which at the screen's bottom were sometimes cut off (the user).
+    w->setPosition(WGT_DIR_FROM_LEFT, 0.1f, WGT_DIR_FROM_TOP, 0.1f);
+#else
     w->setPosition(WGT_DIR_FROM_LEFT, 0.1f, WGT_DIR_FROM_TOP, 0.2f);
+#endif
     prev_widget = w;
     w = widget_manager->addImgWgt(WTOK_IMG1, 35, 35, 0);
     w->setPosition(WGT_DIR_FROM_LEFT, 0.1f, NULL, WGT_DIR_UNDER_WIDGET,0, prev_widget);
@@ -89,7 +95,12 @@ TrackSel::TrackSel()
         widget_manager->setWgtText(WTOK_AUTHOR, track_manager->getTrack(i)->getDescription());
         w->resizeToText();
     }
+#ifdef XODK
+    // Just under the pictures and further left, clear of the screen's bottom.
+    w->setPosition(WGT_DIR_FROM_LEFT, 0.04f, NULL, WGT_DIR_UNDER_WIDGET, 0.02f, prev_widget);
+#else
     w->setPosition(WGT_DIR_FROM_LEFT, 0.1f, NULL, WGT_DIR_FROM_BOTTOM, 0.0f, prev_widget);
+#endif
 
     m_offset        = 0;
     switchGroup();
