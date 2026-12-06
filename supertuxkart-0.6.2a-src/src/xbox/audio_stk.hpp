@@ -13,6 +13,10 @@
 
 class SFXMixer : public SFXBase
 {
+public:
+    /** A kart's engine: the Sound menu's engine level sets its volume (XboxAudio::setEngine). */
+    void setEngine() { XboxAudio::setEngine(m_voice); }
+private:
     XboxAudio::Voice *m_voice;
     XboxAudio::Sound *m_sound;
     bool              m_positional;

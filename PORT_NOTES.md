@@ -1052,6 +1052,49 @@ Results (xemu, serial kernel):
   (OpenAL `AL_GAIN` 1 for the music; the effects at their own gains), so the port matched it.
 - At the user's request the music now plays at half its level (-6 dB, `MUSIC_LEVEL` in `xbox/audio_mixer.cpp`); STK's
   own fades and pitch changes still apply on top. The effects are unchanged. Not a gameplay change.
+- **Music volume in the Sound menu (2026-12-06, the user's design):** "Music volume < 5 >", 0 (off) to 10 (full),
+  left and right on the D-pad; it replaces "Turn off music". The mixer's music level is the volume / 10 (linear
+  gain; `XboxAudio::setMusicLevel`, applied to the music playing at once), 5 (0.5) by default. STK's own music
+  volume, a fixed 0.7, is full under XODK, so the menu alone sets the level. That 0.7 was skipped by the cross-fade
+  to a track's fast version (Caribbean, Boom boom boom, Penguin Party: the last lap 3 dB louder), which is gone too.
+  At 0 the music stops and "music" is saved off; from 0 up it starts again. Saved as `music-volume` (configs
+  without it: 5, or 0 if the music was off), also when the Sound menu is left (IGR).
+  - **Louder by default than before:** the music was 0.7 x 0.5 = 0.35; 5 is 0.5 (+3 dB). 3.5 would be the old level.
+  - xemu (`--xodk-log-audio-level`, the mix's peak a second, menu music): 5 → 0.52, 10 → 1.00 (full scale: with
+    effects on top it can clip), 1 → 0.10, off → 0 and the music stopped, back to 5 → 0.55 and the music played again.
+
+## The Sound menu's effects volume and engine level (2026-12-06, the user's design)
+- **Effects volume < 10 >**, 0 (off) to 10: a multiplier (volume / 10) on every effect's own `sfx.config` gain, engines
+  included (`XboxAudio::setEffectsLevel`). It replaces "Turn off sound effects": at 0 "sfx" is saved off. 10 by
+  default, today's mix. Each step plays the menu sound at the new level.
+- **Engine level < 5 >**, 0 to 10, a proportion of the effects volume: both engine sounds (small: Tux, Nolok, Evil Tux;
+  large: Gooey, Mozilla) play at effects / 10 x engine / 10 (`XboxAudio::setEngine` marks their voices; their
+  `sfx.config` gain, 0.4, is set aside). One level for both: they had the same gain. The user chose 5, a little
+  louder (+2 dB) than the old 0.4. Each step plays the small engine for a second (`SFXManager::newFlatSFX`: not
+  positional, at the listener).
+- Both apply at once to every voice, playing or not (the mixer keeps a set of all voices), so they could go in the
+  pause menu later. Saved as `effects-volume` (configs without it: 10, or 0 if "sfx" was off) and `engine-volume`,
+  also when the Sound menu is left. Upstream's own `sfx-volume` (a float nothing reads) is left as it was.
+- Not changed: the other effects' gains, positional roll-off, engine pitch.
+- xemu peaks (music off): menu sound at effects 10 / 9 / 5: 0.39 / 0.35 / 0.20; engine preview at effects x engine
+  5x5: 0.25, 5x10 and 10x5: 0.50, 10x9: 0.90; effects off: silent.
+
+**Defaults since the user's console test (2026-12-06): music 6, effects 9, engines 9** (their own settings after
+split-screen sound; engines at 0.9 x 0.9 = 0.81, twice the old 0.4). Configs without the settings get these too
+(music 0 or effects 0 if "music" or "sfx" was off). The numbers above are the levels as first built.
+
+## Split-screen sound: heard from the nearest player (2026-12-06, the user's choice)
+- **Why:** the user found the engines much louder with more than one player, the reason sfx.config's engines are
+  low. Upstream (`SFXManager::newSFX`) makes no sound positional with 2+ local players, since one listener cannot
+  be at several karts: every kart's engine, and every crash or explosion, plays at full gain wherever it is.
+- **Now (XODK):** sounds stay positional in split-screen. The mixer has a listener per player (each camera:
+  `XboxAudio::setNumListeners` from `Camera`, `setPlayerListener` from `Camera::update`), and each positional
+  sound is placed at its distance from the nearest player, straight ahead (no pan: one set of speakers serves every
+  player), with its roll-off as before. The sounds are re-placed once a frame, after the last camera. One player:
+  unchanged. Sound only; no gameplay change.
+- xemu, 4 players on lighthouse on autopilot (`-N --track lighthouse --xodk-players-4 --xodk-autopilot
+  --xodk-log-audio-level`, 4 karts, 234 s, music 5): before, the mix's peak was at full scale in 233 of 234 seconds;
+  now median 0.60 (10%: 0.41, 90%: 1.03), 31 seconds at full scale or above (the start and bunched karts).
 
 ## Console run with the HUD and load fixes (2026-12-05, `console-logs/stk-log-5-12-tracks2.txt`)
 | Race | fps | slowest second | frames over 33 ms | scene | HUD | draws a frame | free at `ready` |

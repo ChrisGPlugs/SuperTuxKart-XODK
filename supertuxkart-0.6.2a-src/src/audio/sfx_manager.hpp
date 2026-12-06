@@ -85,6 +85,10 @@ public:
     virtual                 ~SFXManager();
     bool                     sfxAllowed();
     SFXBase                 *newSFX(SFXType id);
+#ifdef XODK
+    /** As newSFX, but played at the listener whatever sfx.config says (the Sound menu's previews). */
+    SFXBase                 *newFlatSFX(SFXType id);
+#endif
     void                     deleteSFX(SFXBase *sfx);
     void                     pauseAll();
     void                     resumeAll();

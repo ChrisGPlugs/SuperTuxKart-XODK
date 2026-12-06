@@ -33,6 +33,14 @@ namespace XboxAudio
     void   resume(Voice *voice);                // a paused voice goes on, a stopped one starts again
     Status status(Voice *voice);
     void   setGain(Voice *voice, float gain);
+    /** The music's level against the effects (0-1; the Sound menu's music volume / 10), for every music voice. */
+    void   setMusicLevel(float level);
+    /** The effects' level (the Sound menu's effects volume / 10) and the engines' (engine level / 10, a proportion
+     *  of the effects' level), for every voice. */
+    void   setEffectsLevel(float level);
+    void   setEngineLevel(float level);
+    /** A kart engine's voice: played at the effects' level x the engine level, its own gain set aside. */
+    void   setEngine(Voice *voice);
     void   setPitch(Voice *voice, float ratio); // speed and pitch together, as OpenAL's AL_PITCH
 
     /** A positional voice: its position in the world and OpenAL's roll-off factor (inverse distance, clamped,
@@ -41,6 +49,10 @@ namespace XboxAudio
     void   setPosition(Voice *voice, float x, float y, float z);
     /** The listener (the camera): position and forward direction, Z up as in STK. */
     void   setListener(float x, float y, float z, float front_x, float front_y, float front_z);
+    /** Split-screen: the number of players' listeners (1: setListener's alone), and each player's camera. A
+     *  positional sound is then heard from the nearest player, by its distance alone (no pan). */
+    void   setNumListeners(int count);
+    void   setPlayerListener(int index, float x, float y, float z);
 
     /** Test builds: the loudest sample of the final mix since the last call (0 to 1), from SDL_mixer's post-mix
      *  callback, which the first call installs. */

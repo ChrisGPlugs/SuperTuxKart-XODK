@@ -26,6 +26,7 @@ struct Voice
     float      gain;
     float      pitch;
     bool       music;
+    bool       engine;    // a kart's engine: the Sound menu's engine level instead of the effect's own gain
     bool       looping;
     bool       started;
     bool       positional;
@@ -35,20 +36,62 @@ struct Voice
 
 namespace
 {
-    // The music's level against the sound effects: half (-6 dB). Upstream plays both at full gain; on the console
-    // the user found the music much louder than the effects (PORT_NOTES.md, the music's level).
-    const float MUSIC_LEVEL = 0.5f;
+    // The music's level against the sound effects, from the Sound menu's music volume (0-10: 0 to 1, linear gain);
+    // 5, half (-6 dB), unless changed. Upstream plays both at full gain; on the console the user found the music
+    // much louder than the effects (PORT_NOTES.md, the music's level).
+    float g_music_level = 0.6f;
+    // The effects' level (the Sound menu's effects volume / 10, 0.9 by default) and the engines' level against it
+    // (engine level / 10, 0.9 by default; it replaces sfx.config's 0.4 for the two engine sounds).
+    float g_effects_level = 0.9f;
+    float g_engine_level  = 0.9f;
+    std::set<Voice*> g_voices;  // every voice, for a level change while they play
+
+    /** What the Sound menu's levels make of a voice's own gain. */
+    float levelOf(const Voice *voice)
+    {
+        if (voice->music) return g_music_level;
+        return voice->engine ? g_effects_level * g_engine_level : g_effects_level;
+    }
+
+    void applyGain(Voice *voice)
+    {
+        if (voice->track) MIX_SetTrackGain(voice->track, voice->gain * levelOf(voice));
+    }
 
     MIX_Mixer       *g_mixer = NULL;
     std::set<Voice*> g_positional;
     float            g_listener[3]  = {0, 0, 0};
     float            g_front[3]     = {0, 1, 0};
+    // Split-screen: a listener per player (their camera), and a sound is heard from the nearest of them,
+    // without panning (one set of speakers serves every player). 1: the single listener above.
+    const int        MAX_LISTENERS = 4;
+    int              g_num_listeners = 1;
+    float            g_listeners[MAX_LISTENERS][3] = {};
 
     /** Gives the mixer the voice's position relative to the listener. SDL_mixer's listener is at the origin, looking
      *  down -Z with +Y up, and attenuates as OpenAL's default model with roll-off 1; STK's sounds have their own
      *  roll-off, so the distance is scaled to the one that gives OpenAL's gain for it, in the same direction. */
     void place(Voice *voice)
     {
+        if (g_num_listeners > 1)
+        {
+            // The nearest player's distance, straight ahead: SDL_mixer's distance gain without a pan.
+            float nearest = -1;
+            for (int i = 0; i < g_num_listeners; i++)
+            {
+                float dx = voice->position[0] - g_listeners[i][0], dy = voice->position[1] - g_listeners[i][1],
+                      dz = voice->position[2] - g_listeners[i][2];
+                float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+                if (nearest < 0 || distance < nearest) nearest = distance;
+            }
+            float clamped = nearest < 1.0f ? 1.0f : nearest;
+            MIX_Point3D point;
+            point.x = 0;
+            point.y = 0;
+            point.z = -(1.0f + voice->rolloff * (clamped - 1.0f));
+            if (voice->track) MIX_SetTrack3DPosition(voice->track, &point);
+            return;
+        }
         float d[3] = {voice->position[0] - g_listener[0], voice->position[1] - g_listener[1],
                       voice->position[2] - g_listener[2]};
         // STK's world has Z up: the listener's frame is front, right (front x up) and up.
@@ -86,7 +129,7 @@ namespace
         voice->track = MIX_CreateTrack(g_mixer);
         if (!voice->track) return false;
         MIX_SetTrackAudio(voice->track, voice->audio);
-        MIX_SetTrackGain(voice->track, voice->music ? voice->gain * MUSIC_LEVEL : voice->gain);
+        applyGain(voice);
         MIX_SetTrackFrequencyRatio(voice->track, voice->pitch);
         if (voice->positional) place(voice);
         return true;
@@ -154,6 +197,8 @@ static Voice *makeVoice(bool music)
     if (!g_mixer) return NULL;
     Voice *voice = new Voice();
     voice->music   = music;
+    voice->engine  = false;
+    g_voices.insert(voice);
     voice->rolloff = 1.0f;
     voice->gain    = 1.0f;
     voice->pitch   = 1.0f;
@@ -185,14 +230,37 @@ Voice *newMusicVoice(const char *path)
         else SDL_CloseIO(io);
         return NULL;
     }
-    MIX_SetTrackGain(voice->track, MUSIC_LEVEL);
+    applyGain(voice);
     return voice;
 }   // newMusicVoice
+
+static float clampLevel(float level)
+{
+    return level < 0 ? 0 : (level > 1 ? 1 : level);
+}
+
+static void applyAll()
+{
+    for (Voice *voice : g_voices) applyGain(voice);
+}
+
+void setMusicLevel(float level)   { g_music_level   = clampLevel(level); applyAll(); }
+void setEffectsLevel(float level) { g_effects_level = clampLevel(level); applyAll(); }
+void setEngineLevel(float level)  { g_engine_level  = clampLevel(level); applyAll(); }
+
+void setEngine(Voice *voice)
+{
+    if (!voice) return;
+    voice->engine = true;
+    voice->gain   = 1.0f;   // the engine level is the whole of it
+    applyGain(voice);
+}   // setEngine
 
 void deleteVoice(Voice *voice)
 {
     if (!voice) return;
     g_positional.erase(voice);
+    g_voices.erase(voice);
     if (voice->track) MIX_DestroyTrack(voice->track);
     delete voice;
 }   // deleteVoice
@@ -246,7 +314,7 @@ void setGain(Voice *voice, float gain)
 {
     if (!voice) return;
     voice->gain = gain < 0 ? 0 : gain;
-    if (voice->track) MIX_SetTrackGain(voice->track, voice->music ? voice->gain * MUSIC_LEVEL : voice->gain);
+    applyGain(voice);
 }   // setGain
 
 void setPitch(Voice *voice, float ratio)
@@ -291,6 +359,23 @@ void setListener(float x, float y, float z, float front_x, float front_y, float 
     for (Voice *voice : g_positional)
         place(voice);
 }   // setListener
+
+void setNumListeners(int count)
+{
+    g_num_listeners = count < 1 ? 1 : (count > MAX_LISTENERS ? MAX_LISTENERS : count);
+}   // setNumListeners
+
+void setPlayerListener(int index, float x, float y, float z)
+{
+    if (index < 0 || index >= g_num_listeners) return;
+    g_listeners[index][0] = x;
+    g_listeners[index][1] = y;
+    g_listeners[index][2] = z;
+    // The cameras move one after another each frame: the sounds are placed once, after the last.
+    if (index == g_num_listeners - 1)
+        for (Voice *voice : g_positional)
+            place(voice);
+}   // setPlayerListener
 
 namespace
 {
