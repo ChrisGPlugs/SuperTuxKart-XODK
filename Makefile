@@ -7,6 +7,8 @@ XODK_SDK ?= $(XODK_WS)/sdk/current/xodk
 XODK_TITLE := SuperTuxKart
 XODK_TITLE_ID := 53544B06
 XODK_EXCEPTIONS := yes
+# 720p and 720x480 are offered on 128 MB consoles only (PORT_NOTES.md, 720p): the XBE must not ask for the 64 MB limit.
+XODK_MEMORY_128MB := yes
 
 STK := supertuxkart-0.6.2a-src/src
 PLIB := third_party/plib
@@ -55,13 +57,6 @@ stage-data:
 all: stage-data
 $(ISO): stage-data
 
-# 720p is offered on 128 MB consoles only (PORT_NOTES.md, 720p): the XBE must not ask for the 64 MB limit, which XODK's
-# cxbe always sets.
-.PHONY: xbe-128mb
-xbe-128mb: $(XBOX_DIR)/default.xbe
-	@python3 -I tools/xbe_allow_128mb.py $<
-all: xbe-128mb
-$(ISO): xbe-128mb
 
 STK_ARGS_HEADER := $(CURDIR)/build/generated/stk_args.h
 .PHONY: stk-args-header

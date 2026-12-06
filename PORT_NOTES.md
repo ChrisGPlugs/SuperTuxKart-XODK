@@ -44,7 +44,7 @@ Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept c
 | GLUT | Not in the pre-read. `HAVE_GLUT` adds an optional physics debug view; it stays off. |
 | Minimum system | The upstream README asks for **128 MB of RAM** and a 450 MHz CPU. That is twice the Xbox's memory: see the memory budget. |
 
-## XODK facts, checked against `sdk/current` (v0.1.7)
+## XODK facts, checked against `sdk/current` (v0.1.7; the port moved to v0.1.10 on 2026-12-06, below)
 
 | Question | Answer (and where it comes from) |
 |---|---|
@@ -1089,10 +1089,10 @@ tests below; not yet run on a console.
   menus' stencil. lighthouse fitted every way.
 - **On 128 MB** tuxtollway at 720p, 32-bit: 60.5 MB free after loading, the race ran through (xemu, about 57 fps,
   which says nothing about the console: the GPU fills 2.25 times the pixels).
-- **The XBE's 64 MB flag.** XODK's cxbe always sets the header's "limit to 64 MB" init flag (bit 4 at 0x124); with it,
-  the kernel keeps the title to 64 MB on a 128 MB console (OXOS's title loader checks it, as the stock kernel does).
-  `tools/xbe_allow_128mb.py` clears it after the XBE is made (the Makefile's `xbe-128mb` step, before `make iso`).
-  A 64 MB console is not affected. Worth an XODK option.
+- **The XBE's 64 MB flag.** XODK's cxbe set the header's "limit to 64 MB" init flag (bit 4 at 0x124) on every XBE
+  up to v0.1.9; with it, the kernel keeps the title to 64 MB on a 128 MB console (OXOS's title loader checks it, as
+  the stock kernel does). A script cleared it after each build until XODK v0.1.10 added the option, which the Makefile
+  now sets (`XODK_MEMORY_128MB := yes`; GPU memory stays in the first 64 MB). A 64 MB console is not affected.
 - **Which sizes the game offers** (`xbox/sdl12_compat.cpp`, `SDL_ListModes`): 640x480 always; 1280x720 when the console
   has more than 64 MB (`xodk::runtime::memory::GetTotalMemoryBytes`) and its video settings and AV pack allow 720p (XODK
   lists the modes they allow); 720x480 the same way (widescreen section below). 1080i is left out. A saved size the console does not offer (the
@@ -1209,20 +1209,34 @@ level and blurs into the road: the PC version does the same. The port had not ch
 - **Cost:** more texture reads on the GPU (`PERFORMANCE.md`). The console frame is CPU-bound on this track (scene
   8.3 ms, swap 2.9 ms, 60 fps before the change), so it may not show. **Console: not measured yet.**
 
+## XODK v0.1.10 (2026-12-06)
+The port moved from XODK v0.1.7 to v0.1.10 (`sdk/current`; v0.1.7 is kept beside it). What it changed here:
+- `XODK_MEMORY_128MB := yes` in the Makefile replaces `tools/xbe_allow_128mb.py` (removed); the XBE's init flags are
+  0x1 (no 64 MB limit).
+- Nothing else in the port changed. Point sprites for particles (`GL_ARB_point_sprite`) are new and not used yet: a
+  candidate for the CPU-bound seconds with many translucent draws (smoke, nitro).
+- **Checked in xemu:** a clean build; the loading stages' memory is the same as v0.1.7 to the tenth of a MB; 3 laps of
+  tuxtollway on 64 MB (4.4 MB free at the start, 3.7 MB lowest, 58 fps); 128 MB: 120 MB free at boot, a 720p race on
+  tuxtollway with 59.7 MB free at the start; menus, selection screens and a race in screenshots. A race whose karts
+  included hexley2, elephpant and wilber2 (the three 1024x1024 skins) started with 2.0 MB free and ran out of memory:
+  the open tuxtollway memory problem, as on v0.1.7. **Console: not run yet.**
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
   with no path, which lists the whole title folder (`.git` and data included) on every make. A file there with a `:`
-  in its name (a log saved as `stk-log-4-12-9:55.txt`) stops every build with `*** multiple target patterns`. Worth
-  an XODK fix; until then, no colons in file names in the title folder.
+  in its name (a log saved as `stk-log-4-12-9:55.txt`) stopped every build with `*** multiple target patterns`. Fixed
+  in XODK v0.1.8 (#2).
 - `WIN32` is predefined, so every `#ifdef WIN32` in 2009 code is taken, including `<windows.h>` includes.
-- cxbe always sets the XBE's "limit to 64 MB" flag, so a title never gets a 128 MB console's upper half (720p above).
+- cxbe set the XBE's "limit to 64 MB" flag on every XBE up to v0.1.9, so a title never got a 128 MB console's upper
+  half (720p above). v0.1.10 added `XODK_MEMORY_128MB := yes` (#3).
 - The video mode cannot change while the GPU shows frames (`SDL_SetWindowSize` then fails with "destroy the renderer
-  first"; through SDL 1.2's `SDL_SetVideoMode` the failure went unseen).
+  first"; through SDL 1.2's `SDL_SetVideoMode` the failure went unseen). v0.1.10: `SDL_SyncWindow` reports it (#4);
+  the port still restarts the title for a new size.
 - `_XBOX` is predefined too: 2008-era code (Bullet) reads it as the Xbox 360 and includes `ppcintrinsics.h`.
-- **SDK gap (v0.1.7): `opendir`, `readdir` and `closedir` are declared in `<dirent.h>` but not in any library.** Use
+- **SDK gap (v0.1.7, still in v0.1.10): `opendir`, `readdir` and `closedir` are declared in `<dirent.h>` but not in any library.** Use
   `_findfirst` (`<io.h>`) or `std::filesystem`. Worth an issue upstream.
-- **SDK gap (v0.1.7): `<GL/gl.h>` declares functions that libxodk does not define:** `glPushAttrib`, `glPopAttrib`,
+- **SDK gap (v0.1.7, still in v0.1.10): `<GL/gl.h>` declares functions that libxodk does not define:** `glPushAttrib`, `glPopAttrib`,
   `glPushClientAttrib`, `glPopClientAttrib`, `glBitmap`, `glPushName`, `glPopName`, `glLoadName` (and maybe more: these
   are the ones STK and PLIB reach). Worth an issue upstream.
 - SDL3's headers define macros under SDL 1.2's names (`SDLK_UP`, `SDL_INIT_VIDEO`; `SDL_oldnames.h` turns old
