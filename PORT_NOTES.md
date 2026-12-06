@@ -1365,6 +1365,11 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
     are cut the same way but rise faster).
   Drawn over what is behind it as before (smoke does not glow). At most 200 particles a kart as before; with three
   times the emission there are more on screen while skidding: watch the fill rate in split-screen.
+  - **Thinner, and fading with distance** (the user: "too thick, particularly when seeing the cars in the distance
+    emanating a lot of smoke"): 1.5x upstream's emission instead of 3x, 0.2 opaque at most instead of 0.3, and
+    faded out between 10 m and 40 m from the camera (`ParticleSystem::setDistanceFade`: each particle's depth from
+    the view's modelview matrix, per view, so split-screen fades each view on its own; past 40 m a particle is not
+    drawn at all). A far kart's trail packs many particles into few pixels, where they piled up into a blob.
 - Test options `--xodk-nitro-modern` and `--xodk-smoke-modern` (test builds): Modern as if set in the menu.
 - xemu (lighthouse, `--xodk-particles-on`): Modern is a bright cyan-white jet behind the kart; Classic a looser blue
   cloud. The menu row fits under "Next background".

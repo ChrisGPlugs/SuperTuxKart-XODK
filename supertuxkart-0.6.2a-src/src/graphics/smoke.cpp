@@ -35,7 +35,9 @@
 // fade in then out. Drawn over what is behind them as before (smoke does not
 // glow). Looks only.
 static const float MODERN_SMOKE_LIFE = 0.9f;
-static const float MODERN_SMOKE_RATE = 3.0f;   // x the classic emission
+static const float MODERN_SMOKE_RATE = 1.5f;   // x the classic emission (3 was too thick)
+static const float MODERN_SMOKE_FADE_NEAR = 10.0f;   // m from the camera: fading out from here
+static const float MODERN_SMOKE_FADE_FAR  = 40.0f;   // gone from here
 
 /** A 32x32 white dot whose alpha falls smoothly from the centre to nothing at
  *  the edge; made once, the first time a modern smoke is drawn, and kept. */
@@ -112,6 +114,7 @@ void Smoke::update(float t)
     if (user_config->getSmokeStyle() == UserConfig::NITRO_MODERN)
     {
         setTextureOverride(softDot());
+        setDistanceFade(MODERN_SMOKE_FADE_NEAR, MODERN_SMOKE_FADE_FAR);
         const float rate = getCreationRate();   // the kart sets it each frame
         setCreationRate(rate * MODERN_SMOKE_RATE);
         ParticleSystem::update(t);
@@ -119,6 +122,7 @@ void Smoke::update(float t)
         return;
     }
     setTextureOverride(0);
+    setDistanceFade(0, 0);
 #endif
     ParticleSystem::update(t);
 }   // update
@@ -186,7 +190,7 @@ void Smoke::particle_update(float delta, int,
         if (t < 0) t = 0;
         if (t > 1) t = 1;
         const float alpha = t < 0.1f ? t / 0.1f : (1.0f - t) / 0.9f;
-        particle->m_col[3] = 0.3f * alpha;
+        particle->m_col[3] = 0.2f * alpha;
         const float grey = 0.75f + 0.2f * t;
         particle->m_col[0] = particle->m_col[1] = particle->m_col[2] = grey;
         particle->m_size  += delta * 0.8f;

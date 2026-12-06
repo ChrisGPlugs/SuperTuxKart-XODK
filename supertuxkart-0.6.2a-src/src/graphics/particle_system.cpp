@@ -65,6 +65,8 @@ ParticleSystem::ParticleSystem ( int num, float create_rate, int ttf, float sz)
 #ifdef XODK
     m_additive     = false;
     m_texture      = 0;
+    m_fade_near    = 0;
+    m_fade_far     = 0;
 #endif
 
     bsphere.setRadius(100);  // a better value is computed in update
@@ -130,11 +132,28 @@ void ParticleSystem::draw_geometry ()
 {
     int j = 0 ;
     float size_sum = 0 ;
+    // A distance fade (setDistanceFade) needs each particle's distance from
+    // this view's camera: the depth from the modelview matrix (per view, so
+    // split-screen fades each view on its own).
+    GLfloat modelview[16] ;
+    const bool fade = m_fade_far > m_fade_near ;
+    if ( fade ) glGetFloatv ( GL_MODELVIEW_MATRIX, modelview ) ;
     for ( int i = 0 ; i < m_num_particles ; i++ )
     {
         if ( m_particles[i].m_time_to_live <= 0.0f )
             continue ;
         sgCopyVec4 ( getColour ( j ), m_particles[i].m_col ) ;
+        if ( fade )
+        {
+            const float *p = m_particles[i].m_pos ;
+            const float d = -( modelview[2]*p[0] + modelview[6]*p[1] + modelview[10]*p[2] + modelview[14] ) ;
+            if ( d > m_fade_near )
+            {
+                float f = 1.0f - ( d - m_fade_near ) / ( m_fade_far - m_fade_near ) ;
+                if ( f <= 0.0f ) continue ;   // too far to show: not drawn at all
+                getColour ( j ) [ 3 ] *= f ;
+            }
+        }
         sgCopyVec3 ( getVertex ( j ), m_particles[i].m_pos ) ;
         size_sum += m_particles[i].m_size ;
         j++ ;
