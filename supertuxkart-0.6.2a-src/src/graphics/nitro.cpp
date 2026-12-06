@@ -76,6 +76,8 @@ void Nitro::update(float t)
 // The modern nitro (Display Settings, PORT_NOTES.md): a jet from the back of
 // the kart that glows (drawn adding light), its particles white-hot at birth,
 // then cyan, blue and violet as they fade. Looks only: the boost is the same.
+// (Toned down at the user's request: pale cyan at birth, not white, and 0.65
+// opaque at most, not 0.9.)
 static const float MODERN_LIFE = 0.45f;
 
 static void modernCreate(Kart *kart, Particle *p)
@@ -92,7 +94,7 @@ static void modernCreate(Kart *kart, Particle *p)
     sgCopyVec3(p->m_pos, xyz.toFloat());
     sgCopyVec3(p->m_vel, vel.toFloat());
     sgSetVec3(p->m_acc, 0, 0, 0.5f);
-    sgSetVec4(p->m_col, 1, 1, 1, 1);
+    sgSetVec4(p->m_col, 0.6f, 0.95f, 1.0f, 0.65f);
     p->m_size         = 0.5f;
     p->m_time_to_live = MODERN_LIFE * (0.8f + (rand() % 40) * 0.01f);
     p->m_user_data    = (void*)1;   // made modern: keeps its colours if the setting changes
@@ -104,15 +106,15 @@ static void modernUpdate(float delta, Particle *p)
     float t = 1.0f - p->m_time_to_live / MODERN_LIFE;
     if (t < 0) t = 0;
     if (t > 1) t = 1;
-    // white -> cyan -> blue -> violet
-    static const float RAMP[4][3] = { {1.0f, 1.0f, 1.0f}, {0.35f, 0.9f, 1.0f},
+    // pale cyan -> cyan -> blue -> violet
+    static const float RAMP[4][3] = { {0.6f, 0.95f, 1.0f}, {0.3f, 0.8f, 1.0f},
                                       {0.2f, 0.4f, 1.0f}, {0.55f, 0.2f, 0.9f} };
     const float x = t * 3.0f;
     const int   i = x >= 3.0f ? 2 : (int)x;
     const float f = x - i;
     for (int c = 0; c < 3; c++)
         p->m_col[c] = RAMP[i][c] + (RAMP[i + 1][c] - RAMP[i][c]) * f;
-    p->m_col[3] = 0.9f * (1.0f - t);
+    p->m_col[3] = 0.65f * (1.0f - t);
     p->m_size  += delta * 1.2f;   // the flame widens as it goes
 }   // modernUpdate
 #endif

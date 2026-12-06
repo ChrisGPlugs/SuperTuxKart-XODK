@@ -106,6 +106,7 @@ void UserConfig::setDefaults()
     m_effects_volume    = 9;
     m_engine_volume     = 9;
     m_nitro_style       = NITRO_CLASSIC;
+    m_smoke_style       = NITRO_CLASSIC;
 #endif
     m_music             = UC_ENABLE;
     m_graphical_effects = true;
@@ -547,6 +548,8 @@ void UserConfig::loadConfig(const std::string& filename)
         // The nitro effect (Display Settings): 0 classic, 1 modern.
         lisp->get("nitro-style",      m_nitro_style);
         if (m_nitro_style != NITRO_MODERN) m_nitro_style = NITRO_CLASSIC;
+        lisp->get("smoke-style",      m_smoke_style);
+        if (m_smoke_style != NITRO_MODERN) m_smoke_style = NITRO_CLASSIC;
 #endif
         lisp->get("graphical-effects",m_graphical_effects);
         lisp->get("displayFPS",       m_display_fps);
@@ -896,6 +899,8 @@ void UserConfig::saveConfig(const std::string& filename)
         writer->write("engine-volume\t", m_engine_volume);
         writer->writeComment("nitro effect: 0 classic, 1 modern (glow, colours, a jet from the back)");
         writer->write("nitro-style\t", m_nitro_style);
+        writer->writeComment("skid smoke: 0 classic, 1 modern (trails, rises, grows and fades in and out)");
+        writer->write("smoke-style\t", m_smoke_style);
 #endif
         writer->write("music\t", !(m_music==UC_DISABLE));
         writer->write("graphical-effects\t", m_graphical_effects);

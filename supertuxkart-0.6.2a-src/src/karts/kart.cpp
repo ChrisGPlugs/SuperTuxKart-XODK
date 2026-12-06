@@ -1081,6 +1081,9 @@ void Kart::updateGraphics(const Vec3& off_xyz,  const Vec3& off_hpr)
     // --xodk-nitro-modern: the modern nitro effect, as if set in Display Settings.
     static const bool nitro_modern = XboxPlatform::testFlag("nitro-modern");
     if(nitro_modern) user_config->setNitroStyle(UserConfig::NITRO_MODERN);
+    // --xodk-smoke-modern: the modern skid smoke likewise.
+    static const bool smoke_modern = XboxPlatform::testFlag("smoke-modern");
+    if(smoke_modern) user_config->setSmokeStyle(UserConfig::NITRO_MODERN);
     if(particles_on)
     {
         if(m_smoke_system) m_smoke_system->setCreationRate(25.0f);

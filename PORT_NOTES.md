@@ -1338,7 +1338,7 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   wilber2 hexley2), finished: 58.6 fps (10%: 53.8), scene 6.6 ms, lowest free 7.5 MB, no errors. The frame rate is as
   before on this track (58.5-58.7): the particles were never a large part of the frame.
 
-## Nitro effect: Classic or Modern (2026-12-06, the user's request)
+## Nitro and smoke effects: Classic or Modern (2026-12-06, the user's request)
 - **Display Settings** has "Nitro effect  < Classic >" (left, right or A switch it; saved as `nitro-style`, also
   when the menu is left). Classic, the default for now, is upstream's nitro (on point sprites, above). Modern
   (`graphics/nitro.cpp`, `modernCreate`/`modernUpdate`):
@@ -1350,7 +1350,15 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   - **colour over life:** white, cyan, blue, violet, fading; 0.36-0.54 s; the flame widens as it goes.
   Same texture, same emission rate (5 x speed a second), same 200 particles at most. Looks only: the boost is
   unchanged. The setting is read as particles are made, so switching mid-race (pause menu, Options) shows at once.
-- Test option `--xodk-nitro-modern` (test builds): Modern as if set in the menu.
+  - **Toned down** after the user's console test ("a little too bright with a bit too much white"): pale cyan at
+    birth (0.6, 0.95, 1) instead of white, and 0.65 opaque at most instead of 0.9.
+- **Smoke effect  < Classic >**, the row under it (saved as `smoke-style`): Modern skid smoke (`graphics/smoke.cpp`)
+  starts at the back wheels' contact points as upstream, at a third of the kart's velocity with a little spread and
+  0.4-1 m/s up (rising faster as it goes), so it is left behind and climbs; it fades in over the first 15% of its
+  0.56-0.84 s, then out, 0.55 opaque at most, grey lightening as it thins, and grows from 0.35-0.65 by 1.1 a second.
+  Drawn over what is behind it as before (smoke does not glow). Same texture, emission and 200 particles at most;
+  living longer, there are more puffs at once: watch the fill rate in split-screen.
+- Test options `--xodk-nitro-modern` and `--xodk-smoke-modern` (test builds): Modern as if set in the menu.
 - xemu (lighthouse, `--xodk-particles-on`): Modern is a bright cyan-white jet behind the kart; Classic a looser blue
   cloud. The menu row fits under "Next background".
 
