@@ -1314,6 +1314,24 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   At 640x480 earlier: tuxtollway 1 player 58.6 fps and 9.2 MB (`stk-log-6-12-sound.txt`, other karts); 4 players
   32-41 fps (lighter karts, before the sound changes). So 720x480 costs no clear frame rate on tuxtollway; the 4
   largest karts in 4-player split-screen are the lowest memory seen at 720x480, 5.9 MB.
+## Smoke and nitro as point sprites (2026-12-06, the user's request)
+- **What:** XODK v0.1.10 has point sprites (ARB_point_sprite, ARB_point_parameters; its `gl_particles` sample).
+  STK's `ParticleSystem` (both the skid smoke and the nitro) drew each particle as a camera-facing quad: four
+  corners worked out on the CPU each frame, GL_QUADS. Under XODK each particle is now one point
+  (`ParticleSystem::draw_geometry`): one GL_POINTS draw from the positions and colours, the particle texture run
+  across each point by `GL_COORD_REPLACE` on unit 0, the same blending, lighting and no depth writes as before.
+- **Size:** a quad was `m_size` x the particle's size wide in the world; a point is that width x the focal length /
+  its distance, in pixels (`GL_POINT_DISTANCE_ATTENUATION` with c alone; the focal length from the view's
+  projection and viewport, so 720x480, 720p and split-screen views keep it). One size a draw: the live particles'
+  average (a particle shrinks 8% (smoke) to 16% (nitro) over its life). The NV2A draws points up to 63 pixels, so
+  particles nearer than that stay 63: the nitro just behind the player's kart is a little narrower than its quads.
+- **Memory:** the arrays hold one vertex a particle, not four: about 29 KB less a particle system, 2 a kart (about
+  230 KB with 4 karts).
+- **Test option** `--xodk-particles-on` (test builds): every kart makes smoke and nitro all the time, for pictures.
+  Looks only.
+- xemu, lighthouse on autopilot with the option, quads against sprites: the same blue nitro flames and white smoke
+  puffs at about the same size; the nearest nitro a little narrower. GPU work: the console decides (the NV2A, not
+  xemu).
 
 ## Skid marks ran a long race out of memory (fixed, 2026-12-06)
 The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway ended in `std::bad_alloc` after about

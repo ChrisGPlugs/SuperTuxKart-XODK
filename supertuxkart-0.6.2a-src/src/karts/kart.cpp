@@ -1074,6 +1074,16 @@ void Kart::updateGraphics(const Vec3& off_xyz,  const Vec3& off_hpr)
     if(m_nitro)
         m_nitro->setCreationRate(m_controls.m_nitro && m_collected_energy>0
                                  ? getSpeed()*5.0f : 0);
+#ifdef XODK
+    // Test builds (STK_ARGS=--xodk-particles-on): every kart makes smoke and
+    // nitro all the time, for pictures of the particles. Looks only.
+    static const bool particles_on = XboxPlatform::testFlag("particles-on");
+    if(particles_on)
+    {
+        if(m_smoke_system) m_smoke_system->setCreationRate(25.0f);
+        if(m_nitro)        m_nitro->setCreationRate(getSpeed()*5.0f);
+    }
+#endif
 
     float speed_ratio    = getSpeed()/getMaxSpeed();
     float offset_heading = getSteerPercent()*m_kart_properties->getSkidVisual()

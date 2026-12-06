@@ -25,6 +25,9 @@
 #include <algorithm>
 #include "scene.hpp"
 #include "utils/vec3.hpp"
+#ifdef XODK
+#  include <GL/glext.h>
+#endif
 
 // Fix (unconditional, as for the other upstream bugs): the arrays were made from memory given to them (new sgVec3[]),
 // which PLIB's arrays do not own and never free, so every particle system (2 a kart, each race) leaked its arrays.
@@ -36,12 +39,20 @@ template <class Array> static Array *fullArray(int n)
     return array;
 }
 
+#ifdef XODK
+// Point sprites (ARB_point_sprite, ARB_point_parameters): a particle is one
+// point, not a quad of four corners, so the arrays hold one vertex and one
+// colour a particle (draw_geometry).
+#  define VERTS_A_PARTICLE 1
+#else
+#  define VERTS_A_PARTICLE 4
+#endif
 ParticleSystem::ParticleSystem ( int num, float create_rate, int ttf, float sz)
-        : ssgVtxTable(GL_QUADS,
-                      fullArray<ssgVertexArray>  (num*4),
-                      fullArray<ssgNormalArray>  (num*4),
-                      fullArray<ssgTexCoordArray>(num*4),
-                      fullArray<ssgColourArray>  (num*4)
+        : ssgVtxTable(VERTS_A_PARTICLE == 1 ? GL_POINTS : GL_QUADS,
+                      fullArray<ssgVertexArray>  (num*VERTS_A_PARTICLE),
+                      fullArray<ssgNormalArray>  (num*VERTS_A_PARTICLE),
+                      fullArray<ssgTexCoordArray>(num*VERTS_A_PARTICLE),
+                      fullArray<ssgColourArray>  (num*VERTS_A_PARTICLE)
                      )
 {
 #ifdef DEBUG
@@ -56,7 +67,7 @@ ParticleSystem::ParticleSystem ( int num, float create_rate, int ttf, float sz)
     bsphere.setCenter(0, 0, 0);
 
     m_num_particles = num ;
-    m_num_verts     = num * 4 ;
+    m_num_verts     = num * VERTS_A_PARTICLE ;
 
     m_particles = new Particle[num];
 
@@ -69,6 +80,7 @@ ParticleSystem::ParticleSystem ( int num, float create_rate, int ttf, float sz)
         sgZeroVec3(getVertex(i)             );
   }
 
+#ifndef XODK
   for ( i = 0 ; i < m_num_particles ; i++ )
   {
     sgSetVec2(getTexCoord(i*4+0), 0, 0 );
@@ -76,6 +88,7 @@ ParticleSystem::ParticleSystem ( int num, float create_rate, int ttf, float sz)
     sgSetVec2(getTexCoord(i*4+2), 1, 1 );
     sgSetVec2(getTexCoord(i*4+3), 0, 1 );
   }
+#endif
 
   m_num_active = 0 ;
   scene->add(this);
@@ -101,6 +114,66 @@ void ParticleSystem::recalcBSphere()
 }   // recalcBSphere
 
 //-----------------------------------------------------------------------------
+#ifdef XODK
+/** Draws the live particles as point sprites, one GL_POINTS draw: the
+ *  texture (unit 0) runs across each point (GL_COORD_REPLACE), and the points
+ *  shrink with distance as the camera-facing quads did. A quad was m_size x
+ *  the particle's size wide in the world; a point is the live particles'
+ *  average of that (one size a draw), in pixels side x focal / distance, the
+ *  focal length taken from this view's projection and viewport. The NV2A
+ *  draws points up to 63 pixels: nearer than that they stay 63. */
+void ParticleSystem::draw_geometry ()
+{
+    int j = 0 ;
+    float size_sum = 0 ;
+    for ( int i = 0 ; i < m_num_particles ; i++ )
+    {
+        if ( m_particles[i].m_time_to_live <= 0.0f )
+            continue ;
+        sgCopyVec4 ( getColour ( j ), m_particles[i].m_col ) ;
+        sgCopyVec3 ( getVertex ( j ), m_particles[i].m_pos ) ;
+        size_sum += m_particles[i].m_size ;
+        j++ ;
+    }
+    if ( j == 0 ) return ;
+
+    const float MAX_POINT = 63.0f ;
+    GLfloat projection[16] ;
+    GLint   viewport[4] ;
+    glGetFloatv  ( GL_PROJECTION_MATRIX, projection ) ;
+    glGetIntegerv( GL_VIEWPORT, viewport ) ;
+    const float focal = projection[5] * viewport[3] * 0.5f ;   // pixels a unit at distance 1
+    const float side  = m_size * size_sum / j ;                // the quad's width in the world
+    float k = MAX_POINT / ( side * focal ) ;                   // pixels = 63 / (k d) = side x focal / d
+    if ( !( k > 0.0f ) ) return ;
+    const GLfloat attenuation[3] = { 0.0f, 0.0f, k * k } ;
+
+    glDisable   ( GL_CULL_FACE ) ;
+    glDepthMask ( 0 ) ;
+    glPointSize ( MAX_POINT ) ;
+    glPointParameterfv ( GL_POINT_DISTANCE_ATTENUATION, attenuation ) ;
+    glPointParameterf  ( GL_POINT_SIZE_MIN, 1.0f ) ;
+    glPointParameterf  ( GL_POINT_SIZE_MAX, MAX_POINT ) ;
+    glActiveTexture ( GL_TEXTURE0 ) ;
+    glTexEnvi ( GL_POINT_SPRITE, GL_COORD_REPLACE, GL_TRUE ) ;
+    glEnable  ( GL_POINT_SPRITE ) ;
+    glNormal3f ( 0, -1, 0 ) ;
+    glEnableClientState ( GL_VERTEX_ARRAY ) ;
+    glEnableClientState ( GL_COLOR_ARRAY ) ;
+    glVertexPointer ( 3, GL_FLOAT, 0, getVertex ( 0 ) ) ;
+    glColorPointer  ( 4, GL_FLOAT, 0, getColour ( 0 ) ) ;
+    glDrawArrays ( GL_POINTS, 0, j ) ;
+    glDisableClientState ( GL_COLOR_ARRAY ) ;
+    glDisableClientState ( GL_VERTEX_ARRAY ) ;
+    glDisable ( GL_POINT_SPRITE ) ;
+    glTexEnvi ( GL_POINT_SPRITE, GL_COORD_REPLACE, GL_FALSE ) ;
+    glPointSize ( 1.0f ) ;
+    const GLfloat no_attenuation[3] = { 1.0f, 0.0f, 0.0f } ;
+    glPointParameterfv ( GL_POINT_DISTANCE_ATTENUATION, no_attenuation ) ;
+    glDepthMask ( 1 ) ;
+    glEnable ( GL_CULL_FACE ) ;
+}   // draw_geometry
+#else
 void ParticleSystem::draw_geometry ()
 {
     sgVec3 nxny, xxny, xxyy, nxyy ;
@@ -169,6 +242,7 @@ void ParticleSystem::draw_geometry ()
         glEnable ( GL_CULL_FACE ) ;
     }
 }   // draw_geometry
+#endif
 
 //-----------------------------------------------------------------------------
 ParticleSystem::~ParticleSystem ()
