@@ -1332,6 +1332,10 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
 - xemu, lighthouse on autopilot with the option, quads against sprites: the same blue nitro flames and white smoke
   puffs at about the same size; the nearest nitro a little narrower. GPU work: the console decides (the NV2A, not
   xemu).
+- **The user's console (64 MB, 640x480, `console-logs/stk-log-6-12-particles.txt`):** "the smoke looks good. the
+  puffs in the distance are better than before. Nitro seems just like before." tuxtollway, 1 player (tux gooey
+  wilber2 hexley2), finished: 58.6 fps (10%: 53.8), scene 6.6 ms, lowest free 7.5 MB, no errors. The frame rate is as
+  before on this track (58.5-58.7): the particles were never a large part of the frame.
 
 ## Skid marks ran a long race out of memory (fixed, 2026-12-06)
 The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway ended in `std::bad_alloc` after about
