@@ -35,6 +35,7 @@
 #include "xbox/frame_profile.hpp"
 #ifdef XODK
 #  include "xbox/kart_textures.hpp"
+#  include "xbox/menu_pictures.hpp"
 #endif
 
 MainLoop* main_loop = 0;
@@ -55,6 +56,10 @@ MainLoop::~MainLoop()
 //-----------------------------------------------------------------------------
 void MainLoop::loadBackgroundImages()
 {
+#ifdef XODK
+    // Only the picked pair is in memory (xbox/menu_pictures.hpp); reloading gives them new texture names.
+    XboxMenuPictures::keepPicked();
+#endif
     int ind = user_config->getBackgroundIndex();
     const std::string &main = stk_config->getMainMenuPicture(ind);
     m_title_screen_texture = material_manager->getMaterial(main)->getState()->getTextureHandle();
@@ -200,6 +205,10 @@ void MainLoop::run()
             
             //Draw the splash screen
             
+#ifdef XODK
+            // Freed while a race loaded and ran (xbox/menu_pictures.hpp): back for the menus.
+            if(!XboxMenuPictures::pickedLoaded()) loadBackgroundImages();
+#endif
             if(menu_manager->isMainMenuActive())
                 glBindTexture(GL_TEXTURE_2D, m_title_screen_texture);
             else 

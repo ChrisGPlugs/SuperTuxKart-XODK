@@ -1246,6 +1246,18 @@ The user's console (XODK v0.1.10 build, 64 MB) stopped on OXOS's panic screen af
   A use-after-free does not crash every time, so this shows the path works, not that the bug is gone; the memory read
   on the console shows the cause. **Console: to play.**
 
+## The menu pictures (2026-12-06)
+STK loads its two title screens and two menu backgrounds (`stk_config.data`; 1024x1024, 1.3 MB each as DXT5) with the
+shared materials at start and keeps all four: 5.3 MB of the 9.2 MB the shared materials take on the GPU heap.
+- **Now (`xbox/menu_pictures.cpp`, under XODK):** the pair the Display menu has not picked is freed at start
+  (`MainLoop::loadBackgroundImages`); the picked pair is freed when a race loads (`World::init`, before the kart
+  textures and the track) and loaded again when the menus draw (`MainLoop::run`, then the handles are read again).
+  "Next background" loads the other pair and frees the first.
+- **Saves** 2.7 MB at all times and 5.3 MB during a race. No change on screen.
+- **xemu:** two races through the menus (`--xodk-autopilot --xodk-finish-early`): the title screen and backgrounds show
+  before, between and after the races; the log: `menu pictures: 2 freed for the race: 2.7 MB`, then `2 loaded` back
+  in the menus; "Next background" shows the second title screen (`2 loaded, 2 freed`).
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`

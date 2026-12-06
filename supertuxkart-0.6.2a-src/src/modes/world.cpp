@@ -53,6 +53,7 @@
 #include "xbox/alloc_trace.hpp"
 #ifdef XODK
 #  include "xbox/kart_textures.hpp"
+#  include "xbox/menu_pictures.hpp"
 #endif
 
 #if defined(WIN32) && !defined(__CYGWIN__)
@@ -95,6 +96,7 @@ void World::init()
         std::vector<std::string> racing_karts;
         for(unsigned int i=0; i<race_manager->getNumKarts(); i++)
             racing_karts.push_back(race_manager->getKartName(i));
+        XboxMenuPictures::freeAll();
         XboxKartTextures::keepOnly(racing_karts);
         XboxAllocTrace::raceLoading();
         XboxPlatform::releaseHeap("race: before loading");
