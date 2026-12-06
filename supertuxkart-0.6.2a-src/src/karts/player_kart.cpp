@@ -398,9 +398,11 @@ void PlayerKart::raceFinished(float time)
         // At 640x480 the one-line message reached into the HUD's sides (466 of
         // 640 pixels): two centred lines, as RaceGUI stacks consecutive
         // messages top to bottom (PORT_NOTES.md, fonts).
-        m->addMessage(getPosition()==1 ? _("You won") : _("You finished"),
-                      this, 2.0f, 60);
-        m->addMessage(_("the race!"), this, 2.0f, 60);
+        // In capitals and up three times as long (6 s, was 2 s) at the user's
+        // request.
+        m->addMessage(getPosition()==1 ? "YOU WON" : "YOU FINISHED",
+                      this, 6.0f, 60);
+        m->addMessage("THE RACE!", this, 6.0f, 60);
 #else
         m->addMessage(getPosition()==1 ? _("You won the race!") : _("You finished the race!") ,
                       this, 2.0f, 60);
