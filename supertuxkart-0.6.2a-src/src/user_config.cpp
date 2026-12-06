@@ -102,9 +102,9 @@ void UserConfig::setDefaults()
     m_no_start_screen   = false;
     m_sfx               = UC_ENABLE;
 #ifdef XODK
-    m_music_volume      = 5;
-    m_effects_volume    = 10;
-    m_engine_volume     = 5;
+    m_music_volume      = 6;
+    m_effects_volume    = 9;
+    m_engine_volume     = 9;
 #endif
     m_music             = UC_ENABLE;
     m_graphical_effects = true;
@@ -527,15 +527,15 @@ void UserConfig::loadConfig(const std::string& filename)
         lisp->get("music",            doMusic);
         m_music = doMusic ? UC_ENABLE : UC_DISABLE;
 #ifdef XODK
-        // The music volume (Sound menu); configs without it keep 5, or 0 if
-        // the music was off. 0 is the music off, as "music" says.
-        m_music_volume = doMusic ? 5 : 0;
+        // The music volume (Sound menu); configs without it get the default
+        // (6), or 0 if the music was off. 0 is the music off, as "music" says.
+        m_music_volume = doMusic ? 6 : 0;
         lisp->get("music-volume",     m_music_volume);
         if (m_music_volume < 0)  m_music_volume = 0;
         if (m_music_volume > 10) m_music_volume = 10;
         m_music = m_music_volume > 0 ? UC_ENABLE : UC_DISABLE;
         // The effects volume likewise (0 is "sfx" off), and the engine level.
-        m_effects_volume = m_sfx == UC_ENABLE ? 10 : 0;
+        m_effects_volume = m_sfx == UC_ENABLE ? 9 : 0;
         lisp->get("effects-volume",   m_effects_volume);
         if (m_effects_volume < 0)  m_effects_volume = 0;
         if (m_effects_volume > 10) m_effects_volume = 10;

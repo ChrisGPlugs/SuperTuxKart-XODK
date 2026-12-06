@@ -39,11 +39,11 @@ namespace
     // The music's level against the sound effects, from the Sound menu's music volume (0-10: 0 to 1, linear gain);
     // 5, half (-6 dB), unless changed. Upstream plays both at full gain; on the console the user found the music
     // much louder than the effects (PORT_NOTES.md, the music's level).
-    float g_music_level = 0.5f;
-    // The effects' level (the Sound menu's effects volume / 10, 1 by default) and the engines' level against it
-    // (engine level / 10, 0.5 by default; it replaces sfx.config's 0.4 for the two engine sounds).
-    float g_effects_level = 1.0f;
-    float g_engine_level  = 0.5f;
+    float g_music_level = 0.6f;
+    // The effects' level (the Sound menu's effects volume / 10, 0.9 by default) and the engines' level against it
+    // (engine level / 10, 0.9 by default; it replaces sfx.config's 0.4 for the two engine sounds).
+    float g_effects_level = 0.9f;
+    float g_engine_level  = 0.9f;
     std::set<Voice*> g_voices;  // every voice, for a level change while they play
 
     /** What the Sound menu's levels make of a voice's own gain. */

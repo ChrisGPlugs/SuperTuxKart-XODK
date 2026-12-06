@@ -1079,6 +1079,10 @@ Results (xemu, serial kernel):
 - xemu peaks (music off): menu sound at effects 10 / 9 / 5: 0.39 / 0.35 / 0.20; engine preview at effects x engine
   5x5: 0.25, 5x10 and 10x5: 0.50, 10x9: 0.90; effects off: silent.
 
+**Defaults since the user's console test (2026-12-06): music 6, effects 9, engines 9** (their own settings after
+split-screen sound; engines at 0.9 x 0.9 = 0.81, twice the old 0.4). Configs without the settings get these too
+(music 0 or effects 0 if "music" or "sfx" was off). The numbers above are the levels as first built.
+
 ## Split-screen sound: heard from the nearest player (2026-12-06, the user's choice)
 - **Why:** the user found the engines much louder with more than one player, the reason sfx.config's engines are
   low. Upstream (`SFXManager::newSFX`) makes no sound positional with 2+ local players, since one listener cannot
