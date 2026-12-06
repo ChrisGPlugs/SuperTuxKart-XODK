@@ -940,13 +940,14 @@ Results (xemu, serial kernel):
   to be looked at later (the user).
 
 ## Controllers and Player Config: open items from the user's console (2026-12-06, for later)
-- **Controller order with three pads (fixed, to be checked on the console):** the pad in port 3 acted as player 1,
+- **Controller order with three pads (fixed):** the pad in port 3 acted as player 1,
   port 1 as player 2, port 2 as player 3. All three were "Xbox Controller S", so STK's own renumbering (stick
   configs matched by name, `SDLDriver::initStickInfos`) kept the order it was given: SDL's list, in the order XODK
   found the pads on USB, not by port. XODK gives each pad its port less one as its player index
   (`SDL_GetGamepadPlayerIndex`); `stk_sdl12_NumJoysticks` (`xbox/sdl12_compat.cpp`) now numbers the pads in port
   order, without gaps (pads in ports 1 and 3 are players 1 and 2), and logs "STK: gamepad N: NAME, port P". xemu
-  gives one pad only (port 1: checked); three pads need the console.
+  gives one pad only (port 1: checked). Console (2026-12-06): four pads, ports 1-4 were players 1-4 (the user
+  checked in a 4-player race).
 - **Player Config needs "Reset to defaults"** for the controls (back to `UserConfig::setXboxPadDefaults` for that
   player).
 - **Player names:** Player Config lets a name be edited, but only from a keyboard; with a controller alone there is no

@@ -425,7 +425,7 @@ int stk_sdl12_NumJoysticks(void)
     };
     std::stable_sort(g_sticks, g_sticks + g_stick_count,
                      [&](const Stick &a, const Stick &b) { return port(a) < port(b); });
-    for (int i = 0; i < g_stick_count; i++)
+    for (int i = 0; g_reported_count < 0 && i < g_stick_count; i++) // once (STK asks again when it quits)
         printf("STK: gamepad %d: %s, port %d\n", i, SDL_GetGamepadName(g_sticks[i].pad),
                SDL_GetGamepadPlayerIndex(g_sticks[i].pad) + 1);
     g_reported_count = g_stick_count;
