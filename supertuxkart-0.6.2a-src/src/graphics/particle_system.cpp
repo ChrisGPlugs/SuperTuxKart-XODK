@@ -64,6 +64,7 @@ ParticleSystem::ParticleSystem ( int num, float create_rate, int ttf, float sz)
     m_size         = sz;
 #ifdef XODK
     m_additive     = false;
+    m_texture      = 0;
 #endif
 
     bsphere.setRadius(100);  // a better value is computed in update
@@ -159,6 +160,12 @@ void ParticleSystem::draw_geometry ()
     glPointParameterf  ( GL_POINT_SIZE_MIN, 1.0f ) ;
     glPointParameterf  ( GL_POINT_SIZE_MAX, MAX_POINT ) ;
     glActiveTexture ( GL_TEXTURE0 ) ;
+    GLint state_texture = 0 ;
+    if ( m_texture )
+    {
+        glGetIntegerv ( GL_TEXTURE_BINDING_2D, &state_texture ) ;
+        glBindTexture ( GL_TEXTURE_2D, m_texture ) ;
+    }
     glTexEnvi ( GL_POINT_SPRITE, GL_COORD_REPLACE, GL_TRUE ) ;
     glEnable  ( GL_POINT_SPRITE ) ;
     glNormal3f ( 0, -1, 0 ) ;
@@ -170,6 +177,7 @@ void ParticleSystem::draw_geometry ()
     glDisableClientState ( GL_COLOR_ARRAY ) ;
     glDisableClientState ( GL_VERTEX_ARRAY ) ;
     glDisable ( GL_POINT_SPRITE ) ;
+    if ( m_texture ) glBindTexture ( GL_TEXTURE_2D, state_texture ) ;   // PLIB keeps track of its own
     glTexEnvi ( GL_POINT_SPRITE, GL_COORD_REPLACE, GL_FALSE ) ;
     glPointSize ( 1.0f ) ;
     const GLfloat no_attenuation[3] = { 1.0f, 0.0f, 0.0f } ;

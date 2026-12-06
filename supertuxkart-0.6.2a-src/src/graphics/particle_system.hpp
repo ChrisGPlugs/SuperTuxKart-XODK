@@ -81,6 +81,7 @@ class ParticleSystem : public ssgVtxTable
     float m_size ;
 #ifdef XODK
     bool  m_additive ;   // draw adding light (GL_ONE), not over what is behind
+    unsigned int m_texture ;   // a GL texture in place of the state's (0: the state's)
 #endif
 
 public:
@@ -100,6 +101,7 @@ public:
     void setSize ( float sz ) { m_size = sz ; }
 #ifdef XODK
     void setAdditive ( bool a ) { m_additive = a ; }
+    void setTextureOverride ( unsigned int t ) { m_texture = t ; }
 #endif
     float getSize () const { return m_size ; }
 

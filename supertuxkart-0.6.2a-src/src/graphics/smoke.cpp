@@ -26,10 +26,47 @@
 #ifdef XODK
 #  include "user_config.hpp"
 
-// The modern skid smoke (Display Settings, PORT_NOTES.md): puffs left behind
-// the wheel that rise, grow as they drift and fade in then out; drawn over
-// what is behind them as before (smoke does not glow). Looks only.
-static const float MODERN_SMOKE_LIFE = 0.7f;
+#  include <vector>
+
+// The modern skid smoke (Display Settings, PORT_NOTES.md): a thin wisp
+// smouldering off the back wheels rather than puffs: three times as many
+// particles, small and faint, on a plain soft dot (made here) instead of
+// smoke.rgb's cloud, left behind the kart, rising and widening slowly as they
+// fade in then out. Drawn over what is behind them as before (smoke does not
+// glow). Looks only.
+static const float MODERN_SMOKE_LIFE = 0.9f;
+static const float MODERN_SMOKE_RATE = 3.0f;   // x the classic emission
+
+/** A 32x32 white dot whose alpha falls smoothly from the centre to nothing at
+ *  the edge; made once, the first time a modern smoke is drawn, and kept. */
+static unsigned int softDot()
+{
+    static GLuint texture = 0;
+    if (texture) return texture;
+    const int SIZE = 32;
+    std::vector<unsigned char> pixels(SIZE * SIZE * 4);
+    for (int y = 0; y < SIZE; y++)
+        for (int x = 0; x < SIZE; x++)
+        {
+            const float dx = (x + 0.5f) / SIZE * 2 - 1, dy = (y + 0.5f) / SIZE * 2 - 1;
+            float a = 1.0f - (dx * dx + dy * dy);
+            a = a < 0 ? 0 : a * a;
+            unsigned char *p = &pixels[(y * SIZE + x) * 4];
+            p[0] = p[1] = p[2] = 255;
+            p[3] = (unsigned char)(a * 255.0f + 0.5f);
+        }
+    GLint previous = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, &pixels[0]);
+    glBindTexture(GL_TEXTURE_2D, previous);
+    return texture;
+}   // softDot
 #endif
 
 Smoke::Smoke(Kart* kart)
@@ -71,6 +108,18 @@ Smoke::~Smoke()
 //-----------------------------------------------------------------------------
 void Smoke::update(float t)
 {
+#ifdef XODK
+    if (user_config->getSmokeStyle() == UserConfig::NITRO_MODERN)
+    {
+        setTextureOverride(softDot());
+        const float rate = getCreationRate();   // the kart sets it each frame
+        setCreationRate(rate * MODERN_SMOKE_RATE);
+        ParticleSystem::update(t);
+        setCreationRate(rate);
+        return;
+    }
+    setTextureOverride(0);
+#endif
     ParticleSystem::update(t);
 }   // update
 
@@ -82,17 +131,22 @@ void Smoke::particle_create(int, Particle *p)
     {
         static int modern_wheel = 2;
         modern_wheel = 5 - modern_wheel;   // the two back wheels in turn, as upstream
-        const Vec3 xyz = m_kart->getVehicle()->getWheelInfo(modern_wheel)
-                                .m_raycastInfo.m_contactPointWS;
-        // A third of the kart's speed (left behind), a little spread, rising.
-        Vec3 vel(m_kart->getVelocity() * 0.3f);
-        vel += Vec3(((rand() % 200) - 100) * 0.008f, ((rand() % 200) - 100) * 0.008f,
-                    0.4f + (rand() % 100) * 0.006f);
+        // 0.2 m above the tyre's contact point: a point sprite is drawn at its
+        // centre's depth, so one on the road loses its lower half to the road
+        // nearer the camera (flat-bottomed, stacked like steps).
+        const btVector3 up = m_kart->getTrans().getBasis().getColumn(2);
+        const Vec3 xyz(btVector3(m_kart->getVehicle()->getWheelInfo(modern_wheel)
+                                 .m_raycastInfo.m_contactPointWS) + up * 0.2f);
+        // A seventh of the kart's speed (left behind in a streak), a little
+        // spread, rising slowly.
+        Vec3 vel(m_kart->getVelocity() * 0.15f);
+        vel += Vec3(((rand() % 200) - 100) * 0.003f, ((rand() % 200) - 100) * 0.003f,
+                    0.2f + (rand() % 100) * 0.003f);
         sgCopyVec3(p->m_pos, xyz.toFloat());
         sgCopyVec3(p->m_vel, vel.toFloat());
-        sgSetVec3(p->m_acc, 0, 0, 0.6f);
-        sgSetVec4(p->m_col, 0.85f, 0.85f, 0.85f, 0.0f);
-        p->m_size         = 0.35f + (rand() % 30) * 0.01f;
+        sgSetVec3(p->m_acc, 0, 0, 0.4f);
+        sgSetVec4(p->m_col, 0.75f, 0.75f, 0.75f, 0.0f);
+        p->m_size         = 0.25f + (rand() % 15) * 0.01f;
         p->m_time_to_live = MODERN_SMOKE_LIFE * (0.8f + (rand() % 40) * 0.01f);
         p->m_user_data    = (void*)1;   // made modern
         bsphere.setCenter ( xyz.getX(), xyz.getY(), xyz.getZ() ) ;
@@ -127,15 +181,15 @@ void Smoke::particle_update(float delta, int,
     if (particle->m_user_data)
     {
         // Age 0 at birth, 1 at the end of a MODERN_SMOKE_LIFE: in over the
-        // first 15%, then out; grey lightening a little as it thins.
+        // first 10%, then out; grey lightening as it thins.
         float t = 1.0f - particle->m_time_to_live / MODERN_SMOKE_LIFE;
         if (t < 0) t = 0;
         if (t > 1) t = 1;
-        const float alpha = t < 0.15f ? t / 0.15f : (1.0f - t) / 0.85f;
-        particle->m_col[3] = 0.55f * alpha;
-        const float grey = 0.8f + 0.15f * t;
+        const float alpha = t < 0.1f ? t / 0.1f : (1.0f - t) / 0.9f;
+        particle->m_col[3] = 0.3f * alpha;
+        const float grey = 0.75f + 0.2f * t;
         particle->m_col[0] = particle->m_col[1] = particle->m_col[2] = grey;
-        particle->m_size  += delta * 1.1f;
+        particle->m_size  += delta * 0.8f;
         return;
     }
 #endif

@@ -1352,12 +1352,19 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   unchanged. The setting is read as particles are made, so switching mid-race (pause menu, Options) shows at once.
   - **Toned down** after the user's console test ("a little too bright with a bit too much white"): pale cyan at
     birth (0.6, 0.95, 1) instead of white, and 0.65 opaque at most instead of 0.9.
-- **Smoke effect  < Classic >**, the row under it (saved as `smoke-style`): Modern skid smoke (`graphics/smoke.cpp`)
-  starts at the back wheels' contact points as upstream, at a third of the kart's velocity with a little spread and
-  0.4-1 m/s up (rising faster as it goes), so it is left behind and climbs; it fades in over the first 15% of its
-  0.56-0.84 s, then out, 0.55 opaque at most, grey lightening as it thins, and grows from 0.35-0.65 by 1.1 a second.
-  Drawn over what is behind it as before (smoke does not glow). Same texture, emission and 200 particles at most;
-  living longer, there are more puffs at once: watch the fill rate in split-screen.
+- **Smoke effect  < Classic >**, the row under it (saved as `smoke-style`). Modern skid smoke (`graphics/smoke.cpp`)
+  was first puffs that rose, grew and faded in and out; the user found it "much the same as the sprite based smoke"
+  and asked for it "less puffy and more like it is smouldering off the kart". Now a thin wisp:
+  - **a plain soft dot** (32x32 RGBA, alpha (1 - r^2)^2, made once with GL the first time, 4 KB, kept) in place of
+    `smoke.rgb`'s lumpy cloud (`ParticleSystem::setTextureOverride`: bound for the draw, PLIB's texture put back);
+  - **three times as many particles, small and faint:** 0.25-0.4 to start, growing 0.8 a second, 0.3 opaque at most
+    (in over the first 10%, then out), grey 0.75 lightening to 0.95, 0.72-1.08 s;
+  - **left in a streak:** a seventh of the kart's velocity, a little spread, 0.2-0.5 m/s up and rising slowly;
+  - **0.2 m above the tyre's contact point:** a point sprite is drawn at its centre's depth, so one on the road lost
+    its lower half to the road nearer the camera (flat-bottomed sprites stacked like steps in xemu; upstream's puffs
+    are cut the same way but rise faster).
+  Drawn over what is behind it as before (smoke does not glow). At most 200 particles a kart as before; with three
+  times the emission there are more on screen while skidding: watch the fill rate in split-screen.
 - Test options `--xodk-nitro-modern` and `--xodk-smoke-modern` (test builds): Modern as if set in the menu.
 - xemu (lighthouse, `--xodk-particles-on`): Modern is a bright cyan-white jet behind the kart; Classic a looser blue
   cloud. The menu row fits under "Next background".
