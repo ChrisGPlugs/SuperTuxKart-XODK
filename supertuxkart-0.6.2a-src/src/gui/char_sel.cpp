@@ -586,6 +586,19 @@ void CharSel::select()
 //----------------------------------------------------------------------------
 void CharSel::handle(GameAction action, int value)
 {
+#ifdef XODK
+    // The list only moves up and down, its centre entry always the selected one (the user's choice): left and right
+    // do nothing here (upstream moved the selection off the list, to the pictures or the arrows, and up/down then
+    // scrolled the list under a selection that stayed off centre).
+    if(action==GA_CURSOR_LEFT || action==GA_CURSOR_RIGHT) return;
+    if((action==GA_CURSOR_UP || action==GA_CURSOR_DOWN) && widget_manager->getSelectedWgt()!=WTOK_NAME0+(int)(m_max_entries-1)/2)
+    {
+        const int previous = widget_manager->getSelectedWgt();
+        widget_manager->setSelectedWgt(WTOK_NAME0+(int)(m_max_entries-1)/2);
+        if(previous!=WidgetManager::WGT_NONE) widget_manager->darkenWgtColor(previous);
+        widget_manager->lightenWgtColor(WTOK_NAME0+(int)(m_max_entries-1)/2);
+    }
+#endif
     // Forward keypresses to basegui
     if(value) return BaseGUI::handle(action, value);
 
