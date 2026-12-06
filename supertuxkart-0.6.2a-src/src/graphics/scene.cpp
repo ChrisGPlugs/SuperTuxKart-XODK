@@ -371,6 +371,9 @@ void Scene::draw(float dt)
         }   //  bullet_debug
 #endif
     }   // for cameras
+#ifdef XODK
+    glDisable ( GL_SCISSOR_TEST ) ;   // set by Camera::apply for split screen
+#endif
 
     if (TRACK->useFog())
     {

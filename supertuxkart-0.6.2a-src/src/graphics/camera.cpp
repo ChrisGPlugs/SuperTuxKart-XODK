@@ -307,6 +307,19 @@ void Camera::apply ()
                  (int)((float)height * m_y),
                  (int)((float)width  * m_w),
                  (int)((float)height * m_h) ) ;
+#ifdef XODK
+    // Split screen: the scissor box keeps each player's view in its part of the screen. OpenGL clips primitives to the
+    // view volume, which keeps them in the viewport; XODK on the NV2A does not (PORT_NOTES.md, "Split-screen views
+    // drew over each other"). Off again after the cameras (Scene::draw). Test builds: --xodk-no-scissor.
+    if ((m_w < 1.0f || m_h < 1.0f) && !XboxPlatform::testFlag("no-scissor"))
+    {
+        glEnable  ( GL_SCISSOR_TEST ) ;
+        glScissor ( (int)((float)width  * m_x),
+                    (int)((float)height * m_y),
+                    (int)((float)width  * m_w),
+                    (int)((float)height * m_h) ) ;
+    }
+#endif
 
     m_context -> makeCurrent () ;
 }   // apply
