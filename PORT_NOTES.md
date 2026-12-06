@@ -1306,6 +1306,14 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   The single-player pair differ by the race itself (the AI's items and the skid marks), not the size: one run each.
   No failures or GL 0x505. xemu's frame rate says nothing of the NV2A's fill rate (12.5% more pixels): the console
   decides that.
+- **The user's console (64 MB, 720x480 at 16:9, `console-logs/stk-log-6-12-720x480.txt`):** no failures or GL errors.
+  | Race | fps avg / 10% / lowest | lowest free |
+  |---|---|---|
+  | tuxtollway, 1 player (eviltux tux nolok mriceblock), finished | 58.5 / 54.1 / - | 10.4 MB |
+  | tuxtollway, 4 players, the four largest karts (puffy elephpant wilber2 hexley2), 335 s | 34.1 / 29.0 / 25.3 | 5.9 MB |
+  At 640x480 earlier: tuxtollway 1 player 58.6 fps and 9.2 MB (`stk-log-6-12-sound.txt`, other karts); 4 players
+  32-41 fps (lighter karts, before the sound changes). So 720x480 costs no clear frame rate on tuxtollway; the 4
+  largest karts in 4-player split-screen are the lowest memory seen at 720x480, 5.9 MB.
 
 ## Skid marks ran a long race out of memory (fixed, 2026-12-06)
 The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway ended in `std::bad_alloc` after about
