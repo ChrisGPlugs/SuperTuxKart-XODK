@@ -69,10 +69,18 @@ void ConfigControls::select()
 {
     switch ( widget_manager->getSelectedWgt() )
     {
+#ifdef XODK
+    // First the player's controller (xbox/pad_choice.hpp), then their controls.
+    case WTOK_PLYR1: menu_manager->pushMenu(MENUID_XBOX_PAD_P1); break;
+    case WTOK_PLYR2: menu_manager->pushMenu(MENUID_XBOX_PAD_P2); break;
+    case WTOK_PLYR3: menu_manager->pushMenu(MENUID_XBOX_PAD_P3); break;
+    case WTOK_PLYR4: menu_manager->pushMenu(MENUID_XBOX_PAD_P4); break;
+#else
     case WTOK_PLYR1: menu_manager->pushMenu(MENUID_CONFIG_P1); break;
     case WTOK_PLYR2: menu_manager->pushMenu(MENUID_CONFIG_P2); break;
     case WTOK_PLYR3: menu_manager->pushMenu(MENUID_CONFIG_P3); break;
     case WTOK_PLYR4: menu_manager->pushMenu(MENUID_CONFIG_P4); break;
+#endif
     case WTOK_QUIT: menu_manager->popMenu();                   break;
     }
 }

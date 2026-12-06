@@ -11,7 +11,7 @@ Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept c
 | 2 Boots to the menu | **done in xemu**: READY at the main menu after 17.8 s, 22.9 MB free, a steady 60 fps on the menu. Textures are DXT-compressed on upload. The crash at race start (Bullet's 41 MB of pools) is fixed: races load on lighthouse, xr591 and startrack | boot, paths, saves, stage markers, memory, menu frame rate | everything; above all DXT image quality and load time (stb_dxt on the 733 MHz CPU) |
 | 3 One race, input, audio | **controller done in xemu**: the full menu → race → result → menu flow passes with the virtual pad; every binding checked. Audio on SDL_mixer: sound and music in every menu and in races | menus, race, pause, bindings, results, the mix's level | the controller (dead zone), how it sounds (clipping), the CPU cost of audio |
 | 4 Speed | not started | | |
-| 5 Split-screen, IGR, saves (ask first) | not started. **The user found split-screen races do not work (2026-12-06, console): look at them first when Phase 5 starts.** First log (4 players, tuxtollway, nolok hexley2 elephpant tux): the race ran, about 26 fps (scene 29 ms, draws 24 ms: each view sends the scene again), 0.5 MB free at the start and one GL error 0x505 (out of memory) at 2 s; the user left it with IGR (the race menu opening and closing at the end was the IGR combo's Start). What does not work (the user): **each player's view is not clipped to its part of the screen: the views draw over each other.** Likely cause: `Camera::apply` sets only `glViewport`; OpenGL clips primitives to the view volume, which keeps them inside the viewport, and XODK on the NV2A apparently does not (guard band?). **Fixed (2026-12-06):** `glScissor` to each camera's rectangle when it does not cover the screen (`Camera::apply`, under XODK; off after the cameras in `Scene::draw`). xemu shows the bug too: 2 players on tuxtollway (`--xodk-players-2`, a new test option that starts a split-screen race; `--xodk-no-scissor` for the old behaviour): without it player 1's view covered the whole screen; with it, two views. XODK (v0.1.7 and v0.1.10) clips draws to the scissor box or the surface, never to the viewport (`emitter.cpp`, `ScissorRectangle`): XODK issue #5, with a test title that runs its snippet (in xemu, `glReadPixels` finds the triangle below a top-half viewport). The user's console run (2026-12-06): **split screen works as expected** (2 and 3 players on lighthouse at 58-59 fps; 3 and 4 on tuxtollway at 38-41 fps, under 1 MB free, one GL 0x505 at the start). **Open, parked by the user:** with 4 players the pause menu shows only partly, and the bottom-left map and the bottom two players' lap numbers are missing. The frame rate on heavy tracks and the memory of 4 players remain | | |
+| 5 Split-screen, IGR, saves (ask first) | not started. **The user found split-screen races do not work (2026-12-06, console): look at them first when Phase 5 starts.** First log (4 players, tuxtollway, nolok hexley2 elephpant tux): the race ran, about 26 fps (scene 29 ms, draws 24 ms: each view sends the scene again), 0.5 MB free at the start and one GL error 0x505 (out of memory) at 2 s; the user left it with IGR (the race menu opening and closing at the end was the IGR combo's Start). What does not work (the user): **each player's view is not clipped to its part of the screen: the views draw over each other.** Likely cause: `Camera::apply` sets only `glViewport`; OpenGL clips primitives to the view volume, which keeps them inside the viewport, and XODK on the NV2A apparently does not (guard band?). **Fixed (2026-12-06):** `glScissor` to each camera's rectangle when it does not cover the screen (`Camera::apply`, under XODK; off after the cameras in `Scene::draw`). xemu shows the bug too: 2 players on tuxtollway (`--xodk-players-2`, a new test option that starts a split-screen race; `--xodk-no-scissor` for the old behaviour): without it player 1's view covered the whole screen; with it, two views. XODK (v0.1.7 and v0.1.10) clips draws to the scissor box or the surface, never to the viewport (`emitter.cpp`, `ScissorRectangle`): XODK issue #5, with a test title that runs its snippet (in xemu, `glReadPixels` finds the triangle below a top-half viewport). The user's console run (2026-12-06): **split screen works as expected** (2 and 3 players on lighthouse at 58-59 fps; 3 and 4 on tuxtollway at 38-41 fps, under 1 MB free, one GL 0x505 at the start). **Open, parked by the user:** with 4 players the pause menu shows only partly, and the bottom-left map and the bottom two players' lap numbers are missing. **Update (2026-12-06, the user's console, not every track tried):** the 4-player pause menu now shows in full. Not changed on purpose; most likely memory: the earlier 4-player tuxtollway runs had under 1 MB free and a GL 0x505 (out of memory) at the start, the last one (after the menu pictures were freed and the opaque textures went to DXT1) 10.8 MB and no 0x505. The map and lap numbers were not reported on; check them with the rest of split screen. The frame rate on heavy tracks and the memory of 4 players remain | | |
 
 ## The source
 
@@ -359,7 +359,7 @@ all, but a race does not need them.
 | Y | | nitro |
 | Right trigger | | accelerate (analog) |
 | Left trigger | | brake |
-| Left stick | move | steer (analog) |
+| Left stick | (not in menus since 2026-12-06: drift moved the selection) | steer (analog) |
 | D-pad | move | steer (left/right) |
 | Black | | rescue |
 | White | | fire |
@@ -381,11 +381,12 @@ all, but a race does not need them.
 - **Upstream bug fixed:** `UserConfig::getInputDeviceName` indexed the gamepad configs by pad number before SDL had
   created any, and crashed while the first config was saved. Upstream's keyboard defaults never reached it; the
   gamepad defaults do. It now checks the index.
-- **Dead zone 7% (2294 of 32767; upstream 6%, 2000), from the console:** "Penalty time!!" showed now and then at a
+- **Dead zone 10% (3277 of 32767; upstream 6%, 2000; 7%, 2294, until 2026-12-06, when the user's pads' stick drift
+  got through), from the console:** "Penalty time!!" showed now and then at a
   race's start. That is STK's early-start penalty (any race control held during "Ready, Set": one second held after
   "Go"), and a Duke trigger resting just past the dead zone counts as held. A saved config's smaller dead zone (the old
   default) is raised to it; a larger one, set by hand, is kept. Hardware fit only: the penalty itself is unchanged.
-- Pads are counted once, when STK starts (`SDL_NumJoysticks`). A controller plugged in later is not seen.
+- Pads plugged in later are seen since the controller slots (below, "Controller slots").
 - One edge case is as upstream: holding A and the right trigger together, then letting one go, stops accelerating
   until the other is pressed again. The last event wins, as with the keyboard and a stick.
 
@@ -951,15 +952,93 @@ Results (xemu, serial kernel):
   order, without gaps (pads in ports 1 and 3 are players 1 and 2), and logs "STK: gamepad N: NAME, port P". xemu
   gives one pad only (port 1: checked). Console (2026-12-06): four pads, ports 1-4 were players 1-4 (the user
   checked in a 4-player race).
-- **Player Config needs "Reset to defaults"** for the controls (back to `UserConfig::setXboxPadDefaults` for that
-  player). With it, check that custom mappings are saved in the settings and come back after a restart (the user's
-  request). They do not today: under XODK, `loadConfig` skips the saved controls (`if (0)` before `readPlayerInput`),
-  because STK's config keeps one input per action and the Xbox map has two for some (A and the right trigger both
-  accelerate); a mapping changed in Player Config lasts until the game quits. So first: save and read every binding of
-  an action (a config version bump), then the reset.
-- **Player names:** Player Config lets a name be edited, but only from a keyboard; with a controller alone there is no
-  way out of the name field except IGR. To do: standard names for players 1-4 (e.g. "Player 1"...), and/or entry with
-  an on-screen keyboard; at least, B or Start must leave the field.
+- **Saving the controls (done, to be checked on the console):** STK saved one input per action and Player Config
+  set one; the Xbox map has several (A and the right trigger accelerate; stick, D-pad and keyboard steer), so under
+  XODK the saved controls were not read at all and a change lasted until the game quit. Now, under XODK:
+  - `writeInputNode` writes every input of an action (the first as before, the others in `also-1`...), and the config
+    says `xodk-controls 1`. Only such a config's controls are read (`readInputNode` takes them all; a cleared action
+    stays cleared); older configs keep the default map. STK's config version stays 7: a new one would make STK's
+    version check discard the whole file (unlocks, names).
+  - Player Config's new input takes the place of the one it shows (the first); the action's other inputs stay (A
+    changed, the right trigger still accelerates). X still clears all of them ("not set").
+  - `unsetDuplicates` removes the input from every place in the other actions (it looked at the first only: the right
+    trigger given to fire went on accelerating).
+  - The config is saved on leaving Player Config (STK saves when it quits; IGR or power-off lost the change).
+  - xemu (one boot; its disk is not written back): Fire set to Y, Nitro then shows "L" (player 1's keyboard key, its
+    other input); the same after leaving and coming back.
+- **Stick drift in Player Config (done):** one dead zone per pad (`DEADZONE_JOYSTICK`, 2294 of 32767, 7%, then; 10%
+  since the user asked, 2026-12-06) applies to
+  every mode alike (menus, races, sensing), before the mode is looked at. Player Config takes the first input that
+  passes it and comes back, so a drifting stick was taken before the button meant. Under XODK, while sensing, a stick
+  or trigger counts from half way (`SENSE_AXIS_MIN`, 16384), and a return to the centre ends the sensing only for the
+  axis taken. Checked in xemu with OXOS's virtual pad (`tests/virtual_gamepad.py`, the only pad xemu sees): the stick
+  held at 37% took nothing, Y then gave "fire: P1 Y", the stick all the way "fire: P1 LS left". Player Config logs
+  each change ("STK: Player Config: player 1 fire: P1 Y").
+  - **Upstream bug fixed** (all builds): setting any action to a stick direction, when its input was not a stick, also
+    set left (right when editing left) to the opposite direction: meant for left/right only. A drifting stick taken
+    for fire changed left too (perhaps why the user's player 1 left/right had lost the D-pad).
+- **Choosing the controller, customising, "Reset to defaults" (done, to be checked on the console):** the user's
+  design (2026-12-06). Options > Player Config > Player N:
+  - **"Player N: press A on your controller"** (`src/xbox/pad_choice.cpp`, new menus `MENUID_XBOX_PAD_P1..4` at the
+    end of the list, so the logged menu numbers stay): the pad that presses A becomes the player's (all their pad
+    inputs move to it; a player who had it gets this player's old pad), B goes back. The input driver keeps the pad of
+    the last button pressed (`SDLDriver::getLastPad`), since menus report every pad as pad 0.
+  - **The controls screen hears that pad only** (`SDLDriver::setMenuPad`; keyboard keys still count): another pad's
+    drift or presses are not taken. Its rows:
+    the name, "Controller: Port N" (A: back to the choice), the nine controls with all their pad inputs ("LS left +
+    D-pad left", small font), "Reset to defaults", and the hint "A: change   Y: add   X: clear   B: back". A replaces
+    the control's pad inputs with the one pressed, Y adds it (a new menu action, `GA_ADD_MAPPING`, Y and Insert), X
+    clears them; keyboard keys are not shown and stay. Adding a stick direction to Left adds the opposite one to Right.
+    B goes back to the list of players.
+  - **Reset to defaults** gives the player's controls back as `setXboxPadDefaults` made them (kept at start,
+    `m_xbox_defaults`), on the player's pad.
+  - **Off under XODK:** STK's "last configuration" per device name (setting Left gave the player that device's last
+    layout, one input per action; every pad is "Xbox Controller S", so setting Left wiped the triggers and the D-pad:
+    the user's player 3 after "player 3 left" on 2026-12-06), and its renumbering of pads by saved stick configs
+    (matched by name; pads are numbered by port).
+  - xemu: one pad (screenshots): Y on Nitro then X gave "Y + X" and Sharp Turn "not set"; X on Brake "not set"; Reset
+    gave the defaults. Two virtual pads: port 2's pad took player 1 ("player 1 uses the controller in port 2", player
+    2 then "port 1"); port 1's pad was ignored in the controls screen (down, A, Y, B: nothing); port 2's pad set
+    Accelerate to Y.
+- **Controller slots, Start cancels (done, to be checked on the console):** from the user's console session
+  (2026-12-06): pads 3 and 4 plugged in after start were "connected later; not used" (STK counts its joysticks
+  once), so players 3 and 4 could not take them and their choice screens showed the wrong ports; and B, then A, were
+  assigned while the user tried to leave a "Press a button" wait (only keyboard Escape cancelled).
+  - `xbox/sdl12_compat.cpp` now always reports four joysticks, one per controller port (index = port - 1): a pad
+    opens into its port's slot whenever it is connected, a pulled one frees it (`SDL_EVENT_GAMEPAD_REMOVED`, not
+    handled before), and an empty port is a joystick that sends nothing. All four have the name "Xbox gamepad".
+    This replaces the port-order numbering without gaps (pads in ports 1 and 3 were players 1 and 2; now 1 and 3,
+    any player can take any pad in Player Config). Log: "gamepad 1: ..., port 2 (connected)", "... disconnected".
+  - Start ends a "Press a button" wait without changing anything (it cannot be bound: it pauses, a fixed input). The
+    row says "Press a button (Start: cancel)".
+  - The choice screen and the Controller row say "(not connected)" for an empty port; Player Config then hears every
+    pad (no way to get stuck).
+  - xemu, virtual pads: port 2's pad plugged in at the main menu took player 1; Start in a wait changed nothing, the
+    next wait took Y; pulling it out logged "port 2: disconnected"; menus went on.
+- **Left and right mirror (fixed):** STK gives right the opposite stick direction when left is set to one (and the
+  other way round). Under XODK that went through the replacing `setInput`, so right lost its D-pad (the user's
+  console, 2026-12-06); and it also ran after Y (add). Now the other side's stick directions are replaced by the
+  opposite one (`UserConfig::clearStickMotion`, then `addInput`), or it is added after Y; its D-pad and buttons stay.
+  The other side is logged too. xemu, virtual pad: left set to the stick gave right "D-pad right + LS right"; after X
+  on right, Y with the stick on left gave right "LS right".
+- **Menus move with the D-pad only (2026-12-06, the user's request):** the left stick was a menu direction too
+  (`setXboxPadDefaults`), and the user's pads' drift moved the selection. The menu map is not saved, so the defaults
+  are enough. xemu, virtual pad: the stick pushed down three times then A opened the first item (menu 7), the D-pad
+  three times then A Options (menu 13); in a race the stick still steered ("action left 32000").
+- **Player names:** Player Config lets a name be edited, but only from a keyboard. Typing (`SDLDriver::LOWLEVEL`)
+  is not MENU mode, so pads kept their own numbers there, and the menu's A and B are bound on pad 0 only (every pad
+  is pad 0 in MENU mode): from any other pad (port 1 was pad 1 in the user's three-pad session) only IGR left the
+  field.
+  - **Fixed:** while typing, every pad is pad 0 too (`sdldrv.cpp`, under XODK), so A keeps the name and B restores
+    it from any pad; the stick and D-pad no longer move the selection off the name while typing. Checked in xemu
+    (pad 0 only): A starts typing ("nouser<"), down stays, B cancels, A ends, B leaves the menu. Another pad: on the
+    console.
+  - **Upstream bug fixed** (all builds): an empty name became `_("Player ") + m_player_index`, a pointer plus an
+    int ("ayer " for player 2); now "Player N".
+  - **Standard names (done):** the default was the PC's user name (`USERNAME`/`USER`/`LOGNAME`), "nouser" on the
+    Xbox, for all four players. Under XODK the defaults are "Player 1" to "Player 4", and a saved "nouser" (or empty)
+    name loads as the standard one. Checked in xemu: "Choose your controls, Player 3", "Player 1, choose a driver".
+  - **Still to do, if wanted:** an on-screen keyboard to type a name with a pad.
 
 ## Music stopping (open)
 - The user heard the music stop partway through startrack on the console (after a pause and a visit to Options).

@@ -69,6 +69,13 @@ enum MenuManagerIDs
 
     // race gui
     MENUID_RACE,
+#ifdef XODK
+    // Player Config's first step: the player's controller (xbox/pad_choice.hpp)
+    MENUID_XBOX_PAD_P1,
+    MENUID_XBOX_PAD_P2,
+    MENUID_XBOX_PAD_P3,
+    MENUID_XBOX_PAD_P4,
+#endif
 };
 
 class MenuManager

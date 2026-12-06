@@ -71,6 +71,11 @@ private:
   	* makes the mouse behave like an analog axis on a gamepad/joystick.
 	*/
 	int    m_mouse_val_x, m_mouse_val_y;
+#ifdef XODK
+	int    m_num_sticks;   // pads counted at start (initStickInfos)
+	int    m_menu_pad;     // the only pad heard outside races (-1: all; Player Config)
+	int    m_last_pad;     // the pad of the last button pressed (-1: a key)
+#endif
 	
 	void   showPointer();
 	void   hidePointer();
@@ -85,6 +90,11 @@ public:
 	void   setMode(InputDriverMode);		
 	bool   isInMode(InputDriverMode);
 	Input &getSensedInput();
+#ifdef XODK
+	int    getNumSticks() const    { return m_num_sticks; }
+	void   setMenuPad(int pad)     { m_menu_pad = pad; }
+	int    getLastPad() const      { return m_last_pad; }
+#endif
 };
 
 extern SDLDriver *inputDriver;

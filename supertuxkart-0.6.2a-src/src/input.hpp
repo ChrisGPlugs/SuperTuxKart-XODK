@@ -127,6 +127,9 @@ enum GameAction
 	GA_LEAVE,				// Leave a menu.
 	
 	GA_CLEAR_MAPPING,		// Clear an input mapping.
+#ifdef XODK
+	GA_ADD_MAPPING,			// Add an input to a mapping (Player Config, Y).
+#endif
 	
 	GA_INC_SCROLL_SPEED,
 	GA_INC_SCROLL_SPEED_FAST,

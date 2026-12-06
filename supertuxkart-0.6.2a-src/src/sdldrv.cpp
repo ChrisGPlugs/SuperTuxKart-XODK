@@ -51,9 +51,12 @@
 #define DEADZONE_MOUSE        150
 #define DEADZONE_MOUSE_SENSE  200
 #ifdef XODK
-// 7% of the axis (upstream: 2000, 6%): the Duke's triggers and sticks do not always come back to zero, and a trigger
-// resting past the dead zone counts as held (an early-start penalty, a kart that creeps).
-#define DEADZONE_JOYSTICK    2294
+// 10% of the axis (upstream: 2000, 6%): the Duke's triggers and sticks do not always come back to zero, and a trigger
+// resting past the dead zone counts as held (an early-start penalty, a kart that creeps); 7% (2294) let the user's
+// pads' stick drift through (2026-12-06). Saved stick configs below it are raised to it (initStickInfos).
+#define DEADZONE_JOYSTICK    3277
+// Player Config takes a stick or trigger from half way only (sensing).
+#define SENSE_AXIS_MIN       16384
 #else
 #define DEADZONE_JOYSTICK    2000
 #endif
@@ -67,6 +70,9 @@ SDLDriver *inputDriver;
 SDLDriver::SDLDriver()
     : m_sensed_input(0), m_action_map(0), m_main_surface(0), m_flags(0), m_stick_infos(0),
     m_mode(BOOTSTRAP), m_mouse_val_x(0), m_mouse_val_y(0)
+#ifdef XODK
+    , m_num_sticks(0), m_menu_pad(-1), m_last_pad(-1)
+#endif
 {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK | SDL_INIT_TIMER) < 0)
     {
@@ -237,6 +243,15 @@ void SDLDriver::initStickInfos()
     }
     
     delete si;
+#ifdef XODK
+    // Pads are numbered by controller port (sdl12_compat.cpp). STK's own
+    // renumbering by saved stick configs, matched by name, is for PCs: every
+    // pad here has the same name, and a Duke beside a Controller S would have
+    // swapped places. A player's pad is chosen in Player Config instead.
+    for (int i = 0; i < numSticks; i++)
+        m_stick_infos[i]->m_index = i;
+    m_num_sticks = numSticks;
+#endif
 }   // initStickInfos
 
 //-----------------------------------------------------------------------------
@@ -423,6 +438,25 @@ void SDLDriver::input(Input::InputType type, int id0, int id1, int id2,
         if (m_mode >= INPUT_SENSE_PREFER_AXIS && 
             m_mode <= INPUT_SENSE_PREFER_BUTTON)
         {
+#ifdef XODK
+            // Start cancels (it cannot be bound: it pauses, a fixed input);
+            // only keyboard Escape did, so a pad's every press was taken.
+            if (type == Input::IT_STICKBUTTON && id1 == XboxPad::START)
+            {
+                if (value == 0)
+                    menu->handle(GA_SENSE_CANCEL, 0);
+                return;
+            }
+            // A stick that drifts past the deadzone (10%) and back was taken
+            // before the button the player meant (PORT_NOTES.md, stick drift):
+            // while sensing, an axis counts from half way, and its return to
+            // the centre ends the sensing only for the axis that was taken.
+            if (type == Input::IT_STICKMOTION && abs(value) < SENSE_AXIS_MIN &&
+                !(value == 0 && m_max_sensed_type == Input::IT_STICKMOTION &&
+                  m_sensed_input->id0 == id0 && m_sensed_input->id1 == id1 &&
+                  m_sensed_input->id2 == id2))
+                return;
+#endif
             // Input sensing should be canceled.
             if (ga == GA_LEAVE && m_sensed_input->type==Input::IT_KEYBOARD)
             {
@@ -540,6 +574,9 @@ void SDLDriver::input()
             input(Input::IT_KEYBOARD, ev.key.keysym.sym, 0, 0, 0);
             break;
         case SDL_KEYDOWN:
+#ifdef XODK
+            m_last_pad = -1;
+#endif
             if (m_mode == LOWLEVEL)
             {
                 // Unicode translation in SDL is only done for keydown events.
@@ -608,6 +645,15 @@ void SDLDriver::input()
                     ev.jaxis.which, ev.jaxis.axis, ev.jaxis.value);
             }
             stickIndex = m_stick_infos[ev.jaxis.which]->m_index;
+#ifdef XODK
+            // Player Config listens to the player's own pad only (setMenuPad).
+            if (m_menu_pad >= 0 && m_mode != INGAME && stickIndex != m_menu_pad)
+                break;
+            // Typing a name (LOWLEVEL) is a menu too: every pad is pad 0 there, as in MENU, so any pad's A and B end
+            // the typing (only pad 0's did; PORT_NOTES.md, player names).
+            if (m_mode == LOWLEVEL)
+                stickIndex = 0;
+#endif
             // If the joystick axis exceeds the deadzone report the input.
             // In menu mode (mode = MENU = 0) the joystick number is reported
             // to be zero in all cases. This has the neat effect that all
@@ -664,6 +710,15 @@ void SDLDriver::input()
         case SDL_JOYBUTTONUP:
             stickIndex = m_stick_infos[ev.jbutton.which]->m_index;
 #ifdef XODK
+            // Player Config listens to the player's own pad only (setMenuPad).
+            if (m_menu_pad >= 0 && m_mode != INGAME && stickIndex != m_menu_pad)
+                break;
+            // Typing a name (LOWLEVEL) is a menu too: every pad is pad 0 there, as in MENU, so any pad's A and B end
+            // the typing (only pad 0's did; PORT_NOTES.md, player names).
+            if (m_mode == LOWLEVEL)
+                stickIndex = 0;
+#endif
+#ifdef XODK
             xboxThumbClick(ev.jbutton.which, ev.jbutton.button, false);
 #endif
                     
@@ -673,6 +728,16 @@ void SDLDriver::input()
             break;
         case SDL_JOYBUTTONDOWN:
             stickIndex = m_stick_infos[ev.jbutton.which]->m_index;
+#ifdef XODK
+            m_last_pad = stickIndex;
+            // Player Config listens to the player's own pad only (setMenuPad).
+            if (m_menu_pad >= 0 && m_mode != INGAME && stickIndex != m_menu_pad)
+                break;
+            // Typing a name (LOWLEVEL) is a menu too: every pad is pad 0 there, as in MENU, so any pad's A and B end
+            // the typing (only pad 0's did; PORT_NOTES.md, player names).
+            if (m_mode == LOWLEVEL)
+                stickIndex = 0;
+#endif
 #ifdef XODK
             xboxThumbClick(ev.jbutton.which, ev.jbutton.button, true);
 #endif
