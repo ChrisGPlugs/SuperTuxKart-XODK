@@ -939,6 +939,17 @@ Results (xemu, serial kernel):
   the track's draws), beach 59.0, lighthouse 59.3. No music state change to stopped. Sound and music as a whole are
   to be looked at later (the user).
 
+## Controllers and Player Config: open items from the user's console (2026-12-06, for later)
+- **Controller order with three pads:** the pad in port 3 acted as player 1, port 1 as player 2, port 2 as player 3.
+  STK numbers pads in the order SDL lists them (`SDL_NumJoysticks` at start, PORT_NOTES controller map), which need
+  not follow the ports. To look at: map by the port (SDL3's `SDL_GetGamepadPlayerIndex` / `SDL_GetJoystickPlayerIndex`,
+  if XODK sets it from the port) instead of the list order.
+- **Player Config needs "Reset to defaults"** for the controls (back to `UserConfig::setXboxPadDefaults` for that
+  player).
+- **Player names:** Player Config lets a name be edited, but only from a keyboard; with a controller alone there is no
+  way out of the name field except IGR. To do: standard names for players 1-4 (e.g. "Player 1"...), and/or entry with
+  an on-screen keyboard; at least, B or Start must leave the field.
+
 ## Music stopping (open)
 - The user heard the music stop partway through startrack on the console (after a pause and a visit to Options).
   startrack's music is 172 s long; in xemu it loops past that and keeps playing.
