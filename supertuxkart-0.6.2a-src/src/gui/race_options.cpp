@@ -149,7 +149,7 @@ RaceOptions::RaceOptions()
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 10, 30);
     widget_manager->breakLine();
     
-    widget_manager->addTextButtonWgt( WTOK_QUIT, 60, 7, _("Press <ESC> to go back") );
+    widget_manager->addTextButtonWgt( WTOK_QUIT, 60, 7, STK_PRESS_TO_GO_BACK );
 
     widget_manager->layout(WGT_AREA_ALL);
     

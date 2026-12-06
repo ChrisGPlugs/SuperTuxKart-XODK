@@ -115,13 +115,21 @@ get stuck or fall too far, use the rescue button to get back on track."));
     widget_manager->breakLine();
 
     widget_manager->addTextWgt(WTOK_MSG5, 80, 10,
+#ifdef XODK
+        _("The current button bindings can be seen/changed in the\nOptions->Player Config menu."));
+#else
         _("The current key bindings can be seen/changed in the\nOptions->Player Config menu."));
+#endif
     widget_manager->breakLine();
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 100, 1);
     widget_manager->breakLine();
 
     widget_manager->addTextWgt(WTOK_MSG6, 100, 17,
+#ifdef XODK
+_("Collecting nitro allows you to get speed boosts whenever you\nwish by pressing the nitro button (Y). You can see your\ncurrent level of nitro in the bar at the right of the game screen."));
+#else
 _("Collecting nitro allows you to get speed boosts whenever you\nwish by pressing the appropriate key. You can see your\ncurrent level of nitro in the bar at the right of the game screen."));
+#endif
     widget_manager->setWgtResizeToText( WTOK_MSG6, false);
     widget_manager->breakLine();
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 100, 1);
@@ -143,7 +151,11 @@ you need to complete a challenge to unlock it."));
     widget_manager->breakLine();
     
     widget_manager->addTextWgt(WTOK_MSG8, 87, 8,
+#ifdef XODK
+                               _("The 'sharp turn' button (White) allows you to do sharp turns\nand have better control in tight curves"));
+#else
                                _("The 'sharp turn' key allows you to do sharp turns\nand have better control in tight curves"));
+#endif
     widget_manager->breakLine();
     
     /*Buttons at the bottom*/

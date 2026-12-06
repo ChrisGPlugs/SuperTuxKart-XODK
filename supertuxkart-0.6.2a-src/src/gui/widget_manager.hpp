@@ -22,6 +22,13 @@
 #include "widget.hpp"
 #include <vector>
 
+/* The menus' "go back" line names the button that does it: B on the Xbox controller (Back works too). */
+#ifdef XODK
+#  define STK_PRESS_TO_GO_BACK _("Press B to go back")
+#else
+#  define STK_PRESS_TO_GO_BACK _("Press <ESC> to go back")
+#endif
+
 
 /* Big-picture instructions: the extern widget_manager is a global interface
  * to the class. Call add*Wgt() to insert new widgets, and change details

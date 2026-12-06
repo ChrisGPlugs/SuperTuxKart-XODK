@@ -124,7 +124,7 @@ PlayerControls::PlayerControls(int whichPlayer):
     widget_manager->breakLine();
     widget_manager->breakLine();
 
-    widget_manager->addTextButtonWgt( WTOK_QUIT, 60, 7, _("Press <ESC> to go back") );
+    widget_manager->addTextButtonWgt( WTOK_QUIT, 60, 7, STK_PRESS_TO_GO_BACK );
     widget_manager->setWgtTextSize( WTOK_QUIT, WGT_FNT_SML);
 
     widget_manager->layout(WGT_AREA_ALL);
@@ -168,7 +168,11 @@ PlayerControls::select()
 		
 			
 		    m_edit_action = static_cast<KartAction>(selected - WTOK_LEFT);
+#ifdef XODK
+		    widget_manager->setWgtText(selected, _("Press a button"));
+#else
 		    widget_manager->setWgtText(selected, _("Press key"));
+#endif
             // Prefer axis (in case of gamepads that deliver two different
             // events for buttons, e.g. a digital event and an anlogue one)
             // for left/right, in all other cases prefer the button.

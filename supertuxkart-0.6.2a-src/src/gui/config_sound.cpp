@@ -61,7 +61,7 @@ ConfigSound::ConfigSound()
 
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 1, 5);
 
-    widget_manager->addTextButtonWgt(WTOK_QUIT, 50, 7,_("Press <ESC> to go back"));
+    widget_manager->addTextButtonWgt(WTOK_QUIT, 50, 7,STK_PRESS_TO_GO_BACK);
     widget_manager->setWgtTextSize(WTOK_QUIT, WGT_FNT_SML);
 
     widget_manager->layout(WGT_AREA_ALL);

@@ -44,7 +44,7 @@ NumPlayers::NumPlayers()
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 35, 7 );
 
     widget_manager->addTextButtonWgt( WTOK_QUIT, 35, 7,
-        _("Press <ESC> to go back") );
+        STK_PRESS_TO_GO_BACK );
     widget_manager->setWgtTextSize( WTOK_QUIT, WGT_FNT_SML );
 
     widget_manager->layout(WGT_AREA_ALL);

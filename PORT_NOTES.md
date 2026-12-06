@@ -1183,6 +1183,12 @@ The user's choice, for reading on a TV (`gui/char_sel.cpp`, `gui/track_sel.cpp`,
 times upstream's small font, 18), track names at 22 (about 1.25 times). The longest, "mr. iceblock" and "Around the
 Lighthouse", fit their buttons (xemu screenshots, 640x480).
 
+## Menu text names the Xbox buttons (2026-12-06)
+At the user's request, under XODK: "Press <ESC> to go back" is "Press B to go back" on every menu
+(`STK_PRESS_TO_GO_BACK`, `gui/widget_manager.hpp`); "Press <ESC> to Cancel" is "Press B to cancel"; a control being
+rebound shows "Press a button"; help page one says "button bindings", "the nitro button (Y)" and "the 'sharp turn'
+button (White)", the default map's buttons. These new strings have no translations (the Xbox build is English).
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`
