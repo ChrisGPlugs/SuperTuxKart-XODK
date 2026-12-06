@@ -15,6 +15,7 @@
 // SDL 1.2's header first, in its own namespace, and everything of it this file uses captured under other names: SDL3's
 // headers, included next, define macros with the same names (SDLK_UP, SDL_INIT_VIDEO, and with SDL_oldnames.h
 // SDL_QUIT, SDL_GLattr, ...).
+#include <algorithm>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -130,7 +131,8 @@ int OpenStick(SDL_JoystickID id)
         return -1;
     g_sticks[g_stick_count].id = id;
     g_sticks[g_stick_count].pad = pad;
-    printf("STK: gamepad %d: %s\n", g_stick_count, SDL_GetGamepadName(pad));
+    if (g_reported_count >= 0) // the pads at start are listed in port order by stk_sdl12_NumJoysticks
+        printf("STK: gamepad %d: %s (connected later; not used)\n", g_stick_count, SDL_GetGamepadName(pad));
     return g_stick_count++;
 }
 
@@ -414,6 +416,18 @@ int stk_sdl12_NumJoysticks(void)
     for (int i = 0; ids && i < count; i++)
         OpenStick(ids[i]);
     SDL_free(ids);
+    // SDL lists the pads in the order XODK found them on USB, which need not follow the ports: with three pads, port 3
+    // had been player 1 (PORT_NOTES.md, controller order). XODK gives each pad its port less one as its player index;
+    // number the pads in port order (pads in ports 1 and 3 are players 1 and 2), any without a port last.
+    auto port = [](const Stick &stick) {
+        int index = SDL_GetGamepadPlayerIndex(stick.pad);
+        return index < 0 ? MAX_STICKS : index;
+    };
+    std::stable_sort(g_sticks, g_sticks + g_stick_count,
+                     [&](const Stick &a, const Stick &b) { return port(a) < port(b); });
+    for (int i = 0; i < g_stick_count; i++)
+        printf("STK: gamepad %d: %s, port %d\n", i, SDL_GetGamepadName(g_sticks[i].pad),
+               SDL_GetGamepadPlayerIndex(g_sticks[i].pad) + 1);
     g_reported_count = g_stick_count;
     return g_stick_count;
 }
