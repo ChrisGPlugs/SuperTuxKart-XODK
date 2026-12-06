@@ -48,11 +48,19 @@ SoundManager* sound_manager= NULL;
 SoundManager::SoundManager()
 {
     m_current_music= NULL;
+#ifdef XODK
+    // Full here: the Sound menu's music volume sets the music's level in the
+    // mixer (XboxAudio::setMusicLevel). STK's 0.7 was also skipped by the
+    // cross-fade to a track's fast version, which ended the race louder.
+    setMasterMusicVolume(1.0f);
+#else
     setMasterMusicVolume(0.7f);
+#endif
 
 #ifdef XODK
     // SDL_mixer through the APU (src/xbox/audio_mixer.cpp). Without it STK loads no sounds and plays none.
     m_initialized = XboxAudio::start();
+    XboxAudio::setMusicLevel(user_config->getMusicVolume() / 10.0f);
 #else
     ALCdevice* device = alcOpenDevice ( NULL ); //The default sound device
     if( device == NULL )

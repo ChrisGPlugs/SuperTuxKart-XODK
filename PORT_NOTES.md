@@ -1052,6 +1052,16 @@ Results (xemu, serial kernel):
   (OpenAL `AL_GAIN` 1 for the music; the effects at their own gains), so the port matched it.
 - At the user's request the music now plays at half its level (-6 dB, `MUSIC_LEVEL` in `xbox/audio_mixer.cpp`); STK's
   own fades and pitch changes still apply on top. The effects are unchanged. Not a gameplay change.
+- **Music volume in the Sound menu (2026-12-06, the user's design):** "Music volume < 5 >", 0 (off) to 10 (full),
+  left and right on the D-pad; it replaces "Turn off music". The mixer's music level is the volume / 10 (linear
+  gain; `XboxAudio::setMusicLevel`, applied to the music playing at once), 5 (0.5) by default. STK's own music
+  volume, a fixed 0.7, is full under XODK, so the menu alone sets the level. That 0.7 was skipped by the cross-fade
+  to a track's fast version (Caribbean, Boom boom boom, Penguin Party: the last lap 3 dB louder), which is gone too.
+  At 0 the music stops and "music" is saved off; from 0 up it starts again. Saved as `music-volume` (configs
+  without it: 5, or 0 if the music was off), also when the Sound menu is left (IGR).
+  - **Louder by default than before:** the music was 0.7 x 0.5 = 0.35; 5 is 0.5 (+3 dB). 3.5 would be the old level.
+  - xemu (`--xodk-log-audio-level`, the mix's peak a second, menu music): 5 → 0.52, 10 → 1.00 (full scale: with
+    effects on top it can clip), 1 → 0.10, off → 0 and the music stopped, back to 5 → 0.55 and the music played again.
 
 ## Console run with the HUD and load fixes (2026-12-05, `console-logs/stk-log-5-12-tracks2.txt`)
 | Race | fps | slowest second | frames over 33 ms | scene | HUD | draws a frame | free at `ready` |

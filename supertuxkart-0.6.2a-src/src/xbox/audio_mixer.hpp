@@ -33,6 +33,8 @@ namespace XboxAudio
     void   resume(Voice *voice);                // a paused voice goes on, a stopped one starts again
     Status status(Voice *voice);
     void   setGain(Voice *voice, float gain);
+    /** The music's level against the effects (0-1; the Sound menu's music volume / 10), for every music voice. */
+    void   setMusicLevel(float level);
     void   setPitch(Voice *voice, float ratio); // speed and pitch together, as OpenAL's AL_PITCH
 
     /** A positional voice: its position in the world and OpenAL's roll-off factor (inverse distance, clamped,

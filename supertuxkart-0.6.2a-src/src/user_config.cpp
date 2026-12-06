@@ -101,6 +101,9 @@ void UserConfig::setDefaults()
     m_fullscreen        = false;
     m_no_start_screen   = false;
     m_sfx               = UC_ENABLE;
+#ifdef XODK
+    m_music_volume      = 5;
+#endif
     m_music             = UC_ENABLE;
     m_graphical_effects = true;
     m_display_fps       = false;
@@ -521,6 +524,15 @@ void UserConfig::loadConfig(const std::string& filename)
         bool doMusic=false;                              // avoid warning
         lisp->get("music",            doMusic);
         m_music = doMusic ? UC_ENABLE : UC_DISABLE;
+#ifdef XODK
+        // The music volume (Sound menu); configs without it keep 5, or 0 if
+        // the music was off. 0 is the music off, as "music" says.
+        m_music_volume = doMusic ? 5 : 0;
+        lisp->get("music-volume",     m_music_volume);
+        if (m_music_volume < 0)  m_music_volume = 0;
+        if (m_music_volume > 10) m_music_volume = 10;
+        m_music = m_music_volume > 0 ? UC_ENABLE : UC_DISABLE;
+#endif
         lisp->get("graphical-effects",m_graphical_effects);
         lisp->get("displayFPS",       m_display_fps);
         lisp->get("itemStyle",        m_item_style);
@@ -861,6 +873,10 @@ void UserConfig::saveConfig(const std::string& filename)
 
         writer->writeComment("the following options can be set to #t or #f:");
         writer->write("sfx\t",   !(m_sfx==UC_DISABLE));
+#ifdef XODK
+        writer->writeComment("music volume: 0 (off) to 10 (full)");
+        writer->write("music-volume\t", m_music_volume);
+#endif
         writer->write("music\t", !(m_music==UC_DISABLE));
         writer->write("graphical-effects\t", m_graphical_effects);
         writer->writeComment("Display frame per seconds");

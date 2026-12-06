@@ -35,9 +35,11 @@ struct Voice
 
 namespace
 {
-    // The music's level against the sound effects: half (-6 dB). Upstream plays both at full gain; on the console
-    // the user found the music much louder than the effects (PORT_NOTES.md, the music's level).
-    const float MUSIC_LEVEL = 0.5f;
+    // The music's level against the sound effects, from the Sound menu's music volume (0-10: 0 to 1, linear gain);
+    // 5, half (-6 dB), unless changed. Upstream plays both at full gain; on the console the user found the music
+    // much louder than the effects (PORT_NOTES.md, the music's level).
+    float g_music_level = 0.5f;
+    std::set<Voice*> g_music;   // the music voices, for a level change while one plays
 
     MIX_Mixer       *g_mixer = NULL;
     std::set<Voice*> g_positional;
@@ -86,7 +88,7 @@ namespace
         voice->track = MIX_CreateTrack(g_mixer);
         if (!voice->track) return false;
         MIX_SetTrackAudio(voice->track, voice->audio);
-        MIX_SetTrackGain(voice->track, voice->music ? voice->gain * MUSIC_LEVEL : voice->gain);
+        MIX_SetTrackGain(voice->track, voice->music ? voice->gain * g_music_level : voice->gain);
         MIX_SetTrackFrequencyRatio(voice->track, voice->pitch);
         if (voice->positional) place(voice);
         return true;
@@ -154,6 +156,7 @@ static Voice *makeVoice(bool music)
     if (!g_mixer) return NULL;
     Voice *voice = new Voice();
     voice->music   = music;
+    if (music) g_music.insert(voice);
     voice->rolloff = 1.0f;
     voice->gain    = 1.0f;
     voice->pitch   = 1.0f;
@@ -185,14 +188,22 @@ Voice *newMusicVoice(const char *path)
         else SDL_CloseIO(io);
         return NULL;
     }
-    MIX_SetTrackGain(voice->track, MUSIC_LEVEL);
+    MIX_SetTrackGain(voice->track, voice->gain * g_music_level);
     return voice;
 }   // newMusicVoice
+
+void setMusicLevel(float level)
+{
+    g_music_level = level < 0 ? 0 : (level > 1 ? 1 : level);
+    for (Voice *voice : g_music)
+        if (voice->track) MIX_SetTrackGain(voice->track, voice->gain * g_music_level);
+}   // setMusicLevel
 
 void deleteVoice(Voice *voice)
 {
     if (!voice) return;
     g_positional.erase(voice);
+    g_music.erase(voice);
     if (voice->track) MIX_DestroyTrack(voice->track);
     delete voice;
 }   // deleteVoice
@@ -246,7 +257,7 @@ void setGain(Voice *voice, float gain)
 {
     if (!voice) return;
     voice->gain = gain < 0 ? 0 : gain;
-    if (voice->track) MIX_SetTrackGain(voice->track, voice->music ? voice->gain * MUSIC_LEVEL : voice->gain);
+    if (voice->track) MIX_SetTrackGain(voice->track, voice->music ? voice->gain * g_music_level : voice->gain);
 }   // setGain
 
 void setPitch(Voice *voice, float ratio)

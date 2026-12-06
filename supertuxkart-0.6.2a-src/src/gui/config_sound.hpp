@@ -29,6 +29,12 @@ public:
     ~ConfigSound();
 
     void select();
+#ifdef XODK
+    void handle(GameAction, int);
+private:
+    void showMusicVolume();
+    void changeMusicVolume(int step);
+#endif
 
 private:
     int m_music_menu_id;

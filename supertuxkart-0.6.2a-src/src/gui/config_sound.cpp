@@ -23,6 +23,10 @@
 #include "gui/widget_manager.hpp"
 #include "audio/sound_manager.hpp"
 #include "utils/translation.hpp"
+#ifdef XODK
+#  include <cstdio>
+#  include "xbox/audio_mixer.hpp"
+#endif
 
 enum WidgetTokens
 {
@@ -41,6 +45,11 @@ ConfigSound::ConfigSound()
     widget_manager->hideWgtRect(WTOK_TITLE);
 
     widget_manager->setInitialActivationState(true);
+#ifdef XODK
+    // The music volume, 0 (off) to 10 (full): left and right on the D-pad.
+    widget_manager->addTextButtonWgt( WTOK_MUSIC, 50, 7, "" );
+    showMusicVolume();
+#else
     if( user_config->doMusic() )
     {
         widget_manager->addTextButtonWgt( WTOK_MUSIC, 50, 7, _("Turn off music"));
@@ -49,6 +58,7 @@ ConfigSound::ConfigSound()
     {
         widget_manager->addTextButtonWgt( WTOK_MUSIC, 50, 7, _("Turn on music"));
     }
+#endif
 
     if( user_config->doSFX() )
     {
@@ -71,7 +81,60 @@ ConfigSound::ConfigSound()
 ConfigSound::~ConfigSound()
 {
     widget_manager->reset();
+#ifdef XODK
+    // Options saves when it is left; this keeps the setting after an IGR too.
+    user_config->saveConfig();
+#endif
 }
+
+#ifdef XODK
+//-----------------------------------------------------------------------------
+void ConfigSound::showMusicVolume()
+{
+    char text[48];
+    const int v = user_config->getMusicVolume();
+    if (v == 0) snprintf(text, sizeof(text), "Music volume  < off >");
+    else        snprintf(text, sizeof(text), "Music volume  < %d >", v);
+    widget_manager->setWgtText(WTOK_MUSIC, text);
+}
+
+//-----------------------------------------------------------------------------
+/** One step of the music volume; at 0 the music stops, above it plays. */
+void ConfigSound::changeMusicVolume(int step)
+{
+    const int old_volume = user_config->getMusicVolume();
+    int v = old_volume + step;
+    if (v < 0)  v = 0;
+    if (v > 10) v = 10;
+    if (v == old_volume) return;
+    user_config->setMusicVolume(v);
+    XboxAudio::setMusicLevel(v / 10.0f);
+    if (v == 0)
+    {
+        user_config->setMusic(UserConfig::UC_DISABLE);
+        sound_manager->stopMusic();
+    }
+    else if (old_volume == 0)
+    {
+        user_config->setMusic(UserConfig::UC_ENABLE);
+        sound_manager->startMusic(sound_manager->getCurrentMusic());
+    }
+    printf("STK: music volume %d\n", v);
+    showMusicVolume();
+}
+
+//-----------------------------------------------------------------------------
+void ConfigSound::handle(GameAction ga, int value)
+{
+    if (!value && widget_manager->getSelectedWgt() == WTOK_MUSIC &&
+        (ga == GA_CURSOR_LEFT || ga == GA_CURSOR_RIGHT))
+    {
+        changeMusicVolume(ga == GA_CURSOR_LEFT ? -1 : 1);
+        return;
+    }
+    BaseGUI::handle(ga, value);
+}
+#endif
 
 //-----------------------------------------------------------------------------
 void ConfigSound::select()
@@ -79,6 +142,10 @@ void ConfigSound::select()
     switch ( widget_manager->getSelectedWgt())
     {
     case WTOK_MUSIC:
+#ifdef XODK
+        // A on the music volume: nothing (left and right change it).
+        break;
+#endif
         if(user_config->doMusic())
         {
             user_config->setMusic(UserConfig::UC_DISABLE);
