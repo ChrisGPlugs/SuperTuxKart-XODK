@@ -10,7 +10,8 @@ it is with glCompressedTexImage2D. The picture is the same as before:
   - the image as PLIB's SGI loader reads it (rows bottom first, as GL takes them);
   - PLIB's mipmaps (ssgMakeMipMaps): each texel of a level the average of 2x2 texels of the level above (rounded down),
     alpha their maximum, the second texel wrapping round at an odd edge; levels down to 1x1;
-  - XODK's compression on upload (v0.1.7): stb_dxt v1.13, normal mode; DXT1 for RGB, DXT5 for RGBA
+  - XODK's compression on upload (v0.1.7): stb_dxt v1.13, normal mode; DXT1 for RGB, DXT5 for RGBA. One difference:
+    an RGBA image whose alpha is 255 everywhere is written as DXT1, as if it were RGB (XODK's upload would make DXT5)
     (tools/dxt_blocks.c).
 Only what PLIB asked XODK to compress gets a file: power-of-two RGB and RGBA images. Grey and grey-alpha images and
 other sizes are left to load as before.
@@ -134,7 +135,10 @@ def convert(path, helper):
         return "not a power of two"
     if channels not in (3, 4):
         return "grey"
-    dxt5 = channels == 4
+    # An RGBA image whose alpha is 255 everywhere is opaque: DXT1, as an RGB image (half the size of DXT5, the same
+    # colour blocks). PLIB then reports no alpha, so its models draw it with the opaque leaves (PORT_NOTES.md, "Opaque
+    # RGBA textures as DXT1").
+    dxt5 = channels == 4 and int(image[:, :, 3].min()) < 255
     blocks = []
     level = image
     while True:

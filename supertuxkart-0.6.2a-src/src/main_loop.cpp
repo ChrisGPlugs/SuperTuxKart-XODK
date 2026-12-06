@@ -57,7 +57,9 @@ MainLoop::~MainLoop()
 void MainLoop::loadBackgroundImages()
 {
 #ifdef XODK
-    // Only the picked pair is in memory (xbox/menu_pictures.hpp); reloading gives them new texture names.
+    // Only the picked pair is in memory (xbox/menu_pictures.hpp); reloading gives them new texture names. Not while a
+    // race is on (a quick start, -N, has loaded it before the main loop runs): the menus load them when they draw.
+    if(race_manager->raceIsActive()) return;
     XboxMenuPictures::keepPicked();
 #endif
     int ind = user_config->getBackgroundIndex();

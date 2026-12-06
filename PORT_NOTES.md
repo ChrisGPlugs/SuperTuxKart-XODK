@@ -1253,10 +1253,29 @@ shared materials at start and keeps all four: 5.3 MB of the 9.2 MB the shared ma
   (`MainLoop::loadBackgroundImages`); the picked pair is freed when a race loads (`World::init`, before the kart
   textures and the track) and loaded again when the menus draw (`MainLoop::run`, then the handles are read again).
   "Next background" loads the other pair and frees the first.
-- **Saves** 2.7 MB at all times and 5.3 MB during a race. No change on screen.
+- **Saves** 2.7 MB at all times and 5.3 MB during a race (1.3 MB and 2.7 MB since they are DXT1, below). No change on
+  screen. A quick start (`-N`) sets up the race before the main loop runs: `loadBackgroundImages` loads nothing while
+  a race is on (it had loaded the pair back at the start of such a race).
+- **tuxtollway with the three 1024x1024 skins** (`--xodk-heavy-karts`, a new test option: the computer karts are
+  hexley2, elephpant and wilber2), 3 laps, 64 MB, xemu: 6.9 MB free at the start (2.0 MB before, and out of memory),
+  4.9 MB lowest, 58 fps.
 - **xemu:** two races through the menus (`--xodk-autopilot --xodk-finish-early`): the title screen and backgrounds show
   before, between and after the races; the log: `menu pictures: 2 freed for the race: 2.7 MB`, then `2 loaded` back
   in the menus; "Next background" shows the second title screen (`2 loaded, 2 freed`).
+
+## Opaque RGBA textures as DXT1 (2026-12-06)
+167 of the 270 RGBA textures (24 MB as DXT5) have alpha 255 everywhere: the two title screens and two menu
+backgrounds, elephpant's and one of wilber2's 1024x1024 skins, islandtrack's sky, startrack's planets, most of the old
+mine's walls...
+- **Now:** `tools/make_dxt.py` writes such an image as DXT1, as if it were RGB (stb_dxt's colour blocks are the same in
+  DXT1 and DXT5, so the colour does not change): half the size. All DXT files: 37.7 MB (about 50 MB before); 341 DXT1,
+  103 DXT5.
+- **What else changes:** PLIB reports such a texture without alpha (`info.alpha` from the DXT file), and its AC loader
+  makes a leaf translucent when its texture has alpha (`ssgLoadAC.cxx`, line 243). Leaves whose texture has no
+  materials.dat entry therefore draw with the opaque leaves now (depth written, not sorted, no blending); with alpha 1
+  everywhere the blend gave the same pixels.
+- **Checked:** xemu screenshots before and after on mines, islandtrack, startrack, skyline and tuxtollway with
+  elephpant, wilber2 and hexley2 in the race: the same pictures; the menus' title screen and background the same.
 
 ## XODK pitfalls found
 
