@@ -438,6 +438,14 @@ void SDLDriver::input(Input::InputType type, int id0, int id1, int id2,
             m_mode <= INPUT_SENSE_PREFER_BUTTON)
         {
 #ifdef XODK
+            // Start cancels (it cannot be bound: it pauses, a fixed input);
+            // only keyboard Escape did, so a pad's every press was taken.
+            if (type == Input::IT_STICKBUTTON && id1 == XboxPad::START)
+            {
+                if (value == 0)
+                    menu->handle(GA_SENSE_CANCEL, 0);
+                return;
+            }
             // A stick that drifts past the deadzone (7%) and back was taken
             // before the button the player meant (PORT_NOTES.md, stick drift):
             // while sensing, an axis counts from half way, and its return to

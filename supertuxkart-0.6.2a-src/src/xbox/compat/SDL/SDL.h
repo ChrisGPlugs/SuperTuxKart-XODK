@@ -252,8 +252,10 @@ Uint8 stk_sdl12_GetMouseState(int *x, int *y);
 int stk_sdl12_NumJoysticks(void);
 SDL_Joystick *stk_sdl12_JoystickOpen(int index);
 const char *stk_sdl12_JoystickName(int index);
-// XODK only: the controller port (1-4) of pad INDEX as SDL_NumJoysticks numbered it, 0 when unknown.
+// XODK only: pad INDEX is the one in controller port INDEX + 1 (sdl12_compat.cpp); 0 for no such pad.
 int stk_xbox_PadPort(int index);
+// XODK only: whether a pad is in that port now.
+bool stk_xbox_PadConnected(int index);
 int stk_sdl12_JoystickNumAxes(SDL_Joystick *joystick);
 void stk_sdl12_JoystickClose(SDL_Joystick *joystick);
 int stk_sdl12_JoystickEventState(int state);

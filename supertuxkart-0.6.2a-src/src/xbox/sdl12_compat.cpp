@@ -9,8 +9,9 @@
 //   buttons SDL3's SDL_GamepadButton order: 0 A (south), 1 B (east), 2 X (west), 3 Y (north), 4 BACK, 5 GUIDE,
 //           6 START, 7 left stick, 8 right stick, 9 left shoulder (WHITE), 10 right shoulder (BLACK), 11-14 D-pad
 //           up, down, left, right
-// STK counts its joysticks once (SDL_NumJoysticks at start); pads that come later are not reported, because STK's
-// tables would not have them.
+// STK counts its joysticks once (SDL_NumJoysticks at start), so there are always four, one per controller port: a pad
+// is joystick (port - 1) whenever it is connected, a pad connected later included, and an empty port is a joystick
+// that sends nothing (PORT_NOTES.md, controller slots).
 
 // SDL 1.2's header first, in its own namespace, and everything of it this file uses captured under other names: SDL3's
 // headers, included next, define macros with the same names (SDLK_UP, SDL_INIT_VIDEO, and with SDL_oldnames.h
@@ -112,36 +113,59 @@ bool g_unicode = false;
 
 struct Stick {
     SDL_JoystickID id = 0;
-    SDL_Gamepad *pad = nullptr;
+    SDL_Gamepad *pad = nullptr; // null: no pad in this port
 };
-Stick g_sticks[MAX_STICKS];
-int g_stick_count = 0;     // pads opened, in order
-int g_reported_count = -1; // what SDL_NumJoysticks told STK (-1: not asked yet)
+Stick g_sticks[MAX_STICKS];     // by controller port (index = port - 1)
+bool g_listed = false;          // the pads were listed in the log (stk_sdl12_NumJoysticks)
 
-// Opens a gamepad and gives it the next free number; -1 when every slot is taken.
+// Opens a gamepad into its port's slot (XODK's player index is the port less one); a pad without a port, or whose
+// port is taken, gets the first free slot. -1 when every slot is taken.
 int OpenStick(SDL_JoystickID id)
 {
-    for (int i = 0; i < g_stick_count; i++)
-        if (g_sticks[i].id == id)
+    for (int i = 0; i < MAX_STICKS; i++)
+        if (g_sticks[i].pad && g_sticks[i].id == id)
             return i;
-    if (g_stick_count == MAX_STICKS)
-        return -1;
     SDL_Gamepad *pad = SDL_OpenGamepad(id);
     if (!pad)
         return -1;
-    g_sticks[g_stick_count].id = id;
-    g_sticks[g_stick_count].pad = pad;
-    if (g_reported_count >= 0) // the pads at start are listed in port order by stk_sdl12_NumJoysticks
-        printf("STK: gamepad %d: %s (connected later; not used)\n", g_stick_count, SDL_GetGamepadName(pad));
-    return g_stick_count++;
+    int slot = SDL_GetGamepadPlayerIndex(pad);
+    if (slot < 0 || slot >= MAX_STICKS || g_sticks[slot].pad)
+    {
+        slot = -1;
+        for (int i = 0; i < MAX_STICKS && slot < 0; i++)
+            if (!g_sticks[i].pad)
+                slot = i;
+    }
+    if (slot < 0)
+    {
+        SDL_CloseGamepad(pad);
+        return -1;
+    }
+    g_sticks[slot].id = id;
+    g_sticks[slot].pad = pad;
+    if (g_listed)
+        printf("STK: gamepad %d: %s, port %d (connected)\n", slot, SDL_GetGamepadName(pad), slot + 1);
+    return slot;
 }
 
-// The 1.2 number of a pad that STK knows about, or -1.
+// A pad pulled out: its slot is free again (the same port takes it back).
+void CloseStick(SDL_JoystickID id)
+{
+    for (int i = 0; i < MAX_STICKS; i++)
+        if (g_sticks[i].pad && g_sticks[i].id == id)
+        {
+            SDL_CloseGamepad(g_sticks[i].pad);
+            g_sticks[i] = Stick();
+            printf("STK: gamepad %d, port %d: disconnected\n", i, i + 1);
+        }
+}
+
+// The 1.2 number of a pad, or -1.
 int StickNumber(SDL_JoystickID id)
 {
-    for (int i = 0; i < g_stick_count; i++)
-        if (g_sticks[i].id == id)
-            return i < g_reported_count ? i : -1;
+    for (int i = 0; i < MAX_STICKS; i++)
+        if (g_sticks[i].pad && g_sticks[i].id == id)
+            return i;
     return -1;
 }
 
@@ -207,9 +231,11 @@ int stk_sdl12_Init(Uint32 flags)
 
 void stk_sdl12_Quit(void)
 {
-    for (int i = 0; i < g_stick_count; i++)
-        SDL_CloseGamepad(g_sticks[i].pad);
-    g_stick_count = 0;
+    for (int i = 0; i < MAX_STICKS; i++)
+        if (g_sticks[i].pad)
+            SDL_CloseGamepad(g_sticks[i].pad);
+    for (int i = 0; i < MAX_STICKS; i++)
+        g_sticks[i] = Stick();
     if (g_context)
         SDL_GL_DestroyContext(g_context);
     if (g_window)
@@ -340,6 +366,9 @@ int stk_sdl12_PollEvent(c12::Event *event)
         case SDL_EVENT_GAMEPAD_ADDED:
             OpenStick(ev.gdevice.which);
             break;
+        case SDL_EVENT_GAMEPAD_REMOVED:
+            CloseStick(ev.gdevice.which);
+            break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
             int n = StickNumber(ev.gaxis.which);
             if (n < 0)
@@ -410,26 +439,17 @@ Uint8 stk_sdl12_GetMouseState(int *x, int *y)
 
 int stk_sdl12_NumJoysticks(void)
 {
-    // The pads connected at start arrive as SDL_EVENT_GAMEPAD_ADDED; open them all now, in SDL's order.
+    // The pads connected at start arrive as SDL_EVENT_GAMEPAD_ADDED; open them all now, each in its port's slot.
     int count = 0;
     SDL_JoystickID *ids = SDL_GetGamepads(&count);
     for (int i = 0; ids && i < count; i++)
         OpenStick(ids[i]);
     SDL_free(ids);
-    // SDL lists the pads in the order XODK found them on USB, which need not follow the ports: with three pads, port 3
-    // had been player 1 (PORT_NOTES.md, controller order). XODK gives each pad its port less one as its player index;
-    // number the pads in port order (pads in ports 1 and 3 are players 1 and 2), any without a port last.
-    auto port = [](const Stick &stick) {
-        int index = SDL_GetGamepadPlayerIndex(stick.pad);
-        return index < 0 ? MAX_STICKS : index;
-    };
-    std::stable_sort(g_sticks, g_sticks + g_stick_count,
-                     [&](const Stick &a, const Stick &b) { return port(a) < port(b); });
-    for (int i = 0; g_reported_count < 0 && i < g_stick_count; i++) // once (STK asks again when it quits)
-        printf("STK: gamepad %d: %s, port %d\n", i, SDL_GetGamepadName(g_sticks[i].pad),
-               SDL_GetGamepadPlayerIndex(g_sticks[i].pad) + 1);
-    g_reported_count = g_stick_count;
-    return g_stick_count;
+    for (int i = 0; !g_listed && i < MAX_STICKS; i++) // once (STK asks again when it quits)
+        if (g_sticks[i].pad)
+            printf("STK: gamepad %d: %s, port %d\n", i, SDL_GetGamepadName(g_sticks[i].pad), i + 1);
+    g_listed = true;
+    return MAX_STICKS;
 }
 
 struct sdl12::stk_sdl12_Joystick {
@@ -439,7 +459,7 @@ struct sdl12::stk_sdl12_Joystick {
 c12::Joystick *stk_sdl12_JoystickOpen(int index)
 {
     static sdl12::stk_sdl12_Joystick handles[MAX_STICKS];
-    if (index < 0 || index >= g_stick_count)
+    if (index < 0 || index >= MAX_STICKS)
         return nullptr;
     handles[index].index = index;
     return &handles[index];
@@ -447,17 +467,20 @@ c12::Joystick *stk_sdl12_JoystickOpen(int index)
 
 int stk_xbox_PadPort(int index)
 {
-    if (index < 0 || index >= g_stick_count)
-        return 0;
-    return SDL_GetGamepadPlayerIndex(g_sticks[index].pad) + 1;
+    return index >= 0 && index < MAX_STICKS ? index + 1 : 0;
+}
+
+bool stk_xbox_PadConnected(int index)
+{
+    return index >= 0 && index < MAX_STICKS && g_sticks[index].pad;
 }
 
 const char *stk_sdl12_JoystickName(int index)
 {
-    if (index < 0 || index >= g_stick_count)
+    // Every slot has a name, the same for all (STK matches its stick configs by name; an empty port has no pad yet).
+    if (index < 0 || index >= MAX_STICKS)
         return "";
-    const char *name = SDL_GetGamepadName(g_sticks[index].pad);
-    return name ? name : "Xbox gamepad";
+    return "Xbox gamepad";
 }
 
 int stk_sdl12_JoystickNumAxes(c12::Joystick *) { return SDL_GAMEPAD_AXIS_COUNT; }

@@ -982,7 +982,7 @@ Results (xemu, serial kernel):
     inputs move to it; a player who had it gets this player's old pad), B goes back. The input driver keeps the pad of
     the last button pressed (`SDLDriver::getLastPad`), since menus report every pad as pad 0.
   - **The controls screen hears that pad only** (`SDLDriver::setMenuPad`; keyboard keys still count): another pad's
-    drift or presses are not taken. If the pad is not connected, every pad counts (no way to get stuck). Its rows:
+    drift or presses are not taken. Its rows:
     the name, "Controller: Port N" (A: back to the choice), the nine controls with all their pad inputs ("LS left +
     D-pad left", small font), "Reset to defaults", and the hint "A: change   Y: add   X: clear   B: back". A replaces
     the control's pad inputs with the one pressed, Y adds it (a new menu action, `GA_ADD_MAPPING`, Y and Insert), X
@@ -998,6 +998,21 @@ Results (xemu, serial kernel):
     gave the defaults. Two virtual pads: port 2's pad took player 1 ("player 1 uses the controller in port 2", player
     2 then "port 1"); port 1's pad was ignored in the controls screen (down, A, Y, B: nothing); port 2's pad set
     Accelerate to Y.
+- **Controller slots, Start cancels (done, to be checked on the console):** from the user's console session
+  (2026-12-06): pads 3 and 4 plugged in after start were "connected later; not used" (STK counts its joysticks
+  once), so players 3 and 4 could not take them and their choice screens showed the wrong ports; and B, then A, were
+  assigned while the user tried to leave a "Press a button" wait (only keyboard Escape cancelled).
+  - `xbox/sdl12_compat.cpp` now always reports four joysticks, one per controller port (index = port - 1): a pad
+    opens into its port's slot whenever it is connected, a pulled one frees it (`SDL_EVENT_GAMEPAD_REMOVED`, not
+    handled before), and an empty port is a joystick that sends nothing. All four have the name "Xbox gamepad".
+    This replaces the port-order numbering without gaps (pads in ports 1 and 3 were players 1 and 2; now 1 and 3,
+    any player can take any pad in Player Config). Log: "gamepad 1: ..., port 2 (connected)", "... disconnected".
+  - Start ends a "Press a button" wait without changing anything (it cannot be bound: it pauses, a fixed input). The
+    row says "Press a button (Start: cancel)".
+  - The choice screen and the Controller row say "(not connected)" for an empty port; Player Config then hears every
+    pad (no way to get stuck).
+  - xemu, virtual pads: port 2's pad plugged in at the main menu took player 1; Start in a wait changed nothing, the
+    next wait took Y; pulling it out logged "port 2: disconnected"; menus went on.
 - **Player names:** Player Config lets a name be edited, but only from a keyboard. Typing (`SDLDriver::LOWLEVEL`)
   is not MENU mode, so pads kept their own numbers there, and the menu's A and B are bound on pad 0 only (every pad
   is pad 0 in MENU mode): from any other pad (port 1 was pad 1 in the user's three-pad session) only IGR left the

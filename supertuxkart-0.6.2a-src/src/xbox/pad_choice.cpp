@@ -34,7 +34,8 @@ XboxPadChoice::XboxPadChoice(int player) : m_player(player)
     const int pad = user_config->getPlayerPad(m_player);
     const int port = pad >= 0 ? stk_xbox_PadPort(pad) : 0;
     if (port > 0)
-        snprintf(text, sizeof(text), "Now: controller in port %d", port);
+        snprintf(text, sizeof(text), stk_xbox_PadConnected(pad) ? "Now: controller in port %d"
+                                                               : "Now: port %d (not connected)", port);
     else
         snprintf(text, sizeof(text), "Now: no controller");
     widget_manager->addTextWgt(WTOK_NOW, 70, 7, text);

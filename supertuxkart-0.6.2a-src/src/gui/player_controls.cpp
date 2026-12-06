@@ -98,7 +98,7 @@ PlayerControls::PlayerControls(int whichPlayer):
     // control shows all its pad inputs; A replaces them, Y adds one, X clears
     // them (keyboard keys stay); "Reset to defaults" restores the player's.
     m_pad = user_config->getPlayerPad(m_player_index);
-    if (m_pad >= 0 && m_pad < inputDriver->getNumSticks())
+    if (stk_xbox_PadConnected(m_pad))
         inputDriver->setMenuPad(m_pad);
     m_adding = false;
 
@@ -113,7 +113,8 @@ PlayerControls::PlayerControls(int whichPlayer):
 
     char pad_text[48];
     const int port = m_pad >= 0 ? stk_xbox_PadPort(m_pad) : 0;
-    if (port > 0) snprintf(pad_text, sizeof(pad_text), "Port %d", port);
+    if (port > 0) snprintf(pad_text, sizeof(pad_text), stk_xbox_PadConnected(m_pad) ? "Port %d"
+                                                         : "Port %d (not connected)", port);
     else          snprintf(pad_text, sizeof(pad_text), "none");
     widget_manager->addTextWgt( WTOK_PAD0, 26, 6, "Controller" );
     widget_manager->addTextButtonWgt( WTOK_PAD1, 50, 6, pad_text );
@@ -242,7 +243,8 @@ PlayerControls::select()
 			
 		    m_edit_action = static_cast<KartAction>(selected - WTOK_LEFT);
 #ifdef XODK
-		    widget_manager->setWgtText(selected, m_adding ? "Press a button to add" : "Press a button");
+		    widget_manager->setWgtText(selected, m_adding ? "Press a button to add (Start: cancel)"
+		                                                  : "Press a button (Start: cancel)");
 #else
 		    widget_manager->setWgtText(selected, _("Press key"));
 #endif
