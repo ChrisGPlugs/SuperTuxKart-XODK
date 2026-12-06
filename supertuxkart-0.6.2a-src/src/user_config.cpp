@@ -301,6 +301,9 @@ void UserConfig::setXboxPadDefaults()
     set(GA_CLEAR_MAPPING,
         Input(Input::IT_KEYBOARD, SDLK_BACKSPACE),
         Input(Input::IT_STICKBUTTON, 0, X));
+    set(GA_ADD_MAPPING,
+        Input(Input::IT_KEYBOARD, SDLK_INSERT),
+        Input(Input::IT_STICKBUTTON, 0, Y));
     set(GA_CURSOR_UP,
         Input(Input::IT_KEYBOARD, SDLK_UP),
         Input(Input::IT_STICKMOTION, 0, LEFT_Y, Input::AD_NEGATIVE),
@@ -363,6 +366,8 @@ void UserConfig::setXboxPadDefaults()
             while(e.count>0 && e.inputs[e.count-1].type==Input::IT_NONE) e.count--;
         }
     }
+    for(int ga=GA_FIRST_KARTACTION; ga<=GA_LAST_KARTACTION; ga++)
+        m_xbox_defaults[ga-GA_FIRST_KARTACTION] = m_input_map[ga];
 }   // setXboxPadDefaults
 #endif
 
@@ -1252,15 +1257,16 @@ void UserConfig::setInput(GameAction ga, const Input &input)
     unsetDuplicates(ga, input);
 
 #ifdef XODK
-    // The input takes the place of the one Player Config shows (the first);
-    // the action's other inputs stay (the right trigger still accelerates
-    // when A is changed). Clearing an action (X) removes them all.
+    // Player Config's A: the input replaces the action's pad inputs (Y adds
+    // one, addInput); keyboard keys stay.
     InputMapEntry &e = m_input_map[ga];
-    if (e.count > 0)
-    {
-        for (int k = 1; k < e.count; k++) e.inputs[k-1] = e.inputs[k];
-        e.count--;
-    }
+    int kept = 0;
+    for (int k = 0; k < e.count; k++)
+        if (e.inputs[k].type != Input::IT_STICKBUTTON &&
+            e.inputs[k].type != Input::IT_STICKMOTION &&
+            e.inputs[k].type != Input::IT_STICKHAT)
+            e.inputs[kept++] = e.inputs[k];
+    e.count = kept;
     removeInput(e, input);
     if (e.count == 4) e.count = 3;
     for (int k = e.count; k > 0; k--) e.inputs[k] = e.inputs[k-1];
@@ -1287,6 +1293,96 @@ void UserConfig::removeInput(InputMapEntry &entry, const Input &input)
     }
     entry.count = kept;
 }   // removeInput
+
+// -----------------------------------------------------------------------------
+static bool isPadInput(const Input &in)
+{
+    return in.type == Input::IT_STICKBUTTON || in.type == Input::IT_STICKMOTION
+        || in.type == Input::IT_STICKHAT;
+}
+
+/** The pad a player drives with: that of their first pad input; -1 if none. */
+int UserConfig::getPlayerPad(int player) const
+{
+    for (int ka = KA_FIRST; ka <= KA_LAST; ka++)
+    {
+        const InputMapEntry &e = m_input_map[GA_FIRST_KARTACTION + player*KC_COUNT + ka];
+        for (int k = 0; k < e.count; k++)
+            if (isPadInput(e.inputs[k])) return e.inputs[k].id0;
+    }
+    return -1;
+}   // getPlayerPad
+
+/** Gives PLAYER's pad inputs to PAD; a player who had PAD gets PLAYER's old
+ *  pad (the two swap). */
+void UserConfig::setPlayerPad(int player, int pad)
+{
+    const int old_pad = getPlayerPad(player);
+    if (old_pad == pad) return;
+    for (int p = 0; p < PLAYERS; p++)
+    {
+        for (int ka = KA_FIRST; ka <= KA_LAST; ka++)
+        {
+            InputMapEntry &e = m_input_map[GA_FIRST_KARTACTION + p*KC_COUNT + ka];
+            for (int k = 0; k < e.count; k++)
+            {
+                if (!isPadInput(e.inputs[k])) continue;
+                if (p == player)
+                    e.inputs[k].id0 = pad;
+                else if (e.inputs[k].id0 == pad && old_pad >= 0)
+                    e.inputs[k].id0 = old_pad;
+            }
+        }
+    }
+}   // setPlayerPad
+
+/** PLAYER's controls as setXboxPadDefaults made them, on their pad. */
+void UserConfig::resetPlayerControls(int player)
+{
+    int pad = getPlayerPad(player);
+    if (pad < 0) pad = player;
+    for (int ka = KA_FIRST; ka <= KA_LAST; ka++)
+    {
+        const int index = player*KC_COUNT + ka;
+        InputMapEntry e = m_xbox_defaults[index];
+        for (int k = 0; k < e.count; k++)
+        {
+            if (!isPadInput(e.inputs[k])) continue;
+            e.inputs[k].id0 = pad;
+            // Another player's action may have this input (given away before).
+            unsetDuplicates((GameAction)(GA_FIRST_KARTACTION + index), e.inputs[k]);
+        }
+        m_input_map[GA_FIRST_KARTACTION + index] = e;
+    }
+}   // resetPlayerControls
+
+/** Player Config's Y: INPUT becomes one more input of the action. */
+void UserConfig::addInput(int player, KartAction ka, const Input &input)
+{
+    const GameAction ga = (GameAction)(GA_FIRST_KARTACTION + player*KC_COUNT + ka);
+    unsetDuplicates(ga, input);
+    InputMapEntry &e = m_input_map[ga];
+    removeInput(e, input);
+    if (e.count == 4) e.count = 3;
+    e.inputs[e.count++] = input;
+}   // addInput
+
+/** The action's pad inputs as Player Config shows them ("LS left + D-pad
+ *  left"), without the "P1 " of getInputAsString: the screen is one pad's. */
+std::string UserConfig::getPadMappingAsString(int player, KartAction ka)
+{
+    const InputMapEntry &e = m_input_map[GA_FIRST_KARTACTION + player*KC_COUNT + ka];
+    std::string text;
+    for (int k = 0; k < e.count; k++)
+    {
+        if (!isPadInput(e.inputs[k])) continue;
+        std::string one = getInputAsString(e.inputs[k]);
+        if (one.size() > 3 && one[0] == 'P' && one[2] == ' ') one = one.substr(3);
+        if (!text.empty()) text += " + ";
+        text += one;
+    }
+    return text.empty() ? std::string(_("not set")) : text;
+}   // getPadMappingAsString
 #endif
 
 // -----------------------------------------------------------------------------
@@ -1329,6 +1425,13 @@ void UserConfig::setInput(int player_index, KartAction ka, const Input &input)
     setInput((GameAction) (GA_FIRST_KARTACTION
                             + player_index * KC_COUNT + ka),
              input);
+#ifdef XODK
+    // STK keeps a 'last configuration' per device name and, when left is set,
+    // gives the player that device's last one (one input per action). Every
+    // pad here is "Xbox Controller S": setting left wiped the player's other
+    // inputs (the right trigger, the D-pad). Player Config chooses the pad.
+    return;
+#endif
 
     // Now save the (complete) current configuration as the last used
     // configuration for the input device that is defined for the left
@@ -1386,6 +1489,20 @@ const Input &UserConfig::getInput(int player_index, KartAction ka) const
 // -----------------------------------------------------------------------------
 void UserConfig::clearInput(int playerIndex, KartAction ka)
 {
+#ifdef XODK
+    // Player Config's X clears the pad's inputs; keyboard keys stay.
+    {
+        InputMapEntry &e = m_input_map[GA_FIRST_KARTACTION + playerIndex * KC_COUNT + ka];
+        int kept = 0;
+        for (int k = 0; k < e.count; k++)
+            if (e.inputs[k].type != Input::IT_STICKBUTTON &&
+                e.inputs[k].type != Input::IT_STICKMOTION &&
+                e.inputs[k].type != Input::IT_STICKHAT)
+                e.inputs[kept++] = e.inputs[k];
+        e.count = kept;
+        return;
+    }
+#endif
     m_input_map[(GameAction) (GA_FIRST_KARTACTION + playerIndex * KC_COUNT + ka)]
     .count = 0;
 }   // clearInput

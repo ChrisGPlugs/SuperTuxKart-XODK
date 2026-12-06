@@ -59,6 +59,9 @@
 #  include "xbox/run_log.hpp"
 #endif
 #include "network/network_manager.hpp"
+#ifdef XODK
+#include "xbox/pad_choice.hpp"
+#endif
 
 using namespace std;
 
@@ -236,6 +239,14 @@ void MenuManager::update()
             case MENUID_CONFIG_P4:
                 m_current_menu= new PlayerControls(id - MENUID_CONFIG_P1);
                 break;
+#ifdef XODK
+            case MENUID_XBOX_PAD_P1:
+            case MENUID_XBOX_PAD_P2:
+            case MENUID_XBOX_PAD_P3:
+            case MENUID_XBOX_PAD_P4:
+                m_current_menu= new XboxPadChoice(id - MENUID_XBOX_PAD_P1);
+                break;
+#endif
             case MENUID_CONFIG_DISPLAY:
                 m_current_menu= new ConfigDisplay();
                 break;

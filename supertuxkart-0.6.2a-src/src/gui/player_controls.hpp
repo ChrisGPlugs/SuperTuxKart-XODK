@@ -52,6 +52,10 @@ private:
     std::string m_key_names[KC_COUNT];
 
 	static const size_t PLAYER_NAME_MAX;
+#ifdef XODK
+    int  m_pad;      // the player's pad, the only one heard here (-1: none)
+    bool m_adding;   // Y: the input sensed is added, not replacing
+#endif
 };
 
 #endif

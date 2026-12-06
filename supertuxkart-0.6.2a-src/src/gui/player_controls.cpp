@@ -58,6 +58,9 @@ enum WidgetTokens
     WTOK_KEY8,
 
     WTOK_QUIT
+#ifdef XODK
+    , WTOK_PAD0, WTOK_PAD1, WTOK_RESET, WTOK_HINT
+#endif
 };
 
 /** Limits the maximum length of the player name. */
@@ -89,6 +92,54 @@ PlayerControls::PlayerControls(int whichPlayer):
     snprintf(heading, sizeof(heading), _("Choose your controls, %s"),
             user_config->m_player[m_player_index].getName().c_str() );
 
+#ifdef XODK
+    // The player's controller (chosen in xbox/pad_choice.cpp) is the only one
+    // heard here, so another pad's drift or presses are not taken. Each
+    // control shows all its pad inputs; A replaces them, Y adds one, X clears
+    // them (keyboard keys stay); "Reset to defaults" restores the player's.
+    m_pad = user_config->getPlayerPad(m_player_index);
+    if (m_pad >= 0 && m_pad < inputDriver->getNumSticks())
+        inputDriver->setMenuPad(m_pad);
+    m_adding = false;
+
+    widget_manager->addTitleWgt( WTOK_TITLE, 76, 7, heading );
+    widget_manager->hideWgtRect(WTOK_TITLE);
+    widget_manager->breakLine();
+
+    widget_manager->addTextWgt( WTOK_PLYR_NAME0, 26, 6, _("Player name") );
+    m_name = user_config->m_player[m_player_index].getName();
+    widget_manager->addTextButtonWgt( WTOK_PLYR_NAME1, 50, 6, m_name );
+    widget_manager->breakLine();
+
+    char pad_text[48];
+    const int port = m_pad >= 0 ? stk_xbox_PadPort(m_pad) : 0;
+    if (port > 0) snprintf(pad_text, sizeof(pad_text), "Port %d", port);
+    else          snprintf(pad_text, sizeof(pad_text), "none");
+    widget_manager->addTextWgt( WTOK_PAD0, 26, 6, "Controller" );
+    widget_manager->addTextButtonWgt( WTOK_PAD1, 50, 6, pad_text );
+    widget_manager->breakLine();
+
+    widget_manager->switchOrder();
+    for(int i = KA_FIRST; i <= KA_LAST; i++)
+        widget_manager->addTextWgt( WTOK_KEY0 + i, 26, 6, _(sKartAction2String[i]) );
+    widget_manager->breakLine();
+
+    widget_manager->switchOrder();
+    for(int i = KA_FIRST; i <= KA_LAST; i++)
+    {
+        m_key_names[i] = user_config->getPadMappingAsString(m_player_index, (KartAction)i);
+        widget_manager->addTextButtonWgt( WTOK_LEFT + i, 50, 6, m_key_names[i].c_str());
+        widget_manager->setWgtTextSize( WTOK_LEFT + i, WGT_FNT_SML);
+    }
+    widget_manager->breakLine();
+    widget_manager->breakLine();   // ends the line of the two columns
+
+    widget_manager->addTextButtonWgt( WTOK_RESET, 76, 6, "Reset to defaults" );
+    widget_manager->breakLine();
+    widget_manager->addTextWgt( WTOK_HINT, 76, 6, "A: change   Y: add   X: clear   B: back" );
+    widget_manager->setWgtTextSize( WTOK_HINT, WGT_FNT_SML);
+    widget_manager->hideWgtRect(WTOK_HINT);
+#else
     widget_manager->addTitleWgt( WTOK_TITLE, 60, 7, heading );
     widget_manager->hideWgtRect(WTOK_TITLE);
     widget_manager->breakLine();
@@ -128,6 +179,7 @@ PlayerControls::PlayerControls(int whichPlayer):
     widget_manager->addTextButtonWgt( WTOK_QUIT, 60, 7, STK_PRESS_TO_GO_BACK );
     widget_manager->setWgtTextSize( WTOK_QUIT, WGT_FNT_SML);
 
+#endif
     widget_manager->layout(WGT_AREA_ALL);
 }   // PlayerControls
 
@@ -137,6 +189,7 @@ PlayerControls::~PlayerControls()
     widget_manager->reset();
     // The unicode translation is not generally needed, so disable it again.
 #ifdef XODK
+    inputDriver->setMenuPad(-1);
     // STK saves the config when it quits; an IGR or power-off would lose what
     // was changed here (PORT_NOTES.md, saving the controls).
     user_config->saveConfig();
@@ -162,6 +215,20 @@ PlayerControls::select()
 	        menu_manager->popMenu();
 		
 			break;
+#ifdef XODK
+		case WTOK_PAD1:
+			// Back to choosing the controller, in place of this screen.
+			menu_manager->popMenu();
+			menu_manager->pushMenu((MenuManagerIDs)(MENUID_XBOX_PAD_P1 + m_player_index));
+			break;
+		case WTOK_RESET:
+			user_config->resetPlayerControls(m_player_index);
+			printf("STK: Player Config: player %d controls reset to the defaults\n", m_player_index+1);
+			updateAllKeyLabels();
+			break;
+		case WTOK_HINT:
+			break;
+#endif
 		default:
 			// Switch to input sensing.
 
@@ -175,7 +242,7 @@ PlayerControls::select()
 			
 		    m_edit_action = static_cast<KartAction>(selected - WTOK_LEFT);
 #ifdef XODK
-		    widget_manager->setWgtText(selected, _("Press a button"));
+		    widget_manager->setWgtText(selected, m_adding ? "Press a button to add" : "Press a button");
 #else
 		    widget_manager->setWgtText(selected, _("Press key"));
 #endif
@@ -257,6 +324,18 @@ void PlayerControls::handle(GameAction ga, int value)
             clearMapping();
 
 			break;
+#ifdef XODK
+		case GA_ADD_MAPPING:
+		{
+			const int selected = widget_manager->getSelectedWgt();
+			if (!inputDriver->isInMode(SDLDriver::MENU) ||
+			    selected < WTOK_LEFT || selected > WTOK_LOOK_BACK)
+				break;
+			m_adding = true;
+			select();
+			break;
+		}
+#endif
 		case GA_SENSE_COMPLETE:
             {
                 // Updates the configuration with the newly sensed input.
@@ -265,6 +344,26 @@ void PlayerControls::handle(GameAction ga, int value)
                 // is changed when setInput is called.
                 const Input old_input = user_config->getInput(m_player_index, 
                                                                m_edit_action);
+#ifdef XODK
+                if (m_adding)
+                {
+                    user_config->addInput(m_player_index, m_edit_action, new_input);
+                    // Adding a stick direction to left adds the opposite one
+                    // to right (and the other way round).
+                    if ((m_edit_action == KA_LEFT || m_edit_action == KA_RIGHT) &&
+                        new_input.type == Input::IT_STICKMOTION &&
+                        new_input.id2 != Input::AD_NEUTRAL)
+                    {
+                        Input inp(new_input);
+                        inp.id2 = (inp.id2==Input::AD_NEGATIVE) ? Input::AD_POSITIVE
+                                                                : Input::AD_NEGATIVE;
+                        user_config->addInput(m_player_index,
+                                              m_edit_action==KA_LEFT ? KA_RIGHT : KA_LEFT, inp);
+                    }
+                    m_adding = false;
+                }
+                else
+#endif
                 user_config->setInput(m_player_index,
                                       m_edit_action,
                                       new_input);
@@ -288,7 +387,7 @@ void PlayerControls::handle(GameAction ga, int value)
 #ifdef XODK
                 printf("STK: Player Config: player %d %s: %s\n", m_player_index+1,
                        KartActionStrings[m_edit_action].c_str(),
-                       user_config->getMappingAsString(m_player_index, m_edit_action).c_str());
+                       user_config->getPadMappingAsString(m_player_index, m_edit_action).c_str());
 #endif
                 // Fall through to recover the widget labels.
             }
@@ -320,7 +419,12 @@ void PlayerControls::handle(GameAction ga, int value)
                 inputDriver->setMode(SDLDriver::MENU);
 			}
 			else
+			{
+#ifdef XODK
+				m_adding = false;   // A replaces; Y (GA_ADD_MAPPING) adds
+#endif
 				select();
+			}
 			break;
 #ifdef XODK
 		case GA_CURSOR_UP:
@@ -358,8 +462,12 @@ PlayerControls::updateAllKeyLabels()
 {
 	for (int i = KA_FIRST; i <= KA_LAST; i++)
   {
+#ifdef XODK
+    m_key_names[i] = user_config->getPadMappingAsString(m_player_index, (KartAction) i);
+#else
     m_key_names[i] = user_config->getMappingAsString(m_player_index,
 													 (KartAction) i);
+#endif
     widget_manager->setWgtText(WTOK_LEFT + i, m_key_names[i].c_str());
   }
 }

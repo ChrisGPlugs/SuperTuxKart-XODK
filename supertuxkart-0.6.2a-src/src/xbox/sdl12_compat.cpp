@@ -445,6 +445,13 @@ c12::Joystick *stk_sdl12_JoystickOpen(int index)
     return &handles[index];
 }
 
+int stk_xbox_PadPort(int index)
+{
+    if (index < 0 || index >= g_stick_count)
+        return 0;
+    return SDL_GetGamepadPlayerIndex(g_sticks[index].pad) + 1;
+}
+
 const char *stk_sdl12_JoystickName(int index)
 {
     if (index < 0 || index >= g_stick_count)

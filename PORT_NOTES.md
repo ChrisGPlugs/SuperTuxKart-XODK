@@ -975,10 +975,29 @@ Results (xemu, serial kernel):
   - **Upstream bug fixed** (all builds): setting any action to a stick direction, when its input was not a stick, also
     set left (right when editing left) to the opposite direction: meant for left/right only. A drifting stick taken
     for fire changed left too (perhaps why the user's player 1 left/right had lost the D-pad).
-- **Choosing the controller, then customising (with "Reset to defaults", next):** the user's idea: pick the pad a
-  player uses, then a screen where only that pad gives input (another pad's drift or presses are not taken).
-- **Player Config needs "Reset to defaults"** for the controls (back to `UserConfig::setXboxPadDefaults` for that
-  player); next, now that the controls are saved.
+- **Choosing the controller, customising, "Reset to defaults" (done, to be checked on the console):** the user's
+  design (2026-12-06). Options > Player Config > Player N:
+  - **"Player N: press A on your controller"** (`src/xbox/pad_choice.cpp`, new menus `MENUID_XBOX_PAD_P1..4` at the
+    end of the list, so the logged menu numbers stay): the pad that presses A becomes the player's (all their pad
+    inputs move to it; a player who had it gets this player's old pad), B goes back. The input driver keeps the pad of
+    the last button pressed (`SDLDriver::getLastPad`), since menus report every pad as pad 0.
+  - **The controls screen hears that pad only** (`SDLDriver::setMenuPad`; keyboard keys still count): another pad's
+    drift or presses are not taken. If the pad is not connected, every pad counts (no way to get stuck). Its rows:
+    the name, "Controller: Port N" (A: back to the choice), the nine controls with all their pad inputs ("LS left +
+    D-pad left", small font), "Reset to defaults", and the hint "A: change   Y: add   X: clear   B: back". A replaces
+    the control's pad inputs with the one pressed, Y adds it (a new menu action, `GA_ADD_MAPPING`, Y and Insert), X
+    clears them; keyboard keys are not shown and stay. Adding a stick direction to Left adds the opposite one to Right.
+    B goes back to the list of players.
+  - **Reset to defaults** gives the player's controls back as `setXboxPadDefaults` made them (kept at start,
+    `m_xbox_defaults`), on the player's pad.
+  - **Off under XODK:** STK's "last configuration" per device name (setting Left gave the player that device's last
+    layout, one input per action; every pad is "Xbox Controller S", so setting Left wiped the triggers and the D-pad:
+    the user's player 3 after "player 3 left" on 2026-12-06), and its renumbering of pads by saved stick configs
+    (matched by name; pads are numbered by port).
+  - xemu: one pad (screenshots): Y on Nitro then X gave "Y + X" and Sharp Turn "not set"; X on Brake "not set"; Reset
+    gave the defaults. Two virtual pads: port 2's pad took player 1 ("player 1 uses the controller in port 2", player
+    2 then "port 1"); port 1's pad was ignored in the controls screen (down, A, Y, B: nothing); port 2's pad set
+    Accelerate to Y.
 - **Player names:** Player Config lets a name be edited, but only from a keyboard. Typing (`SDLDriver::LOWLEVEL`)
   is not MENU mode, so pads kept their own numbers there, and the menu's A and B are bound on pad 0 only (every pad
   is pad 0 in MENU mode): from any other pad (port 1 was pad 1 in the user's three-pad session) only IGR left the

@@ -102,6 +102,11 @@ private:
      * It is named after what is put in as values.
      */
     InputMapEntry m_input_map[GA_COUNT];
+#ifdef XODK
+    /** The players' controls as setXboxPadDefaults made them (keyboard keys
+     *  included), for Player Config's "Reset to defaults". */
+    InputMapEntry m_xbox_defaults[GA_LAST_KARTACTION - GA_FIRST_KARTACTION + 1];
+#endif
 
     void        setFilename      ();
     int         CheckAndCreateDir();
@@ -277,6 +282,14 @@ public:
      * For use when sensing input.
      */
     void setInput(int player_number, KartAction ka, const Input &i0);
+#ifdef XODK
+    /** Player Config on the Xbox (PORT_NOTES.md, choosing the controller). */
+    int  getPlayerPad(int player) const;
+    void setPlayerPad(int player, int pad);
+    void resetPlayerControls(int player);
+    void addInput(int player, KartAction ka, const Input &input);
+    std::string getPadMappingAsString(int player, KartAction ka);
+#endif
     const Input &getInput(int player_index, KartAction ka) const;
 
     /** Clears the mapping for a given Player and KartAction. */
