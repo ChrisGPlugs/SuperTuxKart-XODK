@@ -18,6 +18,8 @@
 //  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #include "graphics/skid_marks.hpp"
+#include <algorithm>
+#include <cstddef>
 
 #include "scene.hpp"
 #include "karts/kart.hpp"
@@ -28,27 +30,51 @@
 //-----------------------------------------------------------------------------
 /** The skid marks of one kart as one leaf: triangles with a colour each vertex (each mark's own, its alpha fading),
  *  the normal straight up, no texture: what the marks' own ssgVtxTables drew (ssgVtxTable::draw_geometry, one colour
- *  and one normal each). The finished marks' leaf keeps them in a vertex buffer, which XODK reads in place and fills
- *  with a copy (a display list of them took about 65 ms to make in xemu, each time a mark faded a step); the active
- *  leaf, changing every frame, draws from its array. */
+ *  and one normal each). The finished marks' leaf keeps them only in a vertex buffer, which XODK reads in place (a
+ *  display list of them took about 65 ms to make in xemu, each time a mark faded a step): they are built in a scratch
+ *  array all karts share, then copied in. The active leaf, changing every frame, draws from its own array.
+ *
+ *  Memory (PORT_NOTES.md, "Skid marks ran a long race out of memory"): a vertex is 16 bytes (the colour in bytes), and
+ *  the buffer keeps its size, doubled when the marks outgrow it, so XODK reuses its memory or replaces it with a block
+ *  of the same size. The first version kept a 28-byte copy of every vertex as well and gave the buffer a new size at
+ *  each rebuild: 2.5 MB by the end of a 3-lap race on tuxtollway, which ran a 64 MB console out of memory. */
+// Bytes the skid marks hold (buffers, the active marks' arrays and the shared scratch), for the memory log line
+// (xbox_platform.cpp).
+size_t g_skid_mark_bytes = 0;
+
+namespace
+{
+    struct SkidVertex
+    {
+        float   x, y, z;
+        GLubyte r, g, b, a;
+    };
+    std::vector<SkidVertex> g_skid_scratch;          // the finished marks being built, one kart at a time
+    size_t                  g_skid_scratch_counted = 0;
+}
+
 class SkidMarksLeaf : public ssgVtxTable
 {
 public:
-    std::vector<float> m_data;     // x, y, z, r, g, b, a for each vertex
-    bool               m_buffered;
-    GLuint             m_buffer = 0;
-    int                m_count  = 0;    // vertices given to the GL
-    sgVec3             m_min, m_max;    // their bounds, for culling
+    std::vector<SkidVertex>  m_own;                   // the active marks' vertices
+    std::vector<SkidVertex> &m_data;                  // where append writes: the scratch (finished) or m_own (active)
+    bool                     m_buffered;
+    GLuint                   m_buffer   = 0;
+    size_t                   m_capacity = 0;          // the buffer's size in bytes
+    int                      m_count    = 0;          // vertices given to the GL
+    size_t                   m_counted  = 0;          // bytes counted in g_skid_mark_bytes
+    sgVec3                   m_min, m_max;            // their bounds, for culling
 
     SkidMarksLeaf(ssgSimpleState *state, bool buffered)
         : ssgVtxTable(GL_TRIANGLES, new ssgVertexArray, new ssgNormalArray, new ssgTexCoordArray, new ssgColourArray),
-          m_buffered(buffered)
+          m_data(buffered ? g_skid_scratch : m_own), m_buffered(buffered)
     {
         setState(state);
         clear();
     }
     virtual ~SkidMarksLeaf()
     {
+        g_skid_mark_bytes -= m_counted;
         if (m_buffer) glDeleteBuffers(1, &m_buffer);
     }
     void clear()
@@ -61,6 +87,11 @@ public:
     void append(SkidMarks::SkidMarkQuads *quads)
     {
         const float *colour = quads->getColour(0);
+        SkidVertex vertex;
+        vertex.r = (GLubyte)(colour[0] * 255.0f + 0.5f);
+        vertex.g = (GLubyte)(colour[1] * 255.0f + 0.5f);
+        vertex.b = (GLubyte)(colour[2] * 255.0f + 0.5f);
+        vertex.a = (GLubyte)(colour[3] * 255.0f + 0.5f);
         for (int v = 0; v + 3 < quads->getNumVertices(); v += 2)
         {
             // The quad strip's quad v0 v1 v3 v2, as two triangles.
@@ -68,7 +99,8 @@ public:
             for (int k : order)
             {
                 const float *p = quads->getVertex(k);
-                m_data.insert(m_data.end(), {p[0], p[1], p[2], colour[0], colour[1], colour[2], colour[3]});
+                vertex.x = p[0]; vertex.y = p[1]; vertex.z = p[2];
+                m_data.push_back(vertex);
                 for (int i = 0; i < 3; i++)
                 {
                     if (p[i] < m_min[i]) m_min[i] = p[i];
@@ -80,13 +112,28 @@ public:
     /** The vertices appended since clear are what the leaf draws from now on. */
     void commit()
     {
-        m_count = (int)(m_data.size() / 7);
+        m_count = (int)m_data.size();
         if (m_buffered && m_count > 0)
         {
+            const size_t bytes = m_data.size() * sizeof(SkidVertex);
+            if (bytes > m_capacity)
+                m_capacity = std::max(bytes, std::max(2 * m_capacity, (size_t)16384));
             if (!m_buffer) glGenBuffers(1, &m_buffer);
             glBindBuffer(GL_ARRAY_BUFFER, m_buffer);
-            glBufferData(GL_ARRAY_BUFFER, m_data.size() * sizeof(float), m_data.data(), GL_DYNAMIC_DRAW);
+            // The same size each time: XODK reuses the memory when the GPU is done with it, else gives a block of the
+            // same size; the data goes into it without a wait.
+            glBufferData(GL_ARRAY_BUFFER, m_capacity, NULL, GL_DYNAMIC_DRAW);
+            glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, m_data.data());
             glBindBuffer(GL_ARRAY_BUFFER, 0);
+        }
+        g_skid_mark_bytes -= m_counted;
+        m_counted = m_buffered ? m_capacity : m_own.capacity() * sizeof(SkidVertex);
+        g_skid_mark_bytes += m_counted;
+        if (m_buffered)
+        {
+            g_skid_mark_bytes -= g_skid_scratch_counted;
+            g_skid_scratch_counted = g_skid_scratch.capacity() * sizeof(SkidVertex);
+            g_skid_mark_bytes += g_skid_scratch_counted;
         }
         dirtyBSphere();
     }
@@ -113,9 +160,9 @@ public:
         glEnableClientState(GL_VERTEX_ARRAY);
         const char *base = NULL;
         if (m_buffered) glBindBuffer(GL_ARRAY_BUFFER, m_buffer);
-        else base = (const char*)m_data.data();
-        glVertexPointer(3, GL_FLOAT, 7 * sizeof(float), base);
-        glColorPointer(4, GL_FLOAT, 7 * sizeof(float), base + 3 * sizeof(float));
+        else base = (const char*)m_own.data();
+        glVertexPointer(3, GL_FLOAT, sizeof(SkidVertex), base);
+        glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(SkidVertex), base + offsetof(SkidVertex, r));
         glDrawArrays(GL_TRIANGLES, 0, m_count);
         if (m_buffered) glBindBuffer(GL_ARRAY_BUFFER, 0);
         glPopClientAttrib();

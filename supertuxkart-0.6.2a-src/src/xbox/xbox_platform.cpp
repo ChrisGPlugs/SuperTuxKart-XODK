@@ -18,6 +18,8 @@
 #include <malloc.h>
 #include <cstring>
 
+extern size_t g_skid_mark_bytes;   // graphics/skid_marks.cpp
+
 namespace XboxPlatform
 {
 
@@ -299,6 +301,18 @@ void frameShown(bool main_menu_active, bool race_active)
         printf("STK: fps %.1f frame %.1f ms free %.1f MB worst %.1f ms lowest %.1f MB\n", fps,
                1000.0f * seconds / frames, free, worst_frame_ms, lowest_free);
         XboxProfile::printSecond();
+        // Every 10 s, where the memory is: the GPU heap (textures, buffers, display lists) and malloc's heap, each
+        // keeping freed space for itself (a slow fall of "free" during a race shows here which one grows).
+        static int memory_seconds = 0;
+        if (++memory_seconds >= 10)
+        {
+            memory_seconds = 0;
+            const xodk::graphics::gpu::MemoryStatistics gpu = xodk::graphics::gpu::GetMemoryStatistics();
+            const struct mallinfo heap = mallinfo();
+            printf("STK: memory: free %.1f MB, GPU heap %.2f of %.2f MB used, malloc %.2f MB in use of %.2f MB; skid marks "
+                   "%.2f MB\n", free, gpu.usedBytes / 1048576.0, gpu.reservedBytes / 1048576.0, heap.uordblks / 1048576.0,
+                   heap.arena / 1048576.0, g_skid_mark_bytes / 1048576.0);
+        }
         // Only whole seconds of racing: the second that ends on the race's first frame still holds the loading.
         if (g_race.running && second_start >= g_race.start && fps < g_race.slowest_second)
             g_race.slowest_second = fps;

@@ -1149,6 +1149,32 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   2026-12-06 may be 2.1 MB low; comparisons made within one build (the track costs) are not affected.
 - xemu shows an anamorphic picture squeezed in its 4:3 window; screenshots were stretched to 16:9 to judge them.
 
+## Skid marks ran a long race out of memory (fixed, 2026-12-06)
+The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway ended in `std::bad_alloc` after about
+4.5 minutes. Free memory was 3.9 MB at the start and fell in steps to 0.5 MB. The test races before were 1 lap.
+
+- **Found with** a new log line every 10 s (`STK: memory: free ..., GPU heap ... used, malloc ... in use ...; skid
+  marks ... MB`, `xbox/xbox_platform.cpp`) and the test flag `--xodk-no-skid-marks` (no skid marks, to measure them).
+- **The cause:** the Phase 4 skid marks (above) kept each kart's finished marks twice: a CPU copy at 28 bytes a vertex
+  (three vertices for each point of a mark's strip, the colour in floats; the vector's spare capacity on top) and the
+  GPU buffer, refilled at a new size at each rebuild. By the end of the race they held 2.5 MB.
+- **Now:** the finished marks are built in one scratch array all karts share and kept only in the GPU buffer, 16 bytes
+  a vertex (the colour in bytes); the buffer keeps its size, doubled when the marks outgrow it, and is refilled with
+  `glBufferData(size, NULL)` then `glBufferSubData`, so XODK reuses its memory or replaces it with a block of the same
+  size, without waiting for the GPU.
+- **3 laps of tuxtollway, 4 karts, 64 MB (xemu):**
+
+| | free at the start | lowest free | the skid marks' own memory at the end |
+|---|---|---|---|
+| Phase 4 skid marks | 3.9 MB | 0.5 MB | 2.5 MB |
+| now | 3.9 MB | 1.9 MB | 1.2 MB |
+| no skid marks (test flag) | 3.3 MB | 2.8 MB | 0 |
+
+- What the marks still take (about 1.5 MB of free memory by the end of the race) is mostly upstream's own storage:
+  up to `max-skidmarks` (100) marks a kart and side, each its own scene object with four PLIB arrays, growing while the
+  kart skids. Lowering `max-skidmarks` would cut it (older marks vanish sooner: looks only, not gameplay); not done.
+- Marks checked in screenshots on xr591 behind a computer kart: dark, see-through, as before.
+
 ## XODK pitfalls found
 
 - `xodk.mk` (v0.1.7, line 196): with `XODK_DISC_FILES` unset, `$(shell find $(XODK_DISC_FILES) -type f)` runs `find`

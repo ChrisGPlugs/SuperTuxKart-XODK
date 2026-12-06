@@ -50,6 +50,9 @@
 #include "physics/physics.hpp"
 #include "tracks/track.hpp"
 #include "utils/constants.hpp"
+#ifdef XODK
+#  include "xbox/xbox_platform.hpp"
+#endif
 #include "utils/coord.hpp"
 #include "utils/ssg_help.hpp"
 #include "audio/sfx_manager.hpp"
@@ -635,7 +638,7 @@ void Kart::update(float dt)
 
     // Check if any item was hit.
     item_manager->hitItem(this);
-    if(m_kart_properties->hasSkidmarks())
+    if(m_skidmarks)
         m_skidmarks->update(dt);
 
     // Remove the shadow if the kart is not on the ground (if a kart
@@ -1004,7 +1007,12 @@ void Kart::loadData()
     m_nitro = new Nitro(this);
     m_nitro->ref();
 
+#ifdef XODK
+    // Test builds (STK_ARGS=...,--xodk-no-skid-marks): no skid marks, to measure what they cost.
+    if(m_kart_properties->hasSkidmarks() && !XboxPlatform::testFlag("no-skid-marks"))
+#else
     if(m_kart_properties->hasSkidmarks())
+#endif
         m_skidmarks = new SkidMarks(*this);
 
     m_shadow = createShadow(m_kart_properties->getShadowFile(), -1, 1, -1, 1);
