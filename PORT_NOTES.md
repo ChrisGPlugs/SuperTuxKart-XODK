@@ -1315,6 +1315,71 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   32-41 fps (lighter karts, before the sound changes). So 720x480 costs no clear frame rate on tuxtollway; the 4
   largest karts in 4-player split-screen are the lowest memory seen at 720x480, 5.9 MB.
 
+## Smoke and nitro as point sprites (2026-12-06, the user's request)
+- **What:** XODK v0.1.10 has point sprites (ARB_point_sprite, ARB_point_parameters; its `gl_particles` sample).
+  STK's `ParticleSystem` (both the skid smoke and the nitro) drew each particle as a camera-facing quad: four
+  corners worked out on the CPU each frame, GL_QUADS. Under XODK each particle is now one point
+  (`ParticleSystem::draw_geometry`): one GL_POINTS draw from the positions and colours, the particle texture run
+  across each point by `GL_COORD_REPLACE` on unit 0, the same blending, lighting and no depth writes as before.
+- **Size:** a quad was `m_size` x the particle's size wide in the world; a point is that width x the focal length /
+  its distance, in pixels (`GL_POINT_DISTANCE_ATTENUATION` with c alone; the focal length from the view's
+  projection and viewport, so 720x480, 720p and split-screen views keep it). One size a draw: the live particles'
+  average (a particle shrinks 8% (smoke) to 16% (nitro) over its life). The NV2A draws points up to 63 pixels, so
+  particles nearer than that stay 63: the nitro just behind the player's kart is a little narrower than its quads.
+- **Memory:** the arrays hold one vertex a particle, not four: about 29 KB less a particle system, 2 a kart (about
+  230 KB with 4 karts).
+- **Test option** `--xodk-particles-on` (test builds): every kart makes smoke and nitro all the time, for pictures.
+  Looks only.
+- xemu, lighthouse on autopilot with the option, quads against sprites: the same blue nitro flames and white smoke
+  puffs at about the same size; the nearest nitro a little narrower. GPU work: the console decides (the NV2A, not
+  xemu).
+- **The user's console (64 MB, 640x480, `console-logs/stk-log-6-12-particles.txt`):** "the smoke looks good. the
+  puffs in the distance are better than before. Nitro seems just like before." tuxtollway, 1 player (tux gooey
+  wilber2 hexley2), finished: 58.6 fps (10%: 53.8), scene 6.6 ms, lowest free 7.5 MB, no errors. The frame rate is as
+  before on this track (58.5-58.7): the particles were never a large part of the frame.
+
+## Nitro and smoke effects: Classic or Modern (2026-12-06, the user's request)
+- **Display Settings** has "Nitro effect  < Classic >" (left, right or A switch it; saved as `nitro-style`, also
+  when the menu is left). Classic is upstream's nitro (on point sprites, above). Modern
+  (`graphics/nitro.cpp`, `modernCreate`/`modernUpdate`):
+  - **a jet from the back:** particles start half a kart length behind the kart's centre, 0.25 up, at the kart's
+    velocity less 6 m/s straight back with a little spread, so they trail about 3 m behind (Classic: from the
+    centre, at -0.2 x the kart's velocity plus 2 m/s in a random direction: a cloud);
+  - **glow:** drawn adding light (`GL_SRC_ALPHA, GL_ONE`, `ParticleSystem::setAdditive`), so overlaps brighten
+    and no sorting is needed;
+  - **colour over life:** white, cyan, blue, violet, fading; 0.36-0.54 s; the flame widens as it goes.
+  Same texture, same emission rate (5 x speed a second), same 200 particles at most. Looks only: the boost is
+  unchanged. The setting is read as particles are made, so switching mid-race (pause menu, Options) shows at once.
+  - **Toned down** after the user's console test ("a little too bright with a bit too much white"): pale cyan at
+    birth (0.6, 0.95, 1) instead of white, and 0.65 opaque at most instead of 0.9.
+- **Smoke effect  < Classic >**, the row under it (saved as `smoke-style`). Modern skid smoke (`graphics/smoke.cpp`)
+  was first puffs that rose, grew and faded in and out; the user found it "much the same as the sprite based smoke"
+  and asked for it "less puffy and more like it is smouldering off the kart". Now a thin wisp:
+  - **a plain soft dot** (32x32 RGBA, alpha (1 - r^2)^2, made once with GL the first time, 4 KB, kept) in place of
+    `smoke.rgb`'s lumpy cloud (`ParticleSystem::setTextureOverride`: bound for the draw, PLIB's texture put back);
+  - **three times as many particles, small and faint:** 0.25-0.4 to start, growing 0.8 a second, 0.3 opaque at most
+    (in over the first 10%, then out), grey 0.75 lightening to 0.95, 0.72-1.08 s;
+  - **left in a streak:** a seventh of the kart's velocity, a little spread, 0.2-0.5 m/s up and rising slowly;
+  - **0.2 m above the tyre's contact point:** a point sprite is drawn at its centre's depth, so one on the road lost
+    its lower half to the road nearer the camera (flat-bottomed sprites stacked like steps in xemu; upstream's puffs
+    are cut the same way but rise faster).
+  Drawn over what is behind it as before (smoke does not glow). At most 200 particles a kart as before; with three
+  times the emission there are more on screen while skidding: watch the fill rate in split-screen.
+  - **Thinner, and fading with distance** (the user: "too thick, particularly when seeing the cars in the distance
+    emanating a lot of smoke"): 1.5x upstream's emission instead of 3x, 0.2 opaque at most instead of 0.3, and
+    faded out between 10 m and 40 m from the camera (`ParticleSystem::setDistanceFade`: each particle's depth from
+    the view's modelview matrix, per view, so split-screen fades each view on its own; past 40 m a particle is not
+    drawn at all). A far kart's trail packs many particles into few pixels, where they piled up into a blob.
+- **The user's console runs (64 MB, 720x480, both effects Modern by their settings; `console-logs/stk-log-6-12-effects*.txt`,
+  the earlier file with the thicker smoke):** six single-player races (tuxtollway x5, xr591), the smoke switched
+  between Classic and Modern between races: 58.8-59.8 fps average (10%: 54.8-59.9), scene 4.9-7.0 ms, lowest free
+  6.4 MB, no errors. No frame rate difference between the styles shows in one player; split-screen not run yet.
+- **Modern is the default for both since the console test (2026-12-06, the user's choice).** Configs without the
+  settings get Modern; a saved Classic stays.
+- Test options `--xodk-nitro-modern` and `--xodk-smoke-modern` (test builds): Modern as if set in the menu.
+- xemu (lighthouse, `--xodk-particles-on`): Modern is a bright cyan-white jet behind the kart; Classic a looser blue
+  cloud. The menu row fits under "Next background".
+
 ## Skid marks ran a long race out of memory (fixed, 2026-12-06)
 The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway ended in `std::bad_alloc` after about
 4.5 minutes. Free memory was 3.9 MB at the start and fell in steps to 0.5 MB. The test races before were 1 lap.

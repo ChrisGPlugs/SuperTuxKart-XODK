@@ -79,6 +79,11 @@ class ParticleSystem : public ssgVtxTable
     float m_create_rate ;
 
     float m_size ;
+#ifdef XODK
+    bool  m_additive ;   // draw adding light (GL_ONE), not over what is behind
+    unsigned int m_texture ;   // a GL texture in place of the state's (0: the state's)
+    float m_fade_near, m_fade_far ;   // alpha fades out between these distances from the camera (far 0: never)
+#endif
 
 public:
 
@@ -95,6 +100,11 @@ public:
     void recalcBSphere();
 
     void setSize ( float sz ) { m_size = sz ; }
+#ifdef XODK
+    void setAdditive ( bool a ) { m_additive = a ; }
+    void setTextureOverride ( unsigned int t ) { m_texture = t ; }
+    void setDistanceFade ( float near_m, float far_m ) { m_fade_near = near_m ; m_fade_far = far_m ; }
+#endif
     float getSize () const { return m_size ; }
 
     void draw_geometry () ;
