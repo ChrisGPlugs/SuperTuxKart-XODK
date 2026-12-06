@@ -67,7 +67,15 @@ bool pickedLoaded()
     return (!main || main->isImageLoaded()) && (!background || background->isImageLoaded());
 }   // pickedLoaded
 
-void freeAll()
+unsigned int backgroundHandle()
+{
+    std::vector<ssgTexture*> all;
+    ssgTexture *main, *background;
+    pictures(all, main, background);
+    return background && background->isImageLoaded() ? background->getHandle() : 0;
+}   // backgroundHandle
+
+void freeAll(bool keep_background)
 {
     std::vector<ssgTexture*> all;
     ssgTexture *main, *background;
@@ -77,6 +85,7 @@ void freeAll()
     for (ssgTexture *t : all)
     {
         if (!t || !t->isImageLoaded()) continue;
+        if (keep_background && t == background) continue;
         t->unloadImage();
         freed++;
     }

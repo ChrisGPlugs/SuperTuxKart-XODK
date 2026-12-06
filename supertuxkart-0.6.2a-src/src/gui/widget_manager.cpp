@@ -178,6 +178,17 @@ void WidgetManager::reset()
 }
 
 //-----------------------------------------------------------------------------
+#ifdef XODK
+bool WidgetManager::getWgtRect(const int TOKEN, int *x, int *y, int *width, int *height) const
+{
+    const int ID = findId(TOKEN);
+    if (ID == WGT_NONE) return false;
+    const Widget *w = m_widgets[ID].widget;
+    *x = w->m_x;  *y = w->m_y;  *width = w->m_width;  *height = w->m_height;
+    return true;
+}   // getWgtRect
+
+#endif
 int WidgetManager::findId(const int TOKEN) const
 {
     const int NUM_WIDGETS = (int)m_widgets.size();

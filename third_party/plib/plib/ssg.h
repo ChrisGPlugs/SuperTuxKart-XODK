@@ -2613,6 +2613,9 @@ struct ssgXodkLoadStatistics
   unsigned long long upload_cycles ; /* glTexImage2D: the GL's conversion and copy to GPU memory */
 } ;
 extern ssgXodkLoadStatistics ssgXodkLoading ;
+/* XODK: when set, ssgLoadAC calls it at each object with how far through the file it is (0 to 1), for a loading
+   bar (SuperTuxKart's race loading). */
+extern void ( *ssgXodkLoadProgress ) ( float fraction ) ;
 /* XODK: the anisotropic filtering mipmapped textures get as they load (GL_TEXTURE_MAX_ANISOTROPY_EXT; 1, off, by
    default): SuperTuxKart sets it while its track loads. */
 extern int ssgXodkAnisotropy ;

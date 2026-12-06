@@ -46,6 +46,7 @@
 #ifdef XODK
 #include "xbox/xbox_platform.hpp"
 #include "xbox/merge_draws.hpp"
+#include "xbox/loading_screen.hpp"
 #endif
 
 const float Track::NOHIT           = -99999.9f;
@@ -1152,6 +1153,7 @@ void Track::createPhysicsModel()
     // hardware crash 2).
     int collide = 0, zipper = 0;
     countTrackTriangles(m_model, &collide, &zipper);
+    XboxLoading::phase(0.62f, 0.80f);   // the race's loading bar (xbox_platform.cpp, logStage)
     printf("STK: track physics: %d triangles (%.1f MB of vertices), %d zipper triangles, free %.1f MB\n", collide,
            collide*3*sizeof(btVector3)/1048576.0, zipper, XboxPlatform::freeMegabytes());
     m_track_mesh->reserve(collide);

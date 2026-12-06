@@ -4,6 +4,7 @@
 #include "xbox/audio_mixer.hpp"
 #include "xbox/frame_profile.hpp"
 #include "xbox/run_log.hpp"
+#include "xbox/loading_screen.hpp"
 
 #include <xodk/console/saves.hpp>
 #include <xodk/runtime/memory.hpp>
@@ -172,6 +173,16 @@ std::vector<char*> testArguments(char *argv0, const char *args)
 
 void logStage(const char *name)
 {
+    // The race's loading bar (gui/start_race_feedback.cpp) moves by these stages, weighted by the console's times
+    // (tuxtollway, 7 s): the track's models 60% (filled as PLIB reads them, ssgXodkLoadProgress), the physics mesh
+    // 18% (Track::createPhysicsModel), the rest of the track 12%, the karts and the end 7%.
+    static const struct { const char *stage; float from, to; } RACE_BAR[] = {
+        {"race: world created", 0.01f, 0.02f}, {"race: physics", 0.02f, 0.03f}, {"race: items", 0.03f, 0.62f},
+        {"race: track physics mesh", 0.80f, 0.92f}, {"race: track loaded", 0.92f, 0.97f},
+        {"race: karts created", 0.97f, 1.0f},
+    };
+    for (const auto &step : RACE_BAR)
+        if (std::strcmp(name, step.stage) == 0) XboxLoading::phase(step.from, step.to);
     if (std::strcmp(name, "BOOT") == 0)
     {
         XboxRunLog::start();

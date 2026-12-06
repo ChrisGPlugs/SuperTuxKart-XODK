@@ -28,6 +28,7 @@ namespace
     float  g_from = 0, g_to = 0, g_shown = -1;
     Uint32 g_last_draw = 0, g_started = 0;
     int    g_draws = 0;
+    void (*g_drawer)(float) = NULL;   // beginWith: draws the screen itself (the race's loading); NULL: the picture
 
     /** Reads the picture (magic "XLS1", width, height, RGB rows top first) into a texture; false if it is missing. */
     bool loadPicture()
@@ -67,8 +68,24 @@ namespace
         return true;
     }   // loadPicture
 
-    /** The picture over the whole screen and the bar filled to FILLED (0 to 1). */
+    void drawPicture(float filled);
+
+    /** The screen with the bar filled to FILLED (0 to 1): the caller's (beginWith), else the picture. */
     void draw(float filled)
+    {
+        if (!g_drawer)
+        {
+            drawPicture(filled);
+            return;
+        }
+        g_drawer(filled);
+        g_shown     = filled;
+        g_last_draw = SDL_GetTicks();
+        g_draws++;
+    }   // draw
+
+    /** The picture over the whole screen and the bar filled to FILLED (0 to 1). */
+    void drawPicture(float filled)
     {
         glPushAttrib(GL_ALL_ATTRIB_BITS);
         glMatrixMode(GL_PROJECTION);
@@ -120,7 +137,7 @@ namespace
         g_shown     = filled;
         g_last_draw = SDL_GetTicks();
         g_draws++;
-    }   // draw
+    }   // drawPicture
 }
 
 void begin()
@@ -134,14 +151,34 @@ void begin()
     draw(0);                                                  // both buffers, so the next swap shows it too
 }   // begin
 
+void beginWith(void (*drawer)(float filled))
+{
+    if (!drawer || (g_active && !g_drawer)) return;   // a race load left unfinished (an error) starts again
+    g_active  = true;
+    g_drawer  = drawer;
+    g_from = g_to = 0;
+    g_draws   = 0;
+    g_started = SDL_GetTicks();
+    draw(0);
+    draw(0);                                                  // both buffers
+}   // beginWith
+
 void phase(float from, float to)
 {
     g_from = from;
     g_to   = to;
-    progress(0);
+    raceProgress(0);   // (either loading: it draws when the bar has moved)
 }   // phase
 
 void progress(float fraction)
+{
+    // The race's loading moves its bar by its own stages and the track model's reading (raceProgress), not by the
+    // material files the start-up's bar follows.
+    if (g_drawer) return;
+    raceProgress(fraction);
+}   // progress
+
+void raceProgress(float fraction)
 {
     if (!g_active) return;
     if (fraction < 0) fraction = 0;
@@ -150,12 +187,19 @@ void progress(float fraction)
     if (filled - g_shown < 0.004f) return;                    // under a pixel of the bar
     if (SDL_GetTicks() - g_last_draw < REDRAW_MS) return;
     draw(filled);
-}   // progress
+}   // raceProgress
 
 void end()
 {
     if (!g_active) return;
     draw(1);
+    if (g_drawer)
+    {
+        printf("STK: race loading: %d pictures in %.1f s\n", g_draws, (SDL_GetTicks() - g_started) / 1000.0f);
+        g_drawer = NULL;
+        g_active = false;
+        return;
+    }
     printf("STK: loading screen: %d pictures in %.1f s\n", g_draws, (SDL_GetTicks() - g_started) / 1000.0f);
     g_active = false;
     glDeleteTextures(1, &g_texture);

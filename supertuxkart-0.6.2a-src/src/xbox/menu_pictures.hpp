@@ -17,8 +17,11 @@ namespace XboxMenuPictures
     void keepPicked();
     /** Whether the picked pair is loaded (the menus draw it; when not, keepPicked first). */
     bool pickedLoaded();
-    /** Frees every menu picture (World::init, before the track loads). */
-    void freeAll();
+    /** Frees every menu picture (World::init, before the track loads); with KEEP_BACKGROUND the picked background
+     *  stays, for the race's loading screen (gui/start_race_feedback.cpp), and is freed when the race is ready. */
+    void freeAll(bool keep_background = false);
+    /** The picked background's GL texture (0 when it is not loaded). */
+    unsigned int backgroundHandle();
 }
 
 #endif
