@@ -20,6 +20,7 @@
 
 #include "gui/race_gui.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -365,6 +366,57 @@ void RaceGUI::drawMap ()
     int yTop   =  10;
 
     RaceManager::getTrack() -> draw2Dview ( (float)xLeft,   (float)yTop   );
+
+#ifdef XODK
+    // The karts as circles (the user: the 3 and 5 pixel squares were small,
+    // the player's hard to tell apart, and dark ones vanished on the map's
+    // black edges): each a disc in the kart's colour inside a dark outline,
+    // the players' bigger, with a white ring, and drawn last so they are on
+    // top of the others.
+    {
+        const Track *track = RaceManager::getTrack();
+        const int SEGMENTS = 16;
+        float cs[SEGMENTS+1], sn[SEGMENTS+1];
+        for (int s = 0; s <= SEGMENTS; s++)
+        {
+            cs[s] = cosf(s * 6.2831853f / SEGMENTS);
+            sn[s] = sinf(s * 6.2831853f / SEGMENTS);
+        }
+        glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        for (int pass = 0; pass < 2; pass++)   // the AI's karts, then the players'
+        {
+            for (unsigned int i = 0; i < race_manager->getNumKarts(); i++)
+            {
+                Kart* kart = RaceManager::getKart(i);
+                if (kart->isEliminated() || (kart->isPlayerKart() ? 1 : 0) != pass) continue;
+                float cx, cy;
+                track->mapPoint(kart->getXYZ().toFloat(), (float)xLeft, (float)yTop, &cx, &cy);
+                // radius of each layer, outermost first: player white ring,
+                // dark outline, colour
+                const float player_r[3] = {7.0f, 5.5f, 4.5f};
+                const float ai_r[3]     = {0.0f, 4.5f, 3.5f};
+                const float *r = pass ? player_r : ai_r;
+                for (int layer = 0; layer < 3; layer++)
+                {
+                    if (r[layer] <= 0.0f) continue;
+                    if (layer == 0)      glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+                    else if (layer == 1) glColor4f(0.0f, 0.0f, 0.0f, 0.85f);
+                    else                 glColor3fv(kart->getColor().toFloat());
+                    glBegin(GL_TRIANGLE_FAN);
+                    glVertex2f(cx, cy);
+                    for (int s = 0; s <= SEGMENTS; s++)
+                        glVertex2f(cx + cs[s] * r[layer], cy + sn[s] * r[layer]);
+                    glEnd();
+                }
+            }
+        }
+        glPopAttrib();
+        glEnable(GL_TEXTURE_2D);
+        return;
+    }
+#endif
 
     glBegin ( GL_QUADS ) ;
 
