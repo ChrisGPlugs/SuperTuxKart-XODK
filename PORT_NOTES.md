@@ -1079,6 +1079,19 @@ Results (xemu, serial kernel):
 - xemu peaks (music off): menu sound at effects 10 / 9 / 5: 0.39 / 0.35 / 0.20; engine preview at effects x engine
   5x5: 0.25, 5x10 and 10x5: 0.50, 10x9: 0.90; effects off: silent.
 
+## Split-screen sound: heard from the nearest player (2026-12-06, the user's choice)
+- **Why:** the user found the engines much louder with more than one player, the reason sfx.config's engines are
+  low. Upstream (`SFXManager::newSFX`) makes no sound positional with 2+ local players, since one listener cannot
+  be at several karts: every kart's engine, and every crash or explosion, plays at full gain wherever it is.
+- **Now (XODK):** sounds stay positional in split-screen. The mixer has a listener per player (each camera:
+  `XboxAudio::setNumListeners` from `Camera`, `setPlayerListener` from `Camera::update`), and each positional
+  sound is placed at its distance from the nearest player, straight ahead (no pan: one set of speakers serves every
+  player), with its roll-off as before. The sounds are re-placed once a frame, after the last camera. One player:
+  unchanged. Sound only; no gameplay change.
+- xemu, 4 players on lighthouse on autopilot (`-N --track lighthouse --xodk-players-4 --xodk-autopilot
+  --xodk-log-audio-level`, 4 karts, 234 s, music 5): before, the mix's peak was at full scale in 233 of 234 seconds;
+  now median 0.60 (10%: 0.41, 90%: 1.03), 31 seconds at full scale or above (the start and bunched karts).
+
 ## Console run with the HUD and load fixes (2026-12-05, `console-logs/stk-log-5-12-tracks2.txt`)
 | Race | fps | slowest second | frames over 33 ms | scene | HUD | draws a frame | free at `ready` |
 |---|---|---|---|---|---|---|---|

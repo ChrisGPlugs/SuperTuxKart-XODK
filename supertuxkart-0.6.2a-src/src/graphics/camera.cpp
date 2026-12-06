@@ -33,6 +33,7 @@
 
 #ifdef XODK
 #  include "xbox/xbox_platform.hpp"
+#  include "xbox/audio_mixer.hpp"
 #  include <cmath>
 #endif
 
@@ -60,6 +61,9 @@ Camera::Camera(int camera_index, const Kart* kart)
 {
     m_mode     = CM_NORMAL;
     m_index    = camera_index;
+#ifdef XODK
+    XboxAudio::setNumListeners(race_manager->getNumLocalPlayers());
+#endif
     m_context  = new ssgContext ;
     m_distance = kart->getKartProperties()->getCameraDistance();
     m_kart     = kart;
@@ -191,6 +195,9 @@ void Camera::setInitialTransform()
     m_hpr         = c.getHPR();
     m_last_pitch  = m_hpr.getPitch();
     sound_manager->positionListener(m_xyz, m_xyz);
+#ifdef XODK
+    XboxAudio::setPlayerListener(m_index, m_xyz.getX(), m_xyz.getY(), m_xyz.getZ());
+#endif
 }   // updateKartPosition
 
 //-----------------------------------------------------------------------------
@@ -263,6 +270,10 @@ void Camera::update (float dt)
     m_context -> setCamera(&c.toSgCoord());
     if(race_manager->getNumLocalPlayers() < 2)
         sound_manager->positionListener(m_xyz, kart_xyz - m_xyz);
+#ifdef XODK
+    else
+        XboxAudio::setPlayerListener(m_index, m_xyz.getX(), m_xyz.getY(), m_xyz.getZ());
+#endif
 }   // update
 
 //-----------------------------------------------------------------------------

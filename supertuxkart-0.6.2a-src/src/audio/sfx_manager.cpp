@@ -234,10 +234,13 @@ SFXBase *SFXManager::newFlatSFX(SFXType id)
 SFXBase *SFXManager::newSFX(SFXType id)
 {
     bool positional = false;
+#ifdef XODK
+    // Split-screen too: the mixer hears each sound from the nearest player
+    // (XboxAudio::setPlayerListener). Upstream plays them all at the listener.
+    positional = m_sfx_positional[id]!=0 && !g_flat_sfx;
+#else
     if(race_manager->getNumLocalPlayers() < 2)
         positional = m_sfx_positional[id]!=0;
-#ifdef XODK
-    if (g_flat_sfx) positional = false;
 #endif
 
 #ifdef XODK

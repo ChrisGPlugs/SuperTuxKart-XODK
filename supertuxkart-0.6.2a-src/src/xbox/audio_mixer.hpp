@@ -49,6 +49,10 @@ namespace XboxAudio
     void   setPosition(Voice *voice, float x, float y, float z);
     /** The listener (the camera): position and forward direction, Z up as in STK. */
     void   setListener(float x, float y, float z, float front_x, float front_y, float front_z);
+    /** Split-screen: the number of players' listeners (1: setListener's alone), and each player's camera. A
+     *  positional sound is then heard from the nearest player, by its distance alone (no pan). */
+    void   setNumListeners(int count);
+    void   setPlayerListener(int index, float x, float y, float z);
 
     /** Test builds: the loudest sample of the final mix since the last call (0 to 1), from SDL_mixer's post-mix
      *  callback, which the first call installs. */
