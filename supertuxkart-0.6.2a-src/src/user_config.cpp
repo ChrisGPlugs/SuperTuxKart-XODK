@@ -1041,8 +1041,8 @@ std::string UserConfig::getInputAsString(const Input &input)
         snprintf(msg, sizeof(msg), "%s", SDL_GetKeyName((SDLKey) input.id0));
         break;
 #ifdef XODK
-    // The Xbox controller's own names (pad_bindings.hpp). Without the pad's number: each player's screen shows their
-    // own controller's buttons (player N drives with pad N), and "Pad 2: Left stick right" was too wide.
+    // The Xbox controller's own names (pad_bindings.hpp), short, after the pad's number: "P1 A", "P2 LS left"
+    // ("Pad 2: Left stick right" was too wide for its button).
     case Input::IT_STICKMOTION:
     case Input::IT_STICKBUTTON:
     {
@@ -1052,22 +1052,22 @@ std::string UserConfig::getInputAsString(const Input &input)
         if (input.type == Input::IT_STICKBUTTON)
         {
             static const char *const BUTTONS[] = {
-                "A", "B", "X", "Y", "Back", "Guide", "Start", "Left stick click", "Right stick click",
+                "A", "B", "X", "Y", "Back", "Guide", "Start", "LS click", "RS click",
                 "White", "Black", "D-pad up", "D-pad down", "D-pad left", "D-pad right"};
             if (input.id1 >= 0 && input.id1 < (int)(sizeof(BUTTONS) / sizeof(BUTTONS[0])))
                 name = BUTTONS[input.id1];
         }
-        else if (input.id1 == LEFT_X)        name = negative ? "Left stick left"  : "Left stick right";
-        else if (input.id1 == LEFT_Y)        name = negative ? "Left stick up"    : "Left stick down";
-        else if (input.id1 == RIGHT_X)       name = negative ? "Right stick left" : "Right stick right";
-        else if (input.id1 == RIGHT_Y)       name = negative ? "Right stick up"   : "Right stick down";
-        else if (input.id1 == LEFT_TRIGGER)  name = "Left trigger";
-        else if (input.id1 == RIGHT_TRIGGER) name = "Right trigger";
+        else if (input.id1 == LEFT_X)        name = negative ? "LS left" : "LS right";
+        else if (input.id1 == LEFT_Y)        name = negative ? "LS up"   : "LS down";
+        else if (input.id1 == RIGHT_X)       name = negative ? "RS left" : "RS right";
+        else if (input.id1 == RIGHT_Y)       name = negative ? "RS up"   : "RS down";
+        else if (input.id1 == LEFT_TRIGGER)  name = "LT";
+        else if (input.id1 == RIGHT_TRIGGER) name = "RT";
         if (name == NULL)
-            snprintf(msg, sizeof(msg), input.type == Input::IT_STICKBUTTON ? "pad %d button %d" : "pad %d axis %d",
+            snprintf(msg, sizeof(msg), input.type == Input::IT_STICKBUTTON ? "P%d button %d" : "P%d axis %d",
                      input.id0 + 1, input.id1);
         else
-            snprintf(msg, sizeof(msg), "%s", name);
+            snprintf(msg, sizeof(msg), "P%d %s", input.id0 + 1, name);
         break;
     }
 #else

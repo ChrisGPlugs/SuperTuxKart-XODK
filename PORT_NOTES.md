@@ -1188,10 +1188,10 @@ At the user's request, under XODK: "Press <ESC> to go back" is "Press B to go ba
 (`STK_PRESS_TO_GO_BACK`, `gui/widget_manager.hpp`); "Press <ESC> to Cancel" is "Press B to cancel"; a control being
 rebound shows "Press a button"; help page one says "button bindings", "the nitro button (Y)" and "the 'sharp turn'
 button (White)", the default map's buttons. These new strings have no translations (the Xbox build is English).
-- **Player Config** lists the controller's own names (`UserConfig::getInputAsString`, under XODK): "A", "White",
-  "D-pad left", "Left stick right", "Right trigger"... instead of "joy 0 btn 0" or "joy 0 axis 0 +". Without the pad's
-  number: each player's screen shows their own controller (player N on pad N), and "Pad 2: Left stick right" was too
-  wide for its button. Keyboard keys keep their names.
+- **Player Config** lists the controller's own names, short, after the controller's number
+  (`UserConfig::getInputAsString`, under XODK): "P1 A", "P2 White", "P1 D-pad left", "P1 LS right", "P1 RT",
+  "P1 RS click"... instead of "joy 0 btn 0" or "joy 0 axis 0 +". "Pad 2: Left stick right" was too wide for its
+  button; the short form was the user's choice. Keyboard keys keep their names.
 
 ## XODK pitfalls found
 
