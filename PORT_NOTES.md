@@ -951,12 +951,22 @@ Results (xemu, serial kernel):
   order, without gaps (pads in ports 1 and 3 are players 1 and 2), and logs "STK: gamepad N: NAME, port P". xemu
   gives one pad only (port 1: checked). Console (2026-12-06): four pads, ports 1-4 were players 1-4 (the user
   checked in a 4-player race).
+- **Saving the controls (done, to be checked on the console):** STK saved one input per action and Player Config
+  set one; the Xbox map has several (A and the right trigger accelerate; stick, D-pad and keyboard steer), so under
+  XODK the saved controls were not read at all and a change lasted until the game quit. Now, under XODK:
+  - `writeInputNode` writes every input of an action (the first as before, the others in `also-1`...), and the config
+    says `xodk-controls 1`. Only such a config's controls are read (`readInputNode` takes them all; a cleared action
+    stays cleared); older configs keep the default map. STK's config version stays 7: a new one would make STK's
+    version check discard the whole file (unlocks, names).
+  - Player Config's new input takes the place of the one it shows (the first); the action's other inputs stay (A
+    changed, the right trigger still accelerates). X still clears all of them ("not set").
+  - `unsetDuplicates` removes the input from every place in the other actions (it looked at the first only: the right
+    trigger given to fire went on accelerating).
+  - The config is saved on leaving Player Config (STK saves when it quits; IGR or power-off lost the change).
+  - xemu (one boot; its disk is not written back): Fire set to Y, Nitro then shows "L" (player 1's keyboard key, its
+    other input); the same after leaving and coming back.
 - **Player Config needs "Reset to defaults"** for the controls (back to `UserConfig::setXboxPadDefaults` for that
-  player). With it, check that custom mappings are saved in the settings and come back after a restart (the user's
-  request). They do not today: under XODK, `loadConfig` skips the saved controls (`if (0)` before `readPlayerInput`),
-  because STK's config keeps one input per action and the Xbox map has two for some (A and the right trigger both
-  accelerate); a mapping changed in Player Config lasts until the game quits. So first: save and read every binding of
-  an action (a config version bump), then the reset.
+  player); next, now that the controls are saved.
 - **Player names:** Player Config lets a name be edited, but only from a keyboard. Typing (`SDLDriver::LOWLEVEL`)
   is not MENU mode, so pads kept their own numbers there, and the menu's A and B are bound on pad 0 only (every pad
   is pad 0 in MENU mode): from any other pad (port 1 was pad 1 in the user's three-pad session) only IGR left the

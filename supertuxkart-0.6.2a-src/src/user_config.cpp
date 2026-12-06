@@ -505,6 +505,10 @@ void UserConfig::loadConfig(const std::string& filename)
             // Keep on reading the config files as far as possible
         }   // if configFileVersion<SUPPORTED_CONFIG_VERSION
 
+#ifdef XODK
+        int xodk_controls = 0;
+        lisp->get("xodk-controls",    xodk_controls);
+#endif
         /*get toggles*/
         lisp->get("fullscreen",       m_fullscreen);
         bool doSFX=false;                                // avoid warning
@@ -610,11 +614,11 @@ void UserConfig::loadConfig(const std::string& filename)
             }  // configFileVersion <= 4
 
 #ifdef XODK
-            // The controller map is fixed by the port: a saved config keeps one
-            // input per action, which would drop the second binding (A and the
-            // right trigger both accelerate). Bindings changed in the options
-            // menu last until the console is turned off.
-            if (0)
+            // STK's config kept one input per action, which would drop the
+            // others (A and the right trigger both accelerate). Configs with
+            // "xodk-controls" keep every input (writeInputNode); older ones
+            // keep the default map (PORT_NOTES.md, saving the controls).
+            if (xodk_controls >= 1)
 #endif
             // Retrieves a player's INPUT configuration
             for(int ka=KA_FIRST; ka<=KA_LAST; ka++)
@@ -745,6 +749,29 @@ void UserConfig::readInputNode(const lisp::Lisp* r, const std::string &node,
     if (!nodeReader)
         return;
 
+#ifdef XODK
+    // The action's inputs in order: the first in the node, the others in
+    // also-1... (writeInputNode). A node without inputs is a cleared action.
+    InputMapEntry entry;
+    entry.count = 0;
+    for (int k = 0; k < 4; k++)
+    {
+        const lisp::Lisp *in_node = nodeReader;
+        if (k > 0)
+        {
+            std::ostringstream name;
+            name << "also-" << k;
+            in_node = nodeReader->getLisp(name.str());
+            if (!in_node) break;
+        }
+        const Input in = readInput(in_node);
+        if (in.type != Input::IT_NONE &&
+            in.id0 != -1 && in.id1 != -1 && in.id2 != -1)
+            entry.inputs[entry.count++] = in;
+    }
+    m_input_map[action] = entry;
+    return;
+#endif
     // Every unused id variable *must* be set to
     // something different than -1. Otherwise
     // the restored mapping will not be applied.
@@ -875,6 +902,10 @@ void UserConfig::saveConfig(const std::string& filename)
         writer->write("server-address",   m_server_address);
         writer->write("server-port",      m_server_port);
 
+#ifdef XODK
+        writer->writeComment("Every input of an action is saved (also-1...)");
+        writer->write("xodk-controls", 1);
+#endif
         writeStickConfigs(writer);
         writeLastInputConfigurations(writer);
 
@@ -997,6 +1028,16 @@ void UserConfig::writeInputNode(lisp::Writer *writer, const std::string &node,
     {
         writeInput(writer, m_input_map[action].inputs[0]);
     }
+#ifdef XODK
+    for (int k = 1; k < m_input_map[action].count; k++)
+    {
+        std::ostringstream name;
+        name << "also-" << k;
+        writer->beginList(name.str());
+        writeInput(writer, m_input_map[action].inputs[k]);
+        writer->endList(name.str());
+    }
+#endif
 
     writer->endList(node);
 }   // writeInputNode
@@ -1143,6 +1184,15 @@ std::string UserConfig::getMappingAsString(int playerIndex, KartAction ka)
 // -----------------------------------------------------------------------------
 void UserConfig::unsetDuplicates(GameAction ga, const Input &i)
 {
+#ifdef XODK
+    // Actions have several inputs here (setXboxPadDefaults): remove the input
+    // wherever it is, not only from the first place (the right trigger given
+    // to fire went on accelerating).
+    for (int cga = GA_FIRST_KARTACTION; cga <= GA_LAST_KARTACTION; cga++)
+        if (cga != ga)
+            removeInput(m_input_map[cga], i);
+    return;
+#endif
     for (int cga = GA_FIRST_KARTACTION; cga <= GA_LAST_KARTACTION; cga++)
     {
         if (cga != ga)
@@ -1201,8 +1251,43 @@ void UserConfig::setInput(GameAction ga, const Input &input)
     // Removes the input from all mappings where it occurs.
     unsetDuplicates(ga, input);
 
+#ifdef XODK
+    // The input takes the place of the one Player Config shows (the first);
+    // the action's other inputs stay (the right trigger still accelerates
+    // when A is changed). Clearing an action (X) removes them all.
+    InputMapEntry &e = m_input_map[ga];
+    if (e.count > 0)
+    {
+        for (int k = 1; k < e.count; k++) e.inputs[k-1] = e.inputs[k];
+        e.count--;
+    }
+    removeInput(e, input);
+    if (e.count == 4) e.count = 3;
+    for (int k = e.count; k > 0; k--) e.inputs[k] = e.inputs[k-1];
+    e.inputs[0] = input;
+    e.count++;
+    return;
+#endif
     set(ga, input);
 }   // setInput
+
+#ifdef XODK
+// -----------------------------------------------------------------------------
+/** Removes every place of INPUT from ENTRY, keeping the others in order. */
+void UserConfig::removeInput(InputMapEntry &entry, const Input &input)
+{
+    int kept = 0;
+    for (int k = 0; k < entry.count; k++)
+    {
+        const Input &in = entry.inputs[k];
+        if (in.type == input.type && in.id0 == input.id0 &&
+            in.id1 == input.id1 && in.id2 == input.id2)
+            continue;
+        entry.inputs[kept++] = in;
+    }
+    entry.count = kept;
+}   // removeInput
+#endif
 
 // -----------------------------------------------------------------------------
 /** Determines a name for a 'input configuration' (i.e. which input action 

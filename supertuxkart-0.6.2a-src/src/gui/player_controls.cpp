@@ -136,6 +136,11 @@ PlayerControls::~PlayerControls()
 {
     widget_manager->reset();
     // The unicode translation is not generally needed, so disable it again.
+#ifdef XODK
+    // STK saves the config when it quits; an IGR or power-off would lose what
+    // was changed here (PORT_NOTES.md, saving the controls).
+    user_config->saveConfig();
+#endif
 }   // ~PlayerControls
 
 //-----------------------------------------------------------------------------

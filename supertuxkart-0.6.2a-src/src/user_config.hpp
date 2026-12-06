@@ -158,6 +158,9 @@ private:
      * This makes sure an input is not bound multiple times.
      */
     void unsetDuplicates(GameAction, const Input &);
+#ifdef XODK
+    void removeInput(InputMapEntry &, const Input &);
+#endif
 
     /** Creates an GameAction->Input mapping with one Input */
     void set(GameAction, const Input &);
