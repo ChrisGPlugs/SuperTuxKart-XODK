@@ -1340,7 +1340,7 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
 
 ## Nitro and smoke effects: Classic or Modern (2026-12-06, the user's request)
 - **Display Settings** has "Nitro effect  < Classic >" (left, right or A switch it; saved as `nitro-style`, also
-  when the menu is left). Classic, the default for now, is upstream's nitro (on point sprites, above). Modern
+  when the menu is left). Classic is upstream's nitro (on point sprites, above). Modern
   (`graphics/nitro.cpp`, `modernCreate`/`modernUpdate`):
   - **a jet from the back:** particles start half a kart length behind the kart's centre, 0.25 up, at the kart's
     velocity less 6 m/s straight back with a little spread, so they trail about 3 m behind (Classic: from the
@@ -1374,6 +1374,8 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   the earlier file with the thicker smoke):** six single-player races (tuxtollway x5, xr591), the smoke switched
   between Classic and Modern between races: 58.8-59.8 fps average (10%: 54.8-59.9), scene 4.9-7.0 ms, lowest free
   6.4 MB, no errors. No frame rate difference between the styles shows in one player; split-screen not run yet.
+- **Modern is the default for both since the console test (2026-12-06, the user's choice).** Configs without the
+  settings get Modern; a saved Classic stays.
 - Test options `--xodk-nitro-modern` and `--xodk-smoke-modern` (test builds): Modern as if set in the menu.
 - xemu (lighthouse, `--xodk-particles-on`): Modern is a bright cyan-white jet behind the kart; Classic a looser blue
   cloud. The menu row fits under "Next background".
