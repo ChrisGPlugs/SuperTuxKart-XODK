@@ -29,6 +29,10 @@
 #include "tracks/track.hpp"
 #include "tracks/track_manager.hpp"
 #include "utils/translation.hpp"
+#ifdef XODK
+#  include <vector>
+#  include "gui/font.hpp"
+#endif
 
 enum WidgetTokens
 {
@@ -37,12 +41,92 @@ enum WidgetTokens
     WTOK_IMG0,
     WTOK_IMG1,
     WTOK_AUTHOR,
+#ifdef XODK
+    WTOK_AUTHOR2,
+    WTOK_AUTHOR3,
+#endif
     WTOK_UP,
     WTOK_DOWN,
     WTOK_EMPTY0  = 1000,
     WTOK_TRACK0  = 2000
 
 };
+
+#ifdef XODK
+// The track's credits under its pictures, each line centred on them: up to
+// three rows (WTOK_AUTHOR, 2, 3), the text split where its author split it
+// ("\n") and wrapped at words to the rows' width (the user: the credits were
+// cut off at the screen's bottom, not centred on the picture, and some long
+// ones would read better on two lines). Upstream: one widget, its lines left
+// aligned (Widget::draw).
+static const int CREDIT_TOKENS[3] = {WTOK_AUTHOR, WTOK_AUTHOR2, WTOK_AUTHOR3};
+static const int CREDIT_SIZE = 20;
+
+static float creditWidth(const std::string &s)
+{
+    float l = 0, r = 0, b = 0, t = 0;
+    font_gui->getBBox(s, CREDIT_SIZE, false, &l, &r, &b, &t);
+    return r - l;
+}
+
+static void setCredits(std::string text)
+{
+    // Some .track files write the line break as the two characters \ and n.
+    for (size_t at; (at = text.find("\\n")) != std::string::npos; ) text.replace(at, 2, "\n");
+    int x = 0, y = 0, w = 300, h = 0;
+    widget_manager->getWgtRect(WTOK_AUTHOR, &x, &y, &w, &h);
+    const float max_width = w - 6.0f;    // PrintBold is a little wider than the plain text measured
+    std::vector<std::string> lines;
+    size_t start = 0;
+    while (start <= text.size())
+    {
+        size_t end = text.find('\n', start);
+        if (end == std::string::npos) end = text.size();
+        const std::string paragraph = text.substr(start, end - start);
+        // Too wide for one row but fits in two: split it after a comma if
+        // there is one, otherwise where the two lines are nearest in width,
+        // rather than leaving a single word on the second line.
+        if (creditWidth(paragraph) > max_width)
+        {
+            size_t best = std::string::npos;
+            float best_score = 1e9f;
+            for (size_t sp = paragraph.find(' '); sp != std::string::npos; sp = paragraph.find(' ', sp + 1))
+            {
+                const float a = creditWidth(paragraph.substr(0, sp)), b = creditWidth(paragraph.substr(sp + 1));
+                if (a > max_width || b > max_width) continue;
+                const float score = (a > b ? a : b) - (paragraph[sp - 1] == ',' ? 1000.0f : 0.0f);
+                if (score < best_score) { best_score = score; best = sp; }
+            }
+            if (best != std::string::npos)
+            {
+                lines.push_back(paragraph.substr(0, best));
+                lines.push_back(paragraph.substr(best + 1));
+                start = end + 1;
+                continue;
+            }
+        }
+        std::string line, word;
+        for (size_t i = 0; i <= paragraph.size(); i++)
+        {
+            if (i < paragraph.size() && paragraph[i] != ' ') { word += paragraph[i]; continue; }
+            if (word.empty()) continue;
+            const std::string longer = line.empty() ? word : line + " " + word;
+            if (line.empty() || creditWidth(longer) <= max_width) line = longer;
+            else { lines.push_back(line); line = word; }
+            word.clear();
+        }
+        if (!line.empty()) lines.push_back(line);
+        start = end + 1;
+    }
+    while (lines.size() > 3)   // more than fits: the rest on the last row
+    {
+        lines[lines.size() - 2] += " " + lines.back();
+        lines.pop_back();
+    }
+    for (int i = 0; i < 3; i++)
+        widget_manager->setWgtText(CREDIT_TOKENS[i], i < (int)lines.size() ? lines[i] : "");
+}   // setCredits
+#endif
 
 TrackSel::TrackSel()
 {
@@ -85,6 +169,20 @@ TrackSel::TrackSel()
     w = widget_manager->addImgWgt(WTOK_IMG1, 35, 35, 0);
     w->setPosition(WGT_DIR_FROM_LEFT, 0.1f, NULL, WGT_DIR_UNDER_WIDGET,0, prev_widget);
     prev_widget = w;
+#ifdef XODK
+    // Three rows wider than the pictures (up to the track list) and centred
+    // on them (the pictures: 35% wide, 10% from the left), just under them.
+    for (int i = 0; i < 3; i++)
+    {
+        w = widget_manager->addTextWgt(CREDIT_TOKENS[i], 51, 6, "" );
+        widget_manager->setWgtTextSize(CREDIT_TOKENS[i], (WidgetFontSize)CREDIT_SIZE);
+        widget_manager->hideWgtRect(CREDIT_TOKENS[i]);
+        w->setPosition(WGT_DIR_FROM_LEFT, 0.02f, NULL, WGT_DIR_UNDER_WIDGET, i == 0 ? 0.02f : 0.0f, prev_widget);
+        prev_widget = w;
+    }
+    if (false)
+    {
+#endif
     w = widget_manager->addTextWgt(WTOK_AUTHOR, 60, 9, "" );
     widget_manager->setWgtResizeToText(WTOK_AUTHOR, true);
     widget_manager->hideWgtRect(WTOK_AUTHOR);
@@ -95,11 +193,9 @@ TrackSel::TrackSel()
         widget_manager->setWgtText(WTOK_AUTHOR, track_manager->getTrack(i)->getDescription());
         w->resizeToText();
     }
-#ifdef XODK
-    // Just under the pictures and further left, clear of the screen's bottom.
-    w->setPosition(WGT_DIR_FROM_LEFT, 0.04f, NULL, WGT_DIR_UNDER_WIDGET, 0.02f, prev_widget);
-#else
     w->setPosition(WGT_DIR_FROM_LEFT, 0.1f, NULL, WGT_DIR_FROM_BOTTOM, 0.0f, prev_widget);
+#ifdef XODK
+    }   // if (false): upstream's single credits widget
 #endif
 
     m_offset        = 0;
@@ -264,6 +360,10 @@ void TrackSel::displayImages(int selected_track)
         widget_manager->hideWgtBorder(WTOK_IMG1);
         widget_manager->hideWgtRect(WTOK_AUTHOR);
         widget_manager->hideWgtText(WTOK_AUTHOR);
+#ifdef XODK
+        widget_manager->hideWgtText(WTOK_AUTHOR2);
+        widget_manager->hideWgtText(WTOK_AUTHOR3);
+#endif
         return;
     }
     
@@ -273,6 +373,10 @@ void TrackSel::displayImages(int selected_track)
     widget_manager->showWgtBorder(WTOK_IMG1);
     widget_manager->showWgtRect(WTOK_AUTHOR);
     widget_manager->showWgtText(WTOK_AUTHOR);
+#ifdef XODK
+    widget_manager->showWgtText(WTOK_AUTHOR2);
+    widget_manager->showWgtText(WTOK_AUTHOR3);
+#endif
 
     widget_manager->hideWgtRect(WTOK_AUTHOR);
     
@@ -285,14 +389,22 @@ void TrackSel::displayImages(int selected_track)
         const std::string& description = TRACK->getDescription();
         if(description!="")
         {
+#ifdef XODK
+            setCredits(TRACK->getDescription());
+#else
             widget_manager->setWgtText( WTOK_AUTHOR, TRACK->getDescription() );
+#endif
             widget_manager->hideWgtRect(WTOK_AUTHOR);
         }
         else
         {
             std::ostringstream designedby;
             designedby<<"Designed by "<<TRACK->getDesigner();
+#ifdef XODK
+            setCredits(designedby.str());
+#else
             widget_manager->setWgtText( WTOK_AUTHOR, designedby.str() );
+#endif
         }
         const std::string& screenshot = TRACK->getScreenshotFile();
         const std::string& topview    = TRACK->getTopviewFile();
