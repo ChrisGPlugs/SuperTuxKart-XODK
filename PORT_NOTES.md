@@ -1396,13 +1396,18 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
 3. **Screen size in Display Settings:** "Resolution  < 720x480 >" (left, right or A: the next size the console
    offers, round to the first; "(now)" on the size in use) and "Apply" ("Apply 720x480" when another is picked),
    instead of upstream's Current / Increase / Decrease / Apply. Applying works as before (saved, the game restarts).
-4. **The counters beside the player icons** (the time behind the leader) at 20 instead of 30, two thirds, still
-   centred on the icon (`RaceGUI::drawPlayerIcons`).
+4. **The counters beside the player icons** (the time behind the leader): upstream's size (two thirds was too
+   small, the user), shorter text instead: no minutes until there are any, and no leading zero on the seconds
+   below 10 ("+0:02:7" is "+2:7", "+0:00:6" is "+0:6", "+1:02:7" stays), so they grow outwards only as the numbers
+   do (`LinearWorld::getKartsDisplayInfo`).
 5. **The music credits at the race's start:** 28 instead of 25, white with a black outline (the text drawn in black
    a pixel off each way first), 6 pixels off the screen's bottom (`RaceGUI::drawMusicDescription`).
 6. **Track selection:** the pictures 10% from the top instead of 20%, and the credits ("Designed by ...") just
-   under them and further left (4% from the left instead of 10%) instead of on the screen's bottom edge, where
-   longer ones were cut off (`TrackSel::TrackSel`).
+   under them instead of on the screen's bottom edge, where longer ones were cut off. Three centred rows of text
+   size 20, centred on the pictures and as wide as the space up to the track list (`setCredits` in
+   `gui/track_sel.cpp`): the text split at its own line breaks (some .track files write them as the two characters
+   `\n`, now honoured), a credit too wide for one row split in two after its comma, or else into two lines of
+   about equal width, and longer ones wrapped at words.
 
 ## Skid marks ran a long race out of memory (fixed, 2026-12-06)
 The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway ended in `std::bad_alloc` after about
