@@ -147,7 +147,15 @@ void UserConfig::setDefaults()
     // Set the name as the default name for all players.
     for(int i=0; i<4; i++) 
     {
+#ifdef XODK
+        // The Xbox has no user name ("nouser"): players are "Player 1" to
+        // "Player 4" (PORT_NOTES.md, player names).
+        char player_name[16];
+        snprintf(player_name, sizeof(player_name), "Player %d", i+1);
+        m_player[i].setName(player_name);
+#else
         m_player[i].setName(m_username);
+#endif
         m_player[i].setLastKartId(0);
     }
 
@@ -574,6 +582,15 @@ void UserConfig::loadConfig(const std::string& filename)
                 // default name, set the default username as player name.
                 if(name.size()==0 || name==sDefaultName) name=m_username;
             }
+#ifdef XODK
+            // Configs saved before kept "nouser" (or nothing): the standard name.
+            if(name.size()==0 || name=="nouser")
+            {
+                char player_name[16];
+                snprintf(player_name, sizeof(player_name), "Player %d", i+1);
+                name = player_name;
+            }
+#endif
             m_player[i].setName(name);
 
             int lastKartId = 0;

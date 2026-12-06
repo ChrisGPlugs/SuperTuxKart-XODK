@@ -967,8 +967,10 @@ Results (xemu, serial kernel):
     console.
   - **Upstream bug fixed** (all builds): an empty name became `_("Player ") + m_player_index`, a pointer plus an
     int ("ayer " for player 2); now "Player N".
-  - **Still to do:** standard names for players 1-4 (the default is the PC's user name, "nouser" on the Xbox), and/or
-    an on-screen keyboard.
+  - **Standard names (done):** the default was the PC's user name (`USERNAME`/`USER`/`LOGNAME`), "nouser" on the
+    Xbox, for all four players. Under XODK the defaults are "Player 1" to "Player 4", and a saved "nouser" (or empty)
+    name loads as the standard one. Checked in xemu: "Choose your controls, Player 3", "Player 1, choose a driver".
+  - **Still to do, if wanted:** an on-screen keyboard to type a name with a pad.
 
 ## Music stopping (open)
 - The user heard the music stop partway through startrack on the console (after a pause and a visit to Options).
