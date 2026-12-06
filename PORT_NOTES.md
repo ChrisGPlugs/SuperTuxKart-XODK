@@ -355,18 +355,21 @@ all, but a race does not need them.
 |---|---|---|
 | A | accept | accelerate |
 | B | back | brake / reverse |
-| X | clear a binding (options) | fire |
+| X | clear a binding (options) | drift (skid) |
 | Y | | nitro |
 | Right trigger | | accelerate (analog) |
 | Left trigger | | brake |
 | Left stick | move | steer (analog) |
 | D-pad | move | steer (left/right) |
 | Black | | rescue |
-| White | | drift (skid) |
+| White | | fire |
 | Back | back | look behind |
 | Start | accept | pause (STK's race menu); B or "Return To Race" resumes |
 | Right stick, stick clicks | | unused |
 
+- X and White swapped at the user's request (2026-12-06): drift on X, fire on White. The help page names X for
+  the sharp turn. X still clears a binding in Player Config (a menu binding, apart from the race ones). Checked in xemu
+  (`--xodk-log-actions`): X → drift, White → fire.
 - Y and Black swapped at the user's request (2026-12-05): nitro on Y, easier to reach mid-race; rescue on Black, out
   of the way of a slip.
 - XODK reports White as `LEFT_SHOULDER` and Black as `RIGHT_SHOULDER` (`xodk/src/engines/sdl3/joystick/sdl_joystick.cpp`).

@@ -152,7 +152,7 @@ you need to complete a challenge to unlock it."));
     
     widget_manager->addTextWgt(WTOK_MSG8, 87, 8,
 #ifdef XODK
-                               _("The 'sharp turn' button (White) allows you to do sharp turns\nand have better control in tight curves"));
+                               _("The 'sharp turn' button (X) allows you to do sharp turns\nand have better control in tight curves"));
 #else
                                _("The 'sharp turn' key allows you to do sharp turns\nand have better control in tight curves"));
 #endif
