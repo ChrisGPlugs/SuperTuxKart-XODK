@@ -1402,6 +1402,11 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
    do (`LinearWorld::getKartsDisplayInfo`).
 5. **The music credits at the race's start:** 28 instead of 25, white with a black outline (the text drawn in black
    a pixel off each way first), 6 pixels off the screen's bottom (`RaceGUI::drawMusicDescription`).
+7. **Minimap kart markers** (`RaceGUI::drawMap`): circles instead of 3 and 5 pixel squares (the user: too small,
+   the player's hard to find, dark ones lost on the map's black edges). Each kart is a disc of radius 3.5 px in its
+   colour inside a dark outline (4.5 px); players' are 4.5 px with the outline and a white ring (7 px), drawn after
+   the AI's so they are on top. 16-segment triangle fans, at most 8 karts x 3 fans a frame. `Track::mapPoint`
+   (new) gives a kart's place on the map.
 6. **Track selection:** the pictures 10% from the top instead of 20%, and the credits ("Designed by ...") just
    under them instead of on the screen's bottom edge, where longer ones were cut off. Three centred rows of text
    size 20, centred on the pictures and as wide as the space up to the track list (`setCredits` in
