@@ -22,6 +22,9 @@
 #include "material_manager.hpp"
 #include "karts/kart.hpp"
 #include "utils/constants.hpp"
+#ifdef XODK
+#  include "user_config.hpp"
+#endif
 
 Nitro::Nitro(Kart* kart)
         : ParticleSystem(200, 0.0f, true, 0.5f),
@@ -63,12 +66,68 @@ Nitro::~Nitro()
 //-----------------------------------------------------------------------------
 void Nitro::update(float t)
 {
+#ifdef XODK
+    setAdditive(user_config->getNitroStyle() == UserConfig::NITRO_MODERN);
+#endif
     ParticleSystem::update(t);
 }   // update
+
+#ifdef XODK
+// The modern nitro (Display Settings, PORT_NOTES.md): a jet from the back of
+// the kart that glows (drawn adding light), its particles white-hot at birth,
+// then cyan, blue and violet as they fade. Looks only: the boost is the same.
+static const float MODERN_LIFE = 0.45f;
+
+static void modernCreate(Kart *kart, Particle *p)
+{
+    const btMatrix3x3 &basis = kart->getTrans().getBasis();
+    const btVector3 forward = basis.getColumn(1);   // STK's karts face +Y
+    const btVector3 up      = basis.getColumn(2);
+    const Vec3 xyz(btVector3(kart->getXYZ()) - forward * (kart->getKartLength() * 0.5f) + up * 0.25f);
+    // The kart's own speed less a jet of 6 m/s backwards, a little spread:
+    // the particles trail behind it about 3 m.
+    Vec3 vel(kart->getVelocity() - forward * 6.0f);
+    vel += Vec3(((rand() % 200) - 100) * 0.006f, ((rand() % 200) - 100) * 0.006f,
+                ((rand() % 100)) * 0.006f);
+    sgCopyVec3(p->m_pos, xyz.toFloat());
+    sgCopyVec3(p->m_vel, vel.toFloat());
+    sgSetVec3(p->m_acc, 0, 0, 0.5f);
+    sgSetVec4(p->m_col, 1, 1, 1, 1);
+    p->m_size         = 0.5f;
+    p->m_time_to_live = MODERN_LIFE * (0.8f + (rand() % 40) * 0.01f);
+    p->m_user_data    = (void*)1;   // made modern: keeps its colours if the setting changes
+}   // modernCreate
+
+static void modernUpdate(float delta, Particle *p)
+{
+    // Age 0 at birth, 1 at the end of a MODERN_LIFE.
+    float t = 1.0f - p->m_time_to_live / MODERN_LIFE;
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    // white -> cyan -> blue -> violet
+    static const float RAMP[4][3] = { {1.0f, 1.0f, 1.0f}, {0.35f, 0.9f, 1.0f},
+                                      {0.2f, 0.4f, 1.0f}, {0.55f, 0.2f, 0.9f} };
+    const float x = t * 3.0f;
+    const int   i = x >= 3.0f ? 2 : (int)x;
+    const float f = x - i;
+    for (int c = 0; c < 3; c++)
+        p->m_col[c] = RAMP[i][c] + (RAMP[i + 1][c] - RAMP[i][c]) * f;
+    p->m_col[3] = 0.9f * (1.0f - t);
+    p->m_size  += delta * 1.2f;   // the flame widens as it goes
+}   // modernUpdate
+#endif
 
 //-----------------------------------------------------------------------------
 void Nitro::particle_create(int, Particle *p)
 {
+#ifdef XODK
+    if (user_config->getNitroStyle() == UserConfig::NITRO_MODERN)
+    {
+        modernCreate(m_kart, p);
+        return;
+    }
+    p->m_user_data = NULL;
+#endif
     sgSetVec4(p->m_col, 1, 1, 1, 1 ); /* initially white */
     sgSetVec3(p->m_vel, 0, 0, 0 );
     sgSetVec3(p->m_acc, 0, 0, 2.0f ); /* Gravity */
@@ -88,6 +147,13 @@ void Nitro::particle_create(int, Particle *p)
 void Nitro::particle_update(float delta, int,
                             Particle * particle)
 {
+#ifdef XODK
+    if (particle->m_user_data)
+    {
+        modernUpdate(delta, particle);
+        return;
+    }
+#endif
     particle->m_size    -= delta*.2f;
     particle->m_col[3]  -= delta * 2.0f;
 }  // particle_update

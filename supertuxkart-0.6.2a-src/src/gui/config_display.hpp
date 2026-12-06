@@ -33,8 +33,13 @@ public:
     ~ConfigDisplay();
 
     void select();
-
+#ifdef XODK
+    void handle(GameAction, int);
+#endif
 private:
+#ifdef XODK
+    void showNitroStyle();
+#endif
     std::vector< std::pair<int,int> > m_sizes;
     int m_curr_res;
 

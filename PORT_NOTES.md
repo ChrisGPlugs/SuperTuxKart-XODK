@@ -1338,6 +1338,22 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   wilber2 hexley2), finished: 58.6 fps (10%: 53.8), scene 6.6 ms, lowest free 7.5 MB, no errors. The frame rate is as
   before on this track (58.5-58.7): the particles were never a large part of the frame.
 
+## Nitro effect: Classic or Modern (2026-12-06, the user's request)
+- **Display Settings** has "Nitro effect  < Classic >" (left, right or A switch it; saved as `nitro-style`, also
+  when the menu is left). Classic, the default for now, is upstream's nitro (on point sprites, above). Modern
+  (`graphics/nitro.cpp`, `modernCreate`/`modernUpdate`):
+  - **a jet from the back:** particles start half a kart length behind the kart's centre, 0.25 up, at the kart's
+    velocity less 6 m/s straight back with a little spread, so they trail about 3 m behind (Classic: from the
+    centre, at -0.2 x the kart's velocity plus 2 m/s in a random direction: a cloud);
+  - **glow:** drawn adding light (`GL_SRC_ALPHA, GL_ONE`, `ParticleSystem::setAdditive`), so overlaps brighten
+    and no sorting is needed;
+  - **colour over life:** white, cyan, blue, violet, fading; 0.36-0.54 s; the flame widens as it goes.
+  Same texture, same emission rate (5 x speed a second), same 200 particles at most. Looks only: the boost is
+  unchanged. The setting is read as particles are made, so switching mid-race (pause menu, Options) shows at once.
+- Test option `--xodk-nitro-modern` (test builds): Modern as if set in the menu.
+- xemu (lighthouse, `--xodk-particles-on`): Modern is a bright cyan-white jet behind the kart; Classic a looser blue
+  cloud. The menu row fits under "Next background".
+
 ## Skid marks ran a long race out of memory (fixed, 2026-12-06)
 The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway ended in `std::bad_alloc` after about
 4.5 minutes. Free memory was 3.9 MB at the start and fell in steps to 0.5 MB. The test races before were 1 lap.

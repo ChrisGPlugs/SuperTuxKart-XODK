@@ -79,6 +79,9 @@ class ParticleSystem : public ssgVtxTable
     float m_create_rate ;
 
     float m_size ;
+#ifdef XODK
+    bool  m_additive ;   // draw adding light (GL_ONE), not over what is behind
+#endif
 
 public:
 
@@ -95,6 +98,9 @@ public:
     void recalcBSphere();
 
     void setSize ( float sz ) { m_size = sz ; }
+#ifdef XODK
+    void setAdditive ( bool a ) { m_additive = a ; }
+#endif
     float getSize () const { return m_size ; }
 
     void draw_geometry () ;

@@ -41,6 +41,9 @@ enum WidgetTokens
 
     WTOK_FULLSCREEN,
     WTOK_NEXT_BACKGROUND,
+#ifdef XODK
+    WTOK_NITRO,
+#endif
     WTOK_INCR_RES,
     WTOK_DECR_RES,
     WTOK_CURRENT_RES,
@@ -90,6 +93,12 @@ ConfigDisplay::ConfigDisplay()
 #endif
 
     widget_manager->addTextButtonWgt(WTOK_NEXT_BACKGROUND, 60, 7, _("Next background"));
+#ifdef XODK
+    // The nitro effect: classic (upstream's) or modern (PORT_NOTES.md):
+    // left, right or A on the D-pad.
+    widget_manager->addTextButtonWgt(WTOK_NITRO, 60, 7, "");
+    showNitroStyle();
+#endif
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 60, 2 );
 
     char msg [MAX_MESSAGE_LENGTH];
@@ -123,7 +132,33 @@ ConfigDisplay::ConfigDisplay()
 ConfigDisplay::~ConfigDisplay()
 {
     widget_manager->reset();
+#ifdef XODK
+    // Options saves when it is left; this keeps the setting after an IGR too.
+    user_config->saveConfig();
+#endif
 }
+
+#ifdef XODK
+//-----------------------------------------------------------------------------
+void ConfigDisplay::showNitroStyle()
+{
+    widget_manager->setWgtText(WTOK_NITRO,
+        user_config->getNitroStyle() == UserConfig::NITRO_MODERN
+        ? "Nitro effect  < Modern >" : "Nitro effect  < Classic >");
+}
+
+//-----------------------------------------------------------------------------
+void ConfigDisplay::handle(GameAction ga, int value)
+{
+    if (!value && widget_manager->getSelectedWgt() == WTOK_NITRO &&
+        (ga == GA_CURSOR_LEFT || ga == GA_CURSOR_RIGHT))
+    {
+        select();   // two choices: either way switches
+        return;
+    }
+    BaseGUI::handle(ga, value);
+}
+#endif
 
 //-----------------------------------------------------------------------------
 void ConfigDisplay::select()
@@ -155,6 +190,16 @@ void ConfigDisplay::select()
         }
         changeApplyButton();
         break;
+#ifdef XODK
+    case WTOK_NITRO:
+        user_config->setNitroStyle(
+            user_config->getNitroStyle() == UserConfig::NITRO_MODERN
+            ? UserConfig::NITRO_CLASSIC : UserConfig::NITRO_MODERN);
+        showNitroStyle();
+        printf("STK: nitro effect %s\n", user_config->getNitroStyle() == UserConfig::NITRO_MODERN
+               ? "modern" : "classic");
+        break;
+#endif
     case WTOK_NEXT_BACKGROUND:
         user_config->nextBackgroundIndex();
         main_loop->loadBackgroundImages();

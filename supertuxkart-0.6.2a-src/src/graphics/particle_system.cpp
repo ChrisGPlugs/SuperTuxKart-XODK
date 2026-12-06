@@ -62,6 +62,9 @@ ParticleSystem::ParticleSystem ( int num, float create_rate, int ttf, float sz)
     m_create_error = 0 ;
     m_create_rate  = create_rate;
     m_size         = sz;
+#ifdef XODK
+    m_additive     = false;
+#endif
 
     bsphere.setRadius(100);  // a better value is computed in update
     bsphere.setCenter(0, 0, 0);
@@ -150,6 +153,7 @@ void ParticleSystem::draw_geometry ()
 
     glDisable   ( GL_CULL_FACE ) ;
     glDepthMask ( 0 ) ;
+    if ( m_additive ) glBlendFunc ( GL_SRC_ALPHA, GL_ONE ) ;
     glPointSize ( MAX_POINT ) ;
     glPointParameterfv ( GL_POINT_DISTANCE_ATTENUATION, attenuation ) ;
     glPointParameterf  ( GL_POINT_SIZE_MIN, 1.0f ) ;
@@ -170,6 +174,7 @@ void ParticleSystem::draw_geometry ()
     glPointSize ( 1.0f ) ;
     const GLfloat no_attenuation[3] = { 1.0f, 0.0f, 0.0f } ;
     glPointParameterfv ( GL_POINT_DISTANCE_ATTENUATION, no_attenuation ) ;
+    if ( m_additive ) glBlendFunc ( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA ) ;   // PLIB's translucency
     glDepthMask ( 1 ) ;
     glEnable ( GL_CULL_FACE ) ;
 }   // draw_geometry

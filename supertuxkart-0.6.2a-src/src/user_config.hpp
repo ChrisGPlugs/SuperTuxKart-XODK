@@ -118,6 +118,7 @@ private:
     int         m_music_volume;   // the Sound menu's music volume: 0 (off) to 10 (full), 6 by default
     int         m_effects_volume; // the effects volume: 0 (off) to 10 (full), 9 by default
     int         m_engine_volume;  // the engines, a proportion of the effects volume: 0 to 10, 9 by default
+    int         m_nitro_style;    // Display Settings' nitro effect: NITRO_CLASSIC (by default) or NITRO_MODERN
 #endif
     std::string m_warning;
     /** Default number of karts. */
@@ -248,6 +249,9 @@ public:
     void setEffectsVolume(int v)          { m_effects_volume = v;       }
     int  getEngineVolume() const          { return m_engine_volume;     }
     void setEngineVolume(int v)           { m_engine_volume = v;        }
+    enum { NITRO_CLASSIC = 0, NITRO_MODERN = 1 };
+    int  getNitroStyle() const            { return m_nitro_style;       }
+    void setNitroStyle(int v)             { m_nitro_style = v;          }
 #endif
     bool doSFX()   const                  { return m_sfx   == UC_ENABLE;}
     /** Sets the default number of karts. This is only used to store
