@@ -1370,6 +1370,10 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
     faded out between 10 m and 40 m from the camera (`ParticleSystem::setDistanceFade`: each particle's depth from
     the view's modelview matrix, per view, so split-screen fades each view on its own; past 40 m a particle is not
     drawn at all). A far kart's trail packs many particles into few pixels, where they piled up into a blob.
+- **The user's console runs (64 MB, 720x480, both effects Modern by their settings; `console-logs/stk-log-6-12-effects*.txt`,
+  the earlier file with the thicker smoke):** six single-player races (tuxtollway x5, xr591), the smoke switched
+  between Classic and Modern between races: 58.8-59.8 fps average (10%: 54.8-59.9), scene 4.9-7.0 ms, lowest free
+  6.4 MB, no errors. No frame rate difference between the styles shows in one player; split-screen not run yet.
 - Test options `--xodk-nitro-modern` and `--xodk-smoke-modern` (test builds): Modern as if set in the menu.
 - xemu (lighthouse, `--xodk-particles-on`): Modern is a bright cyan-white jet behind the kart; Classic a looser blue
   cloud. The menu row fits under "Next background".
