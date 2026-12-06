@@ -608,6 +608,12 @@ void SDLDriver::input()
                     ev.jaxis.which, ev.jaxis.axis, ev.jaxis.value);
             }
             stickIndex = m_stick_infos[ev.jaxis.which]->m_index;
+#ifdef XODK
+            // Typing a name (LOWLEVEL) is a menu too: every pad is pad 0 there, as in MENU, so any pad's A and B end
+            // the typing (only pad 0's did; PORT_NOTES.md, player names).
+            if (m_mode == LOWLEVEL)
+                stickIndex = 0;
+#endif
             // If the joystick axis exceeds the deadzone report the input.
             // In menu mode (mode = MENU = 0) the joystick number is reported
             // to be zero in all cases. This has the neat effect that all
@@ -664,6 +670,12 @@ void SDLDriver::input()
         case SDL_JOYBUTTONUP:
             stickIndex = m_stick_infos[ev.jbutton.which]->m_index;
 #ifdef XODK
+            // Typing a name (LOWLEVEL) is a menu too: every pad is pad 0 there, as in MENU, so any pad's A and B end
+            // the typing (only pad 0's did; PORT_NOTES.md, player names).
+            if (m_mode == LOWLEVEL)
+                stickIndex = 0;
+#endif
+#ifdef XODK
             xboxThumbClick(ev.jbutton.which, ev.jbutton.button, false);
 #endif
                     
@@ -673,6 +685,12 @@ void SDLDriver::input()
             break;
         case SDL_JOYBUTTONDOWN:
             stickIndex = m_stick_infos[ev.jbutton.which]->m_index;
+#ifdef XODK
+            // Typing a name (LOWLEVEL) is a menu too: every pad is pad 0 there, as in MENU, so any pad's A and B end
+            // the typing (only pad 0's did; PORT_NOTES.md, player names).
+            if (m_mode == LOWLEVEL)
+                stickIndex = 0;
+#endif
 #ifdef XODK
             xboxThumbClick(ev.jbutton.which, ev.jbutton.button, true);
 #endif

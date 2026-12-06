@@ -957,9 +957,18 @@ Results (xemu, serial kernel):
   because STK's config keeps one input per action and the Xbox map has two for some (A and the right trigger both
   accelerate); a mapping changed in Player Config lasts until the game quits. So first: save and read every binding of
   an action (a config version bump), then the reset.
-- **Player names:** Player Config lets a name be edited, but only from a keyboard; with a controller alone there is no
-  way out of the name field except IGR. To do: standard names for players 1-4 (e.g. "Player 1"...), and/or entry with
-  an on-screen keyboard; at least, B or Start must leave the field.
+- **Player names:** Player Config lets a name be edited, but only from a keyboard. Typing (`SDLDriver::LOWLEVEL`)
+  is not MENU mode, so pads kept their own numbers there, and the menu's A and B are bound on pad 0 only (every pad
+  is pad 0 in MENU mode): from any other pad (port 1 was pad 1 in the user's three-pad session) only IGR left the
+  field.
+  - **Fixed:** while typing, every pad is pad 0 too (`sdldrv.cpp`, under XODK), so A keeps the name and B restores
+    it from any pad; the stick and D-pad no longer move the selection off the name while typing. Checked in xemu
+    (pad 0 only): A starts typing ("nouser<"), down stays, B cancels, A ends, B leaves the menu. Another pad: on the
+    console.
+  - **Upstream bug fixed** (all builds): an empty name became `_("Player ") + m_player_index`, a pointer plus an
+    int ("ayer " for player 2); now "Player N".
+  - **Still to do:** standard names for players 1-4 (the default is the PC's user name, "nouser" on the Xbox), and/or
+    an on-screen keyboard.
 
 ## Music stopping (open)
 - The user heard the music stop partway through startrack on the console (after a pause and a visit to Options).

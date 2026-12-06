@@ -20,6 +20,7 @@
 #include "gui/player_controls.hpp"
 
 #include <SDL/SDL.h>
+#include <cstdio>
 #if defined(WIN32) && !defined(__CYGWIN__)
 #  define snprintf _snprintf
 #endif
@@ -294,7 +295,13 @@ void PlayerControls::handle(GameAction ga, int value)
 				// Prevents zero-length names.
 				if (m_name.length() == 0)
                     //I18N: as in 'Player 2'
-					m_name = _("Player ") + m_player_index;
+				{
+					// _() is a const char*: adding the index skipped letters
+					// ("ayer " for player 2); the name STK gives a player.
+					char name[32];
+					snprintf(name, sizeof(name), _("Player %d"), m_player_index+1);
+					m_name = name;
+				}
 				user_config->m_player[m_player_index].setName(m_name);
 				widget_manager->setWgtText(WTOK_PLYR_NAME1, m_name.c_str());
 
@@ -303,6 +310,18 @@ void PlayerControls::handle(GameAction ga, int value)
 			else
 				select();
 			break;
+#ifdef XODK
+		case GA_CURSOR_UP:
+		case GA_CURSOR_DOWN:
+		case GA_CURSOR_LEFT:
+		case GA_CURSOR_RIGHT:
+			// A pad's stick and D-pad reach the menu while a name is typed:
+			// the selection stays on the name until A or B ends the typing.
+			if (inputDriver->isInMode(SDLDriver::LOWLEVEL))
+				break;
+			BaseGUI::handle(ga, value);
+			break;
+#endif
 		case GA_LEAVE:
 			// If the user is typing her name this will be cancelled at this
 			// point.
