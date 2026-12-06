@@ -1040,6 +1040,37 @@ std::string UserConfig::getInputAsString(const Input &input)
     case Input::IT_KEYBOARD:
         snprintf(msg, sizeof(msg), "%s", SDL_GetKeyName((SDLKey) input.id0));
         break;
+#ifdef XODK
+    // The Xbox controller's own names (pad_bindings.hpp). Without the pad's number: each player's screen shows their
+    // own controller's buttons (player N drives with pad N), and "Pad 2: Left stick right" was too wide.
+    case Input::IT_STICKMOTION:
+    case Input::IT_STICKBUTTON:
+    {
+        using namespace XboxPad;
+        const bool negative = input.id2 == Input::AD_NEGATIVE;
+        const char *name = NULL;
+        if (input.type == Input::IT_STICKBUTTON)
+        {
+            static const char *const BUTTONS[] = {
+                "A", "B", "X", "Y", "Back", "Guide", "Start", "Left stick click", "Right stick click",
+                "White", "Black", "D-pad up", "D-pad down", "D-pad left", "D-pad right"};
+            if (input.id1 >= 0 && input.id1 < (int)(sizeof(BUTTONS) / sizeof(BUTTONS[0])))
+                name = BUTTONS[input.id1];
+        }
+        else if (input.id1 == LEFT_X)        name = negative ? "Left stick left"  : "Left stick right";
+        else if (input.id1 == LEFT_Y)        name = negative ? "Left stick up"    : "Left stick down";
+        else if (input.id1 == RIGHT_X)       name = negative ? "Right stick left" : "Right stick right";
+        else if (input.id1 == RIGHT_Y)       name = negative ? "Right stick up"   : "Right stick down";
+        else if (input.id1 == LEFT_TRIGGER)  name = "Left trigger";
+        else if (input.id1 == RIGHT_TRIGGER) name = "Right trigger";
+        if (name == NULL)
+            snprintf(msg, sizeof(msg), input.type == Input::IT_STICKBUTTON ? "pad %d button %d" : "pad %d axis %d",
+                     input.id0 + 1, input.id1);
+        else
+            snprintf(msg, sizeof(msg), "%s", name);
+        break;
+    }
+#else
     case Input::IT_STICKMOTION:
         snprintf(msg, sizeof(msg), _("joy %d axis %d  %c"),
                  input.id0, input.id1, 
@@ -1048,6 +1079,7 @@ std::string UserConfig::getInputAsString(const Input &input)
     case Input::IT_STICKBUTTON:
         snprintf(msg, sizeof(msg), _("joy %d btn %d"), input.id0, input.id1);
         break;
+#endif
     case Input::IT_STICKHAT:
         snprintf(msg, sizeof(msg), _("joy %d hat %d"), input.id0, input.id1);
         break;
