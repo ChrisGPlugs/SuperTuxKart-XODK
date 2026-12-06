@@ -1134,13 +1134,19 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
   boxes still fit).
 - **The menu backgrounds and the loading picture stretch** over the screen at every size (the user's choice: cropping
   cut the title picture's logo, and bars at the sides were not wanted).
-- **720x480 memory.** It takes 0.9 MB more than 640x480 (XODK's table). tuxtollway at 720x480 on 64 MB ran out of
-  memory (`std::bad_alloc`) in two of four races and fell to 0.4 MB free in a third; 2.0-4.5 MB free after loading.
-  So 720x480 is offered on 128 MB consoles only.
-- **Free memory at the start varies by 2.1 MB** (56.1 or 54.0 MB at `STK: BOOT` on 64 MB), cause unknown. Not the AV
-  pack or the video settings: fresh boots with every combination (none, 480p, 720p, both, widescreen) gave 56.1 MB
-  with one disc image; another image, from fresh state, gave 54.0 in both runs. The game's code is the same. Worth
-  narrowing down (it decides whether tuxtollway fits at 640x480 with room to spare: 3.9 against 6.5 MB after loading).
+- **720x480 memory.** It takes 0.9 MB more than 640x480 (XODK's table). tuxtollway at 720x480 on 64 MB (three races,
+  test builds with memory equal to a release build's, below): 4.0-5.4 MB free after loading, lowest 1.5, 2.0 and
+  0.5 MB during the race, no failures. At 640x480 the same track went down to 1.7 MB. Too close to offer on 64 MB, so
+  720x480 is offered on 128 MB consoles only. (Earlier runs that ran out of memory at 720x480 were 2.1 MB short; next
+  point.)
+- **Test builds were 2.1 MB short (fixed).** `xbox/alloc_trace.cpp` (the allocation tracer) is built into every build
+  with `STK_ARGS`, and its 2 MB table was static, so it took memory whether tracing was on or not; and only `main.cpp`
+  waited for the regenerated `stk_args.h`, so under `make -j` the tracer compiled against the previous build's header
+  and some test builds had the table and others not (`STK: BOOT` 54.0 or 56.1 MB on 64 MB). It looked like a console
+  setting at first: it is not (fresh boots with every AV pack and video setting gave the same figure). Now the table
+  is allocated only when tracing is turned on, and the tracer waits for the header too; test builds are within 72 KB
+  of a release build. Release builds (no `STK_ARGS`) never had the table. Memory figures from test builds before
+  2026-12-06 may be 2.1 MB low; comparisons made within one build (the track costs) are not affected.
 - xemu shows an anamorphic picture squeezed in its 4:3 window; screenshots were stretched to 16:9 to judge them.
 
 ## XODK pitfalls found

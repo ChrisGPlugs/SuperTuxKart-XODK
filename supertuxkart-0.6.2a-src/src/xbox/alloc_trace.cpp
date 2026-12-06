@@ -24,8 +24,10 @@ namespace
         uint32_t  caller;
         uint32_t  race;
     };
-    const uint32_t CAPACITY = 1u << 17;   // 131072 live allocations, 2.5 MB
-    Entry            g_entries[CAPACITY];
+    const uint32_t CAPACITY = 1u << 17;   // 131072 live allocations, 2 MB
+    // Made by start() only: a static table took 2 MB from every test build, traced or not, so their memory figures
+    // were 2.1 MB short of a release build's (PORT_NOTES.md, "Test builds were 2.1 MB short").
+    Entry           *g_entries   = nullptr;
     uint32_t         g_live      = 0;
     uint32_t         g_dropped   = 0;
     uint32_t         g_race      = 0;
@@ -117,6 +119,12 @@ namespace XboxAllocTrace
 
 void start()
 {
+    g_entries = static_cast<Entry *>(calloc(CAPACITY, sizeof(Entry)));   // malloc: not through the traced new
+    if (!g_entries)
+    {
+        printf("STK: allocation trace: no memory for its table\n");
+        return;
+    }
     g_on = true;
     printf("STK: allocation trace on (test build): live allocations by caller are listed as each race loads\n");
 }   // start

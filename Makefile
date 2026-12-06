@@ -69,4 +69,6 @@ stk-args-header:
 	@mkdir -p $(dir $(STK_ARGS_HEADER))
 	@printf '%s\n' $(if $(strip $(STK_ARGS)),'#define XODK_STK_ARGS "$(subst $(stk_comma), ,$(subst ",,$(STK_ARGS)))"','/* no built-in arguments */') > $(STK_ARGS_HEADER).new
 	@cmp -s $(STK_ARGS_HEADER).new $(STK_ARGS_HEADER) && rm $(STK_ARGS_HEADER).new || mv $(STK_ARGS_HEADER).new $(STK_ARGS_HEADER)
-$(BUILD)/objects/$(STK)/main.cpp.o: stk-args-header
+# Every source that includes the header waits for it: alloc_trace.cpp compiled against the previous build's header
+# under -j, which put its 2 MB table in some test builds and not others.
+$(BUILD)/objects/$(STK)/main.cpp.o $(BUILD)/objects/$(STK)/xbox/alloc_trace.cpp.o: stk-args-header
