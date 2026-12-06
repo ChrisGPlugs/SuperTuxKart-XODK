@@ -1063,6 +1063,22 @@ Results (xemu, serial kernel):
   - xemu (`--xodk-log-audio-level`, the mix's peak a second, menu music): 5 → 0.52, 10 → 1.00 (full scale: with
     effects on top it can clip), 1 → 0.10, off → 0 and the music stopped, back to 5 → 0.55 and the music played again.
 
+## The Sound menu's effects volume and engine level (2026-12-06, the user's design)
+- **Effects volume < 10 >**, 0 (off) to 10: a multiplier (volume / 10) on every effect's own `sfx.config` gain, engines
+  included (`XboxAudio::setEffectsLevel`). It replaces "Turn off sound effects": at 0 "sfx" is saved off. 10 by
+  default, today's mix. Each step plays the menu sound at the new level.
+- **Engine level < 5 >**, 0 to 10, a proportion of the effects volume: both engine sounds (small: Tux, Nolok, Evil Tux;
+  large: Gooey, Mozilla) play at effects / 10 x engine / 10 (`XboxAudio::setEngine` marks their voices; their
+  `sfx.config` gain, 0.4, is set aside). One level for both: they had the same gain. The user chose 5, a little
+  louder (+2 dB) than the old 0.4. Each step plays the small engine for a second (`SFXManager::newFlatSFX`: not
+  positional, at the listener).
+- Both apply at once to every voice, playing or not (the mixer keeps a set of all voices), so they could go in the
+  pause menu later. Saved as `effects-volume` (configs without it: 10, or 0 if "sfx" was off) and `engine-volume`,
+  also when the Sound menu is left. Upstream's own `sfx-volume` (a float nothing reads) is left as it was.
+- Not changed: the other effects' gains, positional roll-off, engine pitch.
+- xemu peaks (music off): menu sound at effects 10 / 9 / 5: 0.39 / 0.35 / 0.20; engine preview at effects x engine
+  5x5: 0.25, 5x10 and 10x5: 0.50, 10x9: 0.90; effects off: silent.
+
 ## Console run with the HUD and load fixes (2026-12-05, `console-logs/stk-log-5-12-tracks2.txt`)
 | Race | fps | slowest second | frames over 33 ms | scene | HUD | draws a frame | free at `ready` |
 |---|---|---|---|---|---|---|---|

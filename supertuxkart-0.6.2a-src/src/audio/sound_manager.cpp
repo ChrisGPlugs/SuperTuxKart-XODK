@@ -61,6 +61,8 @@ SoundManager::SoundManager()
     // SDL_mixer through the APU (src/xbox/audio_mixer.cpp). Without it STK loads no sounds and plays none.
     m_initialized = XboxAudio::start();
     XboxAudio::setMusicLevel(user_config->getMusicVolume() / 10.0f);
+    XboxAudio::setEffectsLevel(user_config->getEffectsVolume() / 10.0f);
+    XboxAudio::setEngineLevel(user_config->getEngineVolume() / 10.0f);
 #else
     ALCdevice* device = alcOpenDevice ( NULL ); //The default sound device
     if( device == NULL )

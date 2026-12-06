@@ -26,6 +26,8 @@
 #ifdef XODK
 #  include <cstdio>
 #  include "xbox/audio_mixer.hpp"
+#  include "audio/sfx_manager.hpp"
+#  include "audio/sfx_base.hpp"
 #endif
 
 enum WidgetTokens
@@ -34,6 +36,9 @@ enum WidgetTokens
 
     WTOK_MUSIC,
     WTOK_SFX,
+#ifdef XODK
+    WTOK_ENGINE,
+#endif
 
     WTOK_QUIT,
 };
@@ -46,9 +51,16 @@ ConfigSound::ConfigSound()
 
     widget_manager->setInitialActivationState(true);
 #ifdef XODK
-    // The music volume, 0 (off) to 10 (full): left and right on the D-pad.
-    widget_manager->addTextButtonWgt( WTOK_MUSIC, 50, 7, "" );
-    showMusicVolume();
+    // Music and effects volumes, 0 (off) to 10 (full), and the engines as a
+    // proportion of the effects (PORT_NOTES.md, the Sound menu's volumes):
+    // left and right on the D-pad.
+    m_move_preview   = sfx_manager->newFlatSFX(SFXManager::SOUND_MOVE_MENU);
+    m_engine_preview = sfx_manager->newFlatSFX(SFXManager::SOUND_ENGINE_SMALL);
+    m_engine_left    = 0;
+    widget_manager->addTextButtonWgt( WTOK_MUSIC,  50, 7, "" );
+    widget_manager->addTextButtonWgt( WTOK_SFX,    50, 7, "" );
+    widget_manager->addTextButtonWgt( WTOK_ENGINE, 50, 7, "" );
+    showVolumes();
 #else
     if( user_config->doMusic() )
     {
@@ -58,7 +70,6 @@ ConfigSound::ConfigSound()
     {
         widget_manager->addTextButtonWgt( WTOK_MUSIC, 50, 7, _("Turn on music"));
     }
-#endif
 
     if( user_config->doSFX() )
     {
@@ -68,6 +79,7 @@ ConfigSound::ConfigSound()
     {
         widget_manager->addTextButtonWgt( WTOK_SFX, 50, 7, _("Turn on sound effects"));
     }
+#endif
 
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 1, 5);
 
@@ -82,6 +94,8 @@ ConfigSound::~ConfigSound()
 {
     widget_manager->reset();
 #ifdef XODK
+    sfx_manager->deleteSFX(m_move_preview);
+    sfx_manager->deleteSFX(m_engine_preview);
     // Options saves when it is left; this keeps the setting after an IGR too.
     user_config->saveConfig();
 #endif
@@ -89,47 +103,92 @@ ConfigSound::~ConfigSound()
 
 #ifdef XODK
 //-----------------------------------------------------------------------------
-void ConfigSound::showMusicVolume()
+void ConfigSound::showVolumes()
 {
     char text[48];
-    const int v = user_config->getMusicVolume();
-    if (v == 0) snprintf(text, sizeof(text), "Music volume  < off >");
-    else        snprintf(text, sizeof(text), "Music volume  < %d >", v);
+    const int music = user_config->getMusicVolume(), sfx = user_config->getEffectsVolume();
+    if (music == 0) snprintf(text, sizeof(text), "Music volume  < off >");
+    else            snprintf(text, sizeof(text), "Music volume  < %d >", music);
     widget_manager->setWgtText(WTOK_MUSIC, text);
+    if (sfx == 0)   snprintf(text, sizeof(text), "Effects volume  < off >");
+    else            snprintf(text, sizeof(text), "Effects volume  < %d >", sfx);
+    widget_manager->setWgtText(WTOK_SFX, text);
+    snprintf(text, sizeof(text), "Engine level  < %d >", user_config->getEngineVolume());
+    widget_manager->setWgtText(WTOK_ENGINE, text);
 }
 
 //-----------------------------------------------------------------------------
-/** One step of the music volume; at 0 the music stops, above it plays. */
-void ConfigSound::changeMusicVolume(int step)
+/** One step of a row's volume: the music stops at 0 and plays above it, the
+ *  effects likewise; each effects step plays the menu sound, each engine step
+ *  an engine for a second. */
+void ConfigSound::changeVolume(int row, int step)
 {
-    const int old_volume = user_config->getMusicVolume();
+    int old_volume = row == WTOK_MUSIC ? user_config->getMusicVolume()
+                   : row == WTOK_SFX   ? user_config->getEffectsVolume()
+                                       : user_config->getEngineVolume();
     int v = old_volume + step;
     if (v < 0)  v = 0;
     if (v > 10) v = 10;
     if (v == old_volume) return;
-    user_config->setMusicVolume(v);
-    XboxAudio::setMusicLevel(v / 10.0f);
-    if (v == 0)
+    if (row == WTOK_MUSIC)
     {
-        user_config->setMusic(UserConfig::UC_DISABLE);
-        sound_manager->stopMusic();
+        user_config->setMusicVolume(v);
+        XboxAudio::setMusicLevel(v / 10.0f);
+        if (v == 0)
+        {
+            user_config->setMusic(UserConfig::UC_DISABLE);
+            sound_manager->stopMusic();
+        }
+        else if (old_volume == 0)
+        {
+            user_config->setMusic(UserConfig::UC_ENABLE);
+            sound_manager->startMusic(sound_manager->getCurrentMusic());
+        }
+        printf("STK: music volume %d\n", v);
     }
-    else if (old_volume == 0)
+    else if (row == WTOK_SFX)
     {
-        user_config->setMusic(UserConfig::UC_ENABLE);
-        sound_manager->startMusic(sound_manager->getCurrentMusic());
+        user_config->setEffectsVolume(v);
+        XboxAudio::setEffectsLevel(v / 10.0f);
+        user_config->setSFX(v > 0 ? UserConfig::UC_ENABLE : UserConfig::UC_DISABLE);
+        if (v > 0) m_move_preview->play();
+        printf("STK: effects volume %d\n", v);
     }
-    printf("STK: music volume %d\n", v);
-    showMusicVolume();
+    else
+    {
+        user_config->setEngineVolume(v);
+        XboxAudio::setEngineLevel(v / 10.0f);
+        if (m_engine_left <= 0)
+        {
+            m_engine_preview->speed(1.0f);
+            m_engine_preview->loop();
+            m_engine_preview->play();
+        }
+        m_engine_left = 1.0f;
+        printf("STK: engine level %d\n", v);
+    }
+    showVolumes();
+}
+
+//-----------------------------------------------------------------------------
+void ConfigSound::update(float dt)
+{
+    if (m_engine_left > 0)
+    {
+        m_engine_left -= dt;
+        if (m_engine_left <= 0) m_engine_preview->stop();
+    }
+    BaseGUI::update(dt);
 }
 
 //-----------------------------------------------------------------------------
 void ConfigSound::handle(GameAction ga, int value)
 {
-    if (!value && widget_manager->getSelectedWgt() == WTOK_MUSIC &&
+    const int row = widget_manager->getSelectedWgt();
+    if (!value && (row == WTOK_MUSIC || row == WTOK_SFX || row == WTOK_ENGINE) &&
         (ga == GA_CURSOR_LEFT || ga == GA_CURSOR_RIGHT))
     {
-        changeMusicVolume(ga == GA_CURSOR_LEFT ? -1 : 1);
+        changeVolume(row, ga == GA_CURSOR_LEFT ? -1 : 1);
         return;
     }
     BaseGUI::handle(ga, value);
@@ -141,11 +200,14 @@ void ConfigSound::select()
 {
     switch ( widget_manager->getSelectedWgt())
     {
-    case WTOK_MUSIC:
 #ifdef XODK
-        // A on the music volume: nothing (left and right change it).
+    case WTOK_MUSIC:
+    case WTOK_SFX:
+    case WTOK_ENGINE:
+        // A on a volume: nothing (left and right change it).
         break;
-#endif
+#else
+    case WTOK_MUSIC:
         if(user_config->doMusic())
         {
             user_config->setMusic(UserConfig::UC_DISABLE);
@@ -171,6 +233,7 @@ void ConfigSound::select()
             widget_manager->setWgtText(WTOK_SFX, _("Turn off sound effects"));
         }
         break;
+#endif
     case WTOK_QUIT:
         menu_manager->popMenu();
         break;

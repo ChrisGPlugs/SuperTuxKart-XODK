@@ -219,16 +219,34 @@ void SFXManager::loadSingleSfx(const lisp::Lisp* lisp,
  *  call deleteSFX().
  *  \param id Identifier of the sound effect to create.
  */
+#ifdef XODK
+static bool g_flat_sfx = false;   // newFlatSFX: the next newSFX is not positional
+
+SFXBase *SFXManager::newFlatSFX(SFXType id)
+{
+    g_flat_sfx = true;
+    SFXBase *p = newSFX(id);
+    g_flat_sfx = false;
+    return p;
+}   // newFlatSFX
+#endif
+
 SFXBase *SFXManager::newSFX(SFXType id)
 {
     bool positional = false;
     if(race_manager->getNumLocalPlayers() < 2)
         positional = m_sfx_positional[id]!=0;
+#ifdef XODK
+    if (g_flat_sfx) positional = false;
+#endif
 
 #ifdef XODK
     if(m_initialized && !m_xbox_sounds[id] && m_xbox_paths[id]!="")
         m_xbox_sounds[id] = XboxAudio::loadSound(m_xbox_paths[id].c_str());
-    SFXBase *p=new SFXMixer(m_xbox_sounds[id], positional, m_sfx_rolloff[id], m_sfx_gain[id]);
+    SFXMixer *mixer = new SFXMixer(m_xbox_sounds[id], positional, m_sfx_rolloff[id], m_sfx_gain[id]);
+    if (id == SOUND_ENGINE_SMALL || id == SOUND_ENGINE_LARGE)
+        mixer->setEngine();   // the Sound menu's engine level, in place of sfx.config's volume
+    SFXBase *p = mixer;
 #else
     SFXBase *p=new SFXOpenAL(m_sfx_buffers[id], positional, m_sfx_rolloff[id], m_sfx_gain[id]);
 #endif

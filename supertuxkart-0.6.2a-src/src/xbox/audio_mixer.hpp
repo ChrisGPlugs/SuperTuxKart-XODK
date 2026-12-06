@@ -35,6 +35,12 @@ namespace XboxAudio
     void   setGain(Voice *voice, float gain);
     /** The music's level against the effects (0-1; the Sound menu's music volume / 10), for every music voice. */
     void   setMusicLevel(float level);
+    /** The effects' level (the Sound menu's effects volume / 10) and the engines' (engine level / 10, a proportion
+     *  of the effects' level), for every voice. */
+    void   setEffectsLevel(float level);
+    void   setEngineLevel(float level);
+    /** A kart engine's voice: played at the effects' level x the engine level, its own gain set aside. */
+    void   setEngine(Voice *voice);
     void   setPitch(Voice *voice, float ratio); // speed and pitch together, as OpenAL's AL_PITCH
 
     /** A positional voice: its position in the world and OpenAL's roll-off factor (inverse distance, clamped,

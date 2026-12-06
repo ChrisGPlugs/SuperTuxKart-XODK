@@ -31,9 +31,13 @@ public:
     void select();
 #ifdef XODK
     void handle(GameAction, int);
+    void update(float dt);
 private:
-    void showMusicVolume();
-    void changeMusicVolume(int step);
+    void showVolumes();
+    void changeVolume(int row, int step);
+    class SFXBase *m_move_preview;     // the menu sound, played at each effects volume step
+    class SFXBase *m_engine_preview;   // an engine, for a second at each engine level step
+    float          m_engine_left;      // seconds the engine preview has left to play
 #endif
 
 private:

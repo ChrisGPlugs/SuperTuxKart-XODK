@@ -116,6 +116,8 @@ private:
     int         m_music;
 #ifdef XODK
     int         m_music_volume;   // the Sound menu's music volume: 0 (off) to 10 (full), 5 by default
+    int         m_effects_volume; // the effects volume: 0 (off) to 10 (full), 10 by default
+    int         m_engine_volume;  // the engines, a proportion of the effects volume: 0 to 10, 5 by default
 #endif
     std::string m_warning;
     /** Default number of karts. */
@@ -242,6 +244,10 @@ public:
 #ifdef XODK
     int  getMusicVolume() const           { return m_music_volume;      }
     void setMusicVolume(int v)            { m_music_volume = v;         }
+    int  getEffectsVolume() const         { return m_effects_volume;    }
+    void setEffectsVolume(int v)          { m_effects_volume = v;       }
+    int  getEngineVolume() const          { return m_engine_volume;     }
+    void setEngineVolume(int v)           { m_engine_volume = v;        }
 #endif
     bool doSFX()   const                  { return m_sfx   == UC_ENABLE;}
     /** Sets the default number of karts. This is only used to store

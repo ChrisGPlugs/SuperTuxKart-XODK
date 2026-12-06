@@ -26,6 +26,7 @@ struct Voice
     float      gain;
     float      pitch;
     bool       music;
+    bool       engine;    // a kart's engine: the Sound menu's engine level instead of the effect's own gain
     bool       looping;
     bool       started;
     bool       positional;
@@ -39,7 +40,23 @@ namespace
     // 5, half (-6 dB), unless changed. Upstream plays both at full gain; on the console the user found the music
     // much louder than the effects (PORT_NOTES.md, the music's level).
     float g_music_level = 0.5f;
-    std::set<Voice*> g_music;   // the music voices, for a level change while one plays
+    // The effects' level (the Sound menu's effects volume / 10, 1 by default) and the engines' level against it
+    // (engine level / 10, 0.5 by default; it replaces sfx.config's 0.4 for the two engine sounds).
+    float g_effects_level = 1.0f;
+    float g_engine_level  = 0.5f;
+    std::set<Voice*> g_voices;  // every voice, for a level change while they play
+
+    /** What the Sound menu's levels make of a voice's own gain. */
+    float levelOf(const Voice *voice)
+    {
+        if (voice->music) return g_music_level;
+        return voice->engine ? g_effects_level * g_engine_level : g_effects_level;
+    }
+
+    void applyGain(Voice *voice)
+    {
+        if (voice->track) MIX_SetTrackGain(voice->track, voice->gain * levelOf(voice));
+    }
 
     MIX_Mixer       *g_mixer = NULL;
     std::set<Voice*> g_positional;
@@ -88,7 +105,7 @@ namespace
         voice->track = MIX_CreateTrack(g_mixer);
         if (!voice->track) return false;
         MIX_SetTrackAudio(voice->track, voice->audio);
-        MIX_SetTrackGain(voice->track, voice->music ? voice->gain * g_music_level : voice->gain);
+        applyGain(voice);
         MIX_SetTrackFrequencyRatio(voice->track, voice->pitch);
         if (voice->positional) place(voice);
         return true;
@@ -156,7 +173,8 @@ static Voice *makeVoice(bool music)
     if (!g_mixer) return NULL;
     Voice *voice = new Voice();
     voice->music   = music;
-    if (music) g_music.insert(voice);
+    voice->engine  = false;
+    g_voices.insert(voice);
     voice->rolloff = 1.0f;
     voice->gain    = 1.0f;
     voice->pitch   = 1.0f;
@@ -188,22 +206,37 @@ Voice *newMusicVoice(const char *path)
         else SDL_CloseIO(io);
         return NULL;
     }
-    MIX_SetTrackGain(voice->track, voice->gain * g_music_level);
+    applyGain(voice);
     return voice;
 }   // newMusicVoice
 
-void setMusicLevel(float level)
+static float clampLevel(float level)
 {
-    g_music_level = level < 0 ? 0 : (level > 1 ? 1 : level);
-    for (Voice *voice : g_music)
-        if (voice->track) MIX_SetTrackGain(voice->track, voice->gain * g_music_level);
-}   // setMusicLevel
+    return level < 0 ? 0 : (level > 1 ? 1 : level);
+}
+
+static void applyAll()
+{
+    for (Voice *voice : g_voices) applyGain(voice);
+}
+
+void setMusicLevel(float level)   { g_music_level   = clampLevel(level); applyAll(); }
+void setEffectsLevel(float level) { g_effects_level = clampLevel(level); applyAll(); }
+void setEngineLevel(float level)  { g_engine_level  = clampLevel(level); applyAll(); }
+
+void setEngine(Voice *voice)
+{
+    if (!voice) return;
+    voice->engine = true;
+    voice->gain   = 1.0f;   // the engine level is the whole of it
+    applyGain(voice);
+}   // setEngine
 
 void deleteVoice(Voice *voice)
 {
     if (!voice) return;
     g_positional.erase(voice);
-    g_music.erase(voice);
+    g_voices.erase(voice);
     if (voice->track) MIX_DestroyTrack(voice->track);
     delete voice;
 }   // deleteVoice
@@ -257,7 +290,7 @@ void setGain(Voice *voice, float gain)
 {
     if (!voice) return;
     voice->gain = gain < 0 ? 0 : gain;
-    if (voice->track) MIX_SetTrackGain(voice->track, voice->music ? voice->gain * g_music_level : voice->gain);
+    applyGain(voice);
 }   // setGain
 
 void setPitch(Voice *voice, float ratio)

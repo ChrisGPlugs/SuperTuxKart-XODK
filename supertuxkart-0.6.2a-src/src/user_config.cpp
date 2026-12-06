@@ -103,6 +103,8 @@ void UserConfig::setDefaults()
     m_sfx               = UC_ENABLE;
 #ifdef XODK
     m_music_volume      = 5;
+    m_effects_volume    = 10;
+    m_engine_volume     = 5;
 #endif
     m_music             = UC_ENABLE;
     m_graphical_effects = true;
@@ -532,6 +534,15 @@ void UserConfig::loadConfig(const std::string& filename)
         if (m_music_volume < 0)  m_music_volume = 0;
         if (m_music_volume > 10) m_music_volume = 10;
         m_music = m_music_volume > 0 ? UC_ENABLE : UC_DISABLE;
+        // The effects volume likewise (0 is "sfx" off), and the engine level.
+        m_effects_volume = m_sfx == UC_ENABLE ? 10 : 0;
+        lisp->get("effects-volume",   m_effects_volume);
+        if (m_effects_volume < 0)  m_effects_volume = 0;
+        if (m_effects_volume > 10) m_effects_volume = 10;
+        m_sfx = m_effects_volume > 0 ? UC_ENABLE : UC_DISABLE;
+        lisp->get("engine-volume",    m_engine_volume);
+        if (m_engine_volume < 0)  m_engine_volume = 0;
+        if (m_engine_volume > 10) m_engine_volume = 10;
 #endif
         lisp->get("graphical-effects",m_graphical_effects);
         lisp->get("displayFPS",       m_display_fps);
@@ -876,6 +887,9 @@ void UserConfig::saveConfig(const std::string& filename)
 #ifdef XODK
         writer->writeComment("music volume: 0 (off) to 10 (full)");
         writer->write("music-volume\t", m_music_volume);
+        writer->writeComment("effects volume: 0 (off) to 10 (full); engines: 0 to 10 of it");
+        writer->write("effects-volume\t", m_effects_volume);
+        writer->write("engine-volume\t", m_engine_volume);
 #endif
         writer->write("music\t", !(m_music==UC_DISABLE));
         writer->write("graphical-effects\t", m_graphical_effects);
