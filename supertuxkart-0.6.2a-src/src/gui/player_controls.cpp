@@ -269,8 +269,10 @@ void PlayerControls::handle(GameAction ga, int value)
                                       m_edit_action,
                                       new_input);
                 // If left/right is set to a stick motion, and right/left is
-                // currently set to be something else
-                if(new_input.type == Input::IT_STICKMOTION &&
+                // currently set to be something else. Only for left and right:
+                // any other action set to a stick direction changed left too.
+                if((m_edit_action == KA_LEFT || m_edit_action == KA_RIGHT) &&
+                   new_input.type == Input::IT_STICKMOTION &&
                    new_input.id2 != Input::AD_NEUTRAL     &&
                    old_input.type != Input::IT_STICKMOTION)
                 {
@@ -283,6 +285,11 @@ void PlayerControls::handle(GameAction ga, int value)
                                           inp);
                 }
 
+#ifdef XODK
+                printf("STK: Player Config: player %d %s: %s\n", m_player_index+1,
+                       KartActionStrings[m_edit_action].c_str(),
+                       user_config->getMappingAsString(m_player_index, m_edit_action).c_str());
+#endif
                 // Fall through to recover the widget labels.
             }
 		case GA_SENSE_CANCEL:

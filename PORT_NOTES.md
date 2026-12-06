@@ -965,6 +965,18 @@ Results (xemu, serial kernel):
   - The config is saved on leaving Player Config (STK saves when it quits; IGR or power-off lost the change).
   - xemu (one boot; its disk is not written back): Fire set to Y, Nitro then shows "L" (player 1's keyboard key, its
     other input); the same after leaving and coming back.
+- **Stick drift in Player Config (done):** one dead zone per pad (`DEADZONE_JOYSTICK`, 2294 of 32767, 7%) applies to
+  every mode alike (menus, races, sensing), before the mode is looked at. Player Config takes the first input that
+  passes it and comes back, so a drifting stick was taken before the button meant. Under XODK, while sensing, a stick
+  or trigger counts from half way (`SENSE_AXIS_MIN`, 16384), and a return to the centre ends the sensing only for the
+  axis taken. Checked in xemu with OXOS's virtual pad (`tests/virtual_gamepad.py`, the only pad xemu sees): the stick
+  held at 37% took nothing, Y then gave "fire: P1 Y", the stick all the way "fire: P1 LS left". Player Config logs
+  each change ("STK: Player Config: player 1 fire: P1 Y").
+  - **Upstream bug fixed** (all builds): setting any action to a stick direction, when its input was not a stick, also
+    set left (right when editing left) to the opposite direction: meant for left/right only. A drifting stick taken
+    for fire changed left too (perhaps why the user's player 1 left/right had lost the D-pad).
+- **Choosing the controller, then customising (with "Reset to defaults", next):** the user's idea: pick the pad a
+  player uses, then a screen where only that pad gives input (another pad's drift or presses are not taken).
 - **Player Config needs "Reset to defaults"** for the controls (back to `UserConfig::setXboxPadDefaults` for that
   player); next, now that the controls are saved.
 - **Player names:** Player Config lets a name be edited, but only from a keyboard. Typing (`SDLDriver::LOWLEVEL`)

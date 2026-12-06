@@ -54,6 +54,8 @@
 // 7% of the axis (upstream: 2000, 6%): the Duke's triggers and sticks do not always come back to zero, and a trigger
 // resting past the dead zone counts as held (an early-start penalty, a kart that creeps).
 #define DEADZONE_JOYSTICK    2294
+// Player Config takes a stick or trigger from half way only (sensing).
+#define SENSE_AXIS_MIN       16384
 #else
 #define DEADZONE_JOYSTICK    2000
 #endif
@@ -423,6 +425,17 @@ void SDLDriver::input(Input::InputType type, int id0, int id1, int id2,
         if (m_mode >= INPUT_SENSE_PREFER_AXIS && 
             m_mode <= INPUT_SENSE_PREFER_BUTTON)
         {
+#ifdef XODK
+            // A stick that drifts past the deadzone (7%) and back was taken
+            // before the button the player meant (PORT_NOTES.md, stick drift):
+            // while sensing, an axis counts from half way, and its return to
+            // the centre ends the sensing only for the axis that was taken.
+            if (type == Input::IT_STICKMOTION && abs(value) < SENSE_AXIS_MIN &&
+                !(value == 0 && m_max_sensed_type == Input::IT_STICKMOTION &&
+                  m_sensed_input->id0 == id0 && m_sensed_input->id1 == id1 &&
+                  m_sensed_input->id2 == id2))
+                return;
+#endif
             // Input sensing should be canceled.
             if (ga == GA_LEAVE && m_sensed_input->type==Input::IT_KEYBOARD)
             {
