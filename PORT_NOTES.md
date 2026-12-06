@@ -949,7 +949,11 @@ Results (xemu, serial kernel):
   gives one pad only (port 1: checked). Console (2026-12-06): four pads, ports 1-4 were players 1-4 (the user
   checked in a 4-player race).
 - **Player Config needs "Reset to defaults"** for the controls (back to `UserConfig::setXboxPadDefaults` for that
-  player).
+  player). With it, check that custom mappings are saved in the settings and come back after a restart (the user's
+  request). They do not today: under XODK, `loadConfig` skips the saved controls (`if (0)` before `readPlayerInput`),
+  because STK's config keeps one input per action and the Xbox map has two for some (A and the right trigger both
+  accelerate); a mapping changed in Player Config lasts until the game quits. So first: save and read every binding of
+  an action (a config version bump), then the reset.
 - **Player names:** Player Config lets a name be edited, but only from a keyboard; with a controller alone there is no
   way out of the name field except IGR. To do: standard names for players 1-4 (e.g. "Player 1"...), and/or entry with
   an on-screen keyboard; at least, B or Start must leave the field.
