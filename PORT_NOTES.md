@@ -11,7 +11,7 @@ Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept c
 | 2 Boots to the menu | **done in xemu**: READY at the main menu after 17.8 s, 22.9 MB free, a steady 60 fps on the menu. Textures are DXT-compressed on upload. The crash at race start (Bullet's 41 MB of pools) is fixed: races load on lighthouse, xr591 and startrack | boot, paths, saves, stage markers, memory, menu frame rate | everything; above all DXT image quality and load time (stb_dxt on the 733 MHz CPU) |
 | 3 One race, input, audio | **controller done in xemu**: the full menu → race → result → menu flow passes with the virtual pad; every binding checked. Audio on SDL_mixer: sound and music in every menu and in races | menus, race, pause, bindings, results, the mix's level | the controller (dead zone), how it sounds (clipping), the CPU cost of audio |
 | 4 Speed | not started | | |
-| 5 Split-screen, IGR, saves (ask first) | not started | | |
+| 5 Split-screen, IGR, saves (ask first) | not started. **The user found split-screen races do not work (2026-12-06, console): look at them first when Phase 5 starts.** No details yet (what fails, how many players) | | |
 
 ## The source
 
