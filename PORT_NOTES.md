@@ -1407,6 +1407,12 @@ The user asked for 720x480 and for anamorphic 16:9 (the dashboard's widescreen s
    colour inside a dark outline (4.5 px); players' are 4.5 px with the outline and a white ring (7 px), drawn after
    the AI's so they are on top. 16-segment triangle fans, at most 8 karts x 3 fans a frame. `Track::mapPoint`
    (new) gives a kart's place on the map.
+8. **Minimap edges:** the driveline's "joint" points (`GL_POINTS`, size 2, smoothed) are not drawn on XODK. The NV2A has
+   no round points (XODK draws `GL_POINT_SMOOTH` as squares and says so on the debug output), and with up to 800
+   points a side the squares made thick, blocky, "railway track" edges for the race's first ~4 s (xemu, Racetrack);
+   after that the points stopped being drawn (point state left by other drawing, not tracked down) and the
+   smoothed lines showed alone, so the map changed look as the race began (the user). Lines alone: smooth from
+   the start.
 6. **Track selection:** the pictures 10% from the top instead of 20%, and the credits ("Designed by ...") just
    under them instead of on the screen's bottom edge, where longer ones were cut off. Three centred rows of text
    size 20, centred on the pictures and as wide as the space up to the track list (`setCredits` in
