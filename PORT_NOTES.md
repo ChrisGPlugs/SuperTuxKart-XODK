@@ -1167,12 +1167,15 @@ The user's xemu session (64 MB, 640x480 widescreen): a 3-lap race on tuxtollway 
 | | free at the start | lowest free | the skid marks' own memory at the end |
 |---|---|---|---|
 | Phase 4 skid marks | 3.9 MB | 0.5 MB | 2.5 MB |
-| now | 3.9 MB | 1.9 MB | 1.2 MB |
+| the fix, 100 marks a kart | 3.9 MB | 1.9 MB | 1.2 MB |
+| the fix, 50 marks a kart (now) | 5.2 MB | 3.5 MB | 0.6 MB |
 | no skid marks (test flag) | 3.3 MB | 2.8 MB | 0 |
 
-- What the marks still take (about 1.5 MB of free memory by the end of the race) is mostly upstream's own storage:
-  up to `max-skidmarks` (100) marks a kart and side, each its own scene object with four PLIB arrays, growing while the
-  kart skids. Lowering `max-skidmarks` would cut it (older marks vanish sooner: looks only, not gameplay); not done.
+  (Free memory at the start differs with the computer karts, which are random.)
+- **At most 50 marks a kart** (`stk_config.cpp`, under XODK; upstream's `max-skidmarks` is 100), the user's choice:
+  the rest of what the marks take is upstream's own storage, each mark its own scene object with four PLIB arrays
+  growing while the kart skids. Older marks vanish sooner; gameplay is the same. malloc grew 1.1 MB over the race
+  (1.6 MB with 100).
 - Marks checked in screenshots on xr591 behind a computer kart: dark, see-through, as before.
 
 ## XODK pitfalls found
