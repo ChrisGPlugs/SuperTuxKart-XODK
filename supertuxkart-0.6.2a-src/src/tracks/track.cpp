@@ -840,6 +840,14 @@ void Track::draw2Dview (float x_offset, float y_offset) const
      *we have to draw the joints too, in order to fill small spaces
      *between lines
      */
+#ifndef XODK
+    // XODK: not drawn. The NV2A has no round points (XODK draws GL_POINT_SMOOTH
+    // points as squares), so a 2x2 square at every driveline point (up to 800
+    // a side) made the edges thick and blocky, like a railway track (the
+    // user). They showed for the race's first few seconds and then stopped
+    // being drawn (point state left by other drawing, not tracked down), so
+    // the map changed look as the race began. The smoothed lines alone join
+    // up and look the same throughout.
     glBegin ( GL_POINTS) ;
     for ( size_t i = 0 ; i < DRIVELINE_SIZE ; ++i )
     {
@@ -850,6 +858,7 @@ void Track::draw2Dview (float x_offset, float y_offset) const
 	      y_offset + ( m_right_driveline[i].getY() - m_driveline_min.getY() ) * m_scale_y ) ;
     }
     glEnd () ;
+#endif
 
 #ifdef XODK
     // The start/finish line: across the track where a lap is counted (the driveline's first point, where the distance
