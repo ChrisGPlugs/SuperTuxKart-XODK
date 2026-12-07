@@ -1609,10 +1609,32 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   options are a faster BVH walk for the short vertical wheel rays (same results), or fewer physics steps or wheel
   rays (changes how karts drive: the user's decision).
 - **HUD** (`--xodk-hud-profile`, 8 karts): map 2.0-2.5 ms, icons 2-4 ms. PLIB's font drew each character as its own
-  draw: now a string is one `GL_TRIANGLES` draw with each character's same two triangles (`fnt.cxx`, XODK). xemu:
-  HUD median 7.7 -> 7.3 ms (8 karts), 11.0 -> 10.2 (4 players); draws cost more on the NV2A than in xemu, so the
-  console should gain more (not measured yet). Tried and reverted: the minimap's circles as one `GL_TRIANGLES` draw
-  (48 vertices a circle instead of a fan's 18) doubled the map's time in xemu (2.2 -> 4.8 ms).
+  draw. First try: a string as one `glBegin(GL_TRIANGLES)` (6 vertices a character), HUD median 7.7 -> 7.3 ms in
+  xemu; the minimap's circles the same way doubled the map's time (2.2 -> 4.8 ms) and were reverted. XODK v0.1.12's
+  PERFORMANCE.md then measured `glBegin`/`glEnd` at about 3 microseconds a vertex on a 1.6: both now draw from vertex
+  arrays (below).
 - **After the fixes** (1 player, 8 karts, racetrack): 16.6 -> 34.0 fps average in xemu (10%: 12.7 -> 23.9), logic
   48.6 -> 15.8 ms. 4 players with 8 karts: 18.1 -> ~20 fps (the scene, drawn 4 times, is now the largest part).
 - **Not measured on the console yet.**
+
+## XODK v0.1.12 (2026-12-07)
+- **Moved from v0.1.10** (`sdk/current` -> `xodk_v0.1.12_linux_x86_64`; v0.1.10 kept beside it). New in v0.1.11 and
+  v0.1.12, for this port: draws clipped to the viewport (XODK issue #5, raised from this port's split screen: the
+  `glScissor` in `Camera::apply` is no longer needed, kept as it is harmless), tiled colour buffers (about 30% faster
+  32-bit fill on a 1.6: split screen is fill- and draw-bound), console screenshots (`xodk screenshot`, OXOS v0.6.8+),
+  GPU timer queries (`GL_TIME_ELAPSED`: the GPU's time a frame, on a console only; xemu gives 0), and three buffers
+  letting only one frame wait (a fast title drew into the picture on screen).
+- **Built clean, ran in xemu** (racetrack, autopilot): 1 player 4 karts 59.8 fps, 8 karts 31.3, 4 players 8 karts
+  20.5; no crashes. **Free memory is about 2 MB lower** at its lowest (4 karts 11.7 -> 9.2 MB, 8 karts 5.3-6.7 ->
+  4.3 MB): watch it on the 64 MB console.
+- **Vertex arrays for the HUD's text and minimap** (PERFORMANCE.md: `glBegin`/`glEnd` about 3 microseconds a vertex
+  on a 1.6; draw anything over a few dozen vertices from arrays):
+  - `fnt.cxx` (PLIB, XODK): `puts` gathers a string's characters as quads (4 vertices, the strip's corners in its
+    winding) into one client array and draws it with one `glDrawArrays(GL_QUADS)`; a single `putch` still draws its
+    strip.
+  - `RaceGUI::drawMap`: all the kart circles as triangles (the fans' own) in one array with per-vertex colour, one
+    `glDrawArrays(GL_TRIANGLES)`, in the same order.
+  - xemu, 8 karts (`--xodk-hud-profile`): map 2.0-2.5 -> 0.4-0.9 ms, icons 2.2-4.0 -> 1.2-2.1, lap 0.5 -> 0.2, timer
+    0.4 -> 0.1; the HUD 7-8 -> 3-4 ms a frame. On a 1.6 the saving should be larger (about 3 microseconds a vertex
+    not spent). Screenshots: menus, track selection, the race HUD and minimap look as before.
+- **Not on the console yet.**
