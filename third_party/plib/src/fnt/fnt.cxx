@@ -23,6 +23,11 @@
 
 #include "fntLocal.h"
 
+#ifdef XODK
+/* Set while fntTexFont::puts draws a string as one draw (low_putch). */
+static bool xodk_batching = false ;
+#endif
+
 fntFont:: fntFont () {}
 fntFont::~fntFont () {}
 
@@ -80,6 +85,28 @@ float fntTexFont::low_putch ( sgVec3 curpos, float pointsize,
   if ( ! exists [ cc ] )
     return 0.0f ;
   
+#ifdef XODK
+  /* XODK: inside puts, all of a string's characters go into one GL_TRIANGLES
+     draw (each glBegin/glEnd is a draw with a fixed cost on the NV2A, and the
+     race HUD drew a few hundred characters a frame). Each character is the
+     strip's two triangles, (bl, tl, br) and (br, tl, tr) in the strip's order,
+     so the same pixels are drawn. A single putch still draws its own strip. */
+  if ( xodk_batching )
+  {
+    const float bl[3] = { curpos[0] + v_left [cc] * pointsize, curpos[1] + v_bot[cc] * pointsize, curpos[2] } ;
+    const float tl[3] = { curpos[0] + (italic + v_left [cc]) * pointsize, curpos[1] + v_top[cc] * pointsize, curpos[2] } ;
+    const float br[3] = { curpos[0] + v_right[cc] * pointsize, curpos[1] + v_bot[cc] * pointsize, curpos[2] } ;
+    const float tr[3] = { curpos[0] + (italic + v_right[cc]) * pointsize, curpos[1] + v_top[cc] * pointsize, curpos[2] } ;
+    glTexCoord2f ( t_left [cc], t_bot[cc] ) ; glVertex3fv ( bl ) ;
+    glTexCoord2f ( t_left [cc], t_top[cc] ) ; glVertex3fv ( tl ) ;
+    glTexCoord2f ( t_right[cc], t_bot[cc] ) ; glVertex3fv ( br ) ;
+    glTexCoord2f ( t_right[cc], t_bot[cc] ) ; glVertex3fv ( br ) ;
+    glTexCoord2f ( t_left [cc], t_top[cc] ) ; glVertex3fv ( tl ) ;
+    glTexCoord2f ( t_right[cc], t_top[cc] ) ; glVertex3fv ( tr ) ;
+  }
+  else
+  {
+#endif
   glBegin ( GL_TRIANGLE_STRIP ) ;
     glTexCoord2f ( t_left [cc], t_bot[cc] ) ;
     glVertex3f   ( curpos[0] +          v_left [cc] * pointsize,
@@ -101,6 +128,9 @@ float fntTexFont::low_putch ( sgVec3 curpos, float pointsize,
                    curpos[1] +           v_top  [cc]  * pointsize,
                    curpos[2] ) ;
   glEnd () ;
+#ifdef XODK
+  }
+#endif
 
   float ww = ( gap + ( fixed_pitch ? width : widths[cc] ) ) * pointsize ;
   curpos[0] += ww ;
@@ -230,6 +260,10 @@ void fntTexFont::puts ( sgVec3 curpos, float pointsize, float italic, const char
   if ( ! bound )
     bind_texture () ;
 
+#ifdef XODK
+  glBegin ( GL_TRIANGLES ) ;
+  xodk_batching = true ;
+#endif
   while ( *s != '\0' )
   {
     if (*s == '\n')
@@ -242,6 +276,10 @@ void fntTexFont::puts ( sgVec3 curpos, float pointsize, float italic, const char
 
     s++ ;
   }
+#ifdef XODK
+  xodk_batching = false ;
+  glEnd () ;
+#endif
 }
 
 void fntInit ()
