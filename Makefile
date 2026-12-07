@@ -67,3 +67,11 @@ stk-args-header:
 # Every source that includes the header waits for it: alloc_trace.cpp compiled against the previous build's header
 # under -j, which put its 2 MB table in some test builds and not others.
 $(BUILD)/objects/$(STK)/main.cpp.o $(BUILD)/objects/$(STK)/xbox/alloc_trace.cpp.o: stk-args-header
+
+# The build stamp (YYMMDD.NNN HASH[+], tools/build_stamp.py) in build/generated/build_stamp.h: shown at the main menu's
+# bottom right and printed at boot. The day's number is kept in .build_counter (git-ignored).
+BUILD_STAMP_HEADER := $(CURDIR)/build/generated/build_stamp.h
+.PHONY: build-stamp
+build-stamp:
+	@python3 -I tools/build_stamp.py $(BUILD_STAMP_HEADER) $(CURDIR)/.build_counter "$(STK_ARGS)"
+$(BUILD)/objects/$(STK)/main.cpp.o $(BUILD)/objects/$(STK)/gui/main_menu.cpp.o: | build-stamp

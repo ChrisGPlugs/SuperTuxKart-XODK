@@ -1639,3 +1639,13 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   map 2.0-2.5 -> 0.4-0.9 ms in xemu, about 430 `glBegin` vertices (~1.3 ms on a 1.6) saved with 8 karts; a glitch on a
   moving marker for a frame is acceptable there (the user). 240 frames of an 8-kart race showed none.
 - **Not on the console yet.**
+
+## Build stamp (2026-12-07)
+- Every build has a stamp, `YYMMDD.NNN HASH[+]` (e.g. `261207.002 e7a2b32+`): the day, that day's build number on this
+  PC, the git commit, and `+` when uncommitted changes are in it. Year first so stamps sort by date.
+- `tools/build_stamp.py` (run by `make`) writes `build/generated/build_stamp.h`. The number goes up only when the code
+  differs from the last build's (commit, uncommitted changes, untracked files, built-in test arguments), so rebuilding
+  the same code keeps its number. The day and number are kept in `.build_counter` (git-ignored, outside `build/` so
+  `make clean` keeps it); another PC counts on its own, the commit still names the code.
+- Shown at the main menu's bottom right (`MainMenu::update`, white with the menus' shadow, size 20) and printed at boot
+  (`STK: build ...` in the serial log), so measurement logs and photos of the screen name their build.

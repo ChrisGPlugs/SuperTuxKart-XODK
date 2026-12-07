@@ -81,6 +81,7 @@
 #ifdef XODK
 #  include <vector>
 #  include "stk_args.h"
+#  include "build_stamp.h"
 #endif
 #include "tracks/track.hpp"
 #include "tracks/track_manager.hpp"
@@ -530,6 +531,9 @@ void CleanTuxKart()
 int main(int argc, char *argv[] ) 
 {
     XODK_STAGE("BOOT");
+#ifdef XODK
+    printf("STK: build %s\n", XODK_BUILD_STAMP);
+#endif
     try {
 #ifdef HAVE_GLUT
         // only needed for bullet debugging.
