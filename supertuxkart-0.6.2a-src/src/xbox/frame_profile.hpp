@@ -33,6 +33,40 @@ namespace XboxProfile
         PARTS
     };
 
+    /** The logic part's pieces (World::update and what it calls), timed exclusively: a nested piece pauses the one
+     *  around it, so the pieces add up; "rest" in the output is the logic time outside all of them. */
+    enum Piece
+    {
+        PHYSICS,  // Physics::update: Bullet's steps (the vehicles' wheel raycasts with them) and collision handling
+        AI,       // DefaultRobot::update without the kart's own update: the AI's decisions
+        KARTS,    // Kart::update (all karts) without the pieces below
+        TERRAIN,  // Track::getTerrainInfo: the ray down to the ground under a kart, with its material
+        SECTORS,  // Track::findRoadSector's search of every driveline sector (a kart left its sector)
+        ITEMS,    // the projectile and item managers
+        // Inside a Bullet step (btDiscreteDynamicsWorld::internalSingleStepSimulation); "physics" keeps the rest:
+        COLLIDE,  // collision detection (broadphase and the shapes' contacts) and the simulation islands
+        SOLVE,    // the constraint solver (contacts), with STK's collision list (Physics::solveGroup)
+        VEHICLES, // the vehicles' update: each wheel's raycast and suspension
+        // Inside btCollisionWorld::rayTest (wheels and ground rays), by the shape a ray is tested against:
+        RAY_MESH, // a triangle mesh (the track)
+        RAY_SHAPE,// any other shape (the karts' chassis)
+        PIECES
+    };
+    /** Times its piece from construction to destruction. */
+    class Scope
+    {
+    public:
+        explicit Scope(Piece piece);
+        ~Scope();
+    private:
+        int m_parent;
+    };
+    /** A ray walked NODES nodes of a mesh's tree and tested TRIANGLES triangles (btOptimizedBvh). */
+    void noteBvhWalk(int nodes, int triangles);
+    /** A ray was tested against a triangle mesh (MESH) or another shape. */
+    void noteRayTest(bool mesh);
+    /** Bullet took STEPS internal steps this frame. */
+    void notePhysicsSteps(int steps);
     /** The time since the previous lap (or the frame's start) goes to PART. */
     void lap(Part part);
     /** A sound was loaded from the disc (XboxAudio::loadSound), taking CYCLES; counted in the frame it happened in. */
@@ -50,10 +84,12 @@ namespace XboxProfile
 }
 
 #define XODK_PROFILE_LAP(part) XboxProfile::lap(XboxProfile::part)
+#define XODK_PROFILE_PIECE(piece) XboxProfile::Scope xodk_profile_scope(XboxProfile::piece)
 
 #else
 
 #define XODK_PROFILE_LAP(part)
+#define XODK_PROFILE_PIECE(piece)
 
 #endif
 

@@ -56,6 +56,9 @@
 #include "utils/coord.hpp"
 #include "utils/ssg_help.hpp"
 #include "audio/sfx_manager.hpp"
+#ifdef XODK
+#  include "xbox/frame_profile.hpp"
+#endif
 
 #if defined(WIN32) && !defined(__CYGWIN__)
    // Disable warning for using 'this' in base member initializer list
@@ -490,6 +493,7 @@ void Kart::handleExplosion(const Vec3& pos, bool direct_hit)
 //-----------------------------------------------------------------------------
 void Kart::update(float dt)
 {
+    XODK_PROFILE_PIECE(KARTS);
     if(m_body->getAngularVelocity().getZ()>1.9f)
         dt=1.0f*dt;
     // if its view is blocked by plunger, decrease remaining time

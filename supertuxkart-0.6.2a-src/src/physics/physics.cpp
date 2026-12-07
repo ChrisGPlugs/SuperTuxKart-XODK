@@ -25,6 +25,9 @@
 #include "physics/btUprightConstraint.hpp"
 #include "tracks/track.hpp"
 #include "utils/ssg_help.hpp"
+#ifdef XODK
+#  include "xbox/frame_profile.hpp"
+#endif
 
 // ----------------------------------------------------------------------------
 /** Initialise physics.
@@ -109,11 +112,43 @@ void Physics::update(float dt)
     // duplicates. To handle this, all collisions (i.e. pair of objects)
     // are stored in a vector, but only one entry per collision pair
     // of objects.
+    XODK_PROFILE_PIECE(PHYSICS);
+#ifdef XODK
+    {
+        // Once a race: what the world's ray tests loop over (btCollisionWorld::rayTest tests every object).
+        static const void *described = NULL;
+        if (described != m_dynamics_world)
+        {
+            described = m_dynamics_world;
+            int by_type[64] = {0};
+            const char *names[64] = {NULL};
+            const btCollisionObjectArray &objects = m_dynamics_world->getCollisionObjectArray();
+            for (int i = 0; i < objects.size(); i++)
+            {
+                const btCollisionShape *shape = objects[i]->getCollisionShape();
+                const int type = shape->getShapeType();
+                if (type >= 0 && type < 64)
+                {
+                    by_type[type]++;
+                    names[type] = shape->getName();
+                }
+            }
+            printf("STK: physics world: %d collision objects:", objects.size());
+            for (int t = 0; t < 64; t++)
+                if (by_type[t]) printf(" %s %d", names[t], by_type[t]);
+            printf("\n");
+        }
+    }
+#endif
     m_all_collisions.clear();
 
     // Maximum of three substeps. This will work for framerate down to
     // 20 FPS (bullet default frequency is 60 HZ).
+#ifdef XODK
+    XboxProfile::notePhysicsSteps(m_dynamics_world->stepSimulation(dt, 3));
+#else
     m_dynamics_world->stepSimulation(dt, 3);
+#endif
 
     // Now handle the actual collision. Note: rockets can not be removed
     // inside of this loop, since the same rocket might hit more than one

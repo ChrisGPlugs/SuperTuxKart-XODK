@@ -15,6 +15,8 @@ namespace
 {
     const double CYCLES_PER_MS = 733333.0;      // the console's 733 MHz Pentium III
     const char  *NAMES[PARTS]  = {"input", "logic", "scene", "hud", "sound", "swap", "other"};
+    const char  *PIECE_NAMES[PIECES] = {"physics", "ai", "karts", "terrain", "sectors", "items",
+                                        "collide", "solve", "vehicles", "ray-mesh", "ray-shape"};
     // The order of the printed parts: the main loop's, the swap last.
     const Part   ORDER[PARTS]  = {INPUT, LOGIC, SCENE, HUD, SOUND, OTHER, SWAP};
     const float  SLOW_FRAME_MS = 50.0f;
@@ -30,6 +32,10 @@ namespace
         // The scene graph's draws (ssgXodkStatistics): leaves drawn, of them translucent, texture binds, spheres
         // tested, and the cycles in the leaves' draws and in ssgCullAndDraw as a whole.
         uint64_t leaves, translucent, binds, cull_tests, draw_cycles, graph_cycles;
+        // The logic part's pieces (Scope), and Bullet's internal steps.
+        uint64_t piece_cycles[PIECES];
+        uint64_t physics_steps;
+        uint64_t mesh_rays, shape_rays, bvh_nodes, bvh_triangles;
         void clear() { memset(this, 0, sizeof(*this)); }
         void add(const Times &t)
         {
@@ -46,6 +52,13 @@ namespace
             cull_tests   += t.cull_tests;
             draw_cycles  += t.draw_cycles;
             graph_cycles += t.graph_cycles;
+            for (int i = 0; i < PIECES; i++)
+                piece_cycles[i] += t.piece_cycles[i];
+            physics_steps += t.physics_steps;
+            mesh_rays     += t.mesh_rays;
+            shape_rays    += t.shape_rays;
+            bvh_nodes     += t.bvh_nodes;
+            bvh_triangles += t.bvh_triangles;
         }
     };
 
@@ -56,6 +69,9 @@ namespace
     uint64_t g_slow_frames = 0;
     int      g_slow_reports = 0;
     bool     g_race_on = false;
+    // The piece being timed (-1: none) and since when.
+    int      g_piece = -1;
+    uint64_t g_piece_start = 0;
 
     double ms(uint64_t cycles) { return cycles / CYCLES_PER_MS; }
 
@@ -70,6 +86,27 @@ namespace
             used += snprintf(buffer + used, size - used, "%s%s %.1f", i ? " " : "", NAMES[p], ms(t.cycles[p]) / frames);
             if (t.gpu_wait[p] && used < size)
                 used += snprintf(buffer + used, size - used, " (gpu %.1f)", ms(t.gpu_wait[p]) / frames);
+            if (p == LOGIC && used < size)
+            {
+                uint64_t pieces = 0;
+                for (int k = 0; k < PIECES; k++)
+                    pieces += t.piece_cycles[k];
+                used += snprintf(buffer + used, size - used, " [");
+                for (int k = 0; k < PIECES && used < size; k++)
+                {
+                    used += snprintf(buffer + used, size - used, "%s %.1f ", PIECE_NAMES[k], ms(t.piece_cycles[k]) / frames);
+                    if (k == PHYSICS && used < size)
+                        used += snprintf(buffer + used, size - used, "(steps %.2f) ", t.physics_steps / frames);
+                    if (k == RAY_MESH && used < size)
+                        used += snprintf(buffer + used, size - used, "(rays %.0f) (nodes %.0f) (tris %.0f) ", t.mesh_rays / frames,
+                                         t.bvh_nodes / frames, t.bvh_triangles / frames);
+                    if (k == RAY_SHAPE && used < size)
+                        used += snprintf(buffer + used, size - used, "(rays %.0f) ", t.shape_rays / frames);
+                }
+                if (used < size)
+                    used += snprintf(buffer + used, size - used, "rest %.1f]",
+                                     ms(t.cycles[LOGIC] > pieces ? t.cycles[LOGIC] - pieces : 0) / frames);
+            }
             if (p == SCENE && used < size)
                 used += snprintf(buffer + used, size - used, " [tree %.1f draws %.1f rest %.1f]",
                                  ms(t.graph_cycles - t.draw_cycles) / frames, ms(t.draw_cycles) / frames,
@@ -99,6 +136,41 @@ namespace
 
     uint64_t readCycles() { return __builtin_ia32_rdtsc(); }
 }
+
+Scope::Scope(Piece piece)
+{
+    const uint64_t now = readCycles();
+    if (g_piece >= 0)
+        g_frame.piece_cycles[g_piece] += now - g_piece_start;
+    m_parent      = g_piece;
+    g_piece       = piece;
+    g_piece_start = now;
+}   // Scope
+
+Scope::~Scope()
+{
+    const uint64_t now = readCycles();
+    g_frame.piece_cycles[g_piece] += now - g_piece_start;
+    g_piece       = m_parent;
+    g_piece_start = now;
+}   // ~Scope
+
+void noteBvhWalk(int nodes, int triangles)
+{
+    g_frame.bvh_nodes     += nodes;
+    g_frame.bvh_triangles += triangles;
+}   // noteBvhWalk
+
+void noteRayTest(bool mesh)
+{
+    if (mesh) g_frame.mesh_rays++;
+    else      g_frame.shape_rays++;
+}   // noteRayTest
+
+void notePhysicsSteps(int steps)
+{
+    g_frame.physics_steps += steps;
+}   // notePhysicsSteps
 
 void lap(Part part)
 {
@@ -149,7 +221,7 @@ void raceFrame(float frame_ms)
     if (frame_ms > SLOW_FRAME_MS && g_slow_reports < SLOW_REPORTS_A_SECOND)
     {
         g_slow_reports++;
-        char parts[320], draws[128];
+        char parts[640], draws[128];
         describe(g_frame, parts, sizeof(parts));
         describeDraws(g_frame, draws, sizeof(draws));
         if (g_sound_loads)
@@ -176,7 +248,7 @@ void printSecond()
 {
     g_slow_reports = 0;
     if (!g_race_on || g_second.frames == 0) return;
-    char parts[320], draws[128];
+    char parts[640], draws[128];
     describe(g_second, parts, sizeof(parts));
     describeDraws(g_second, draws, sizeof(draws));
     printf("STK: frame parts: %s ms; push buffer %.0f KB a frame; %s\n", parts,
@@ -189,7 +261,7 @@ void printRace()
     if (!g_race_on) return;
     g_race_on = false;
     if (g_race.frames == 0) return;
-    char parts[320], draws[128];
+    char parts[640], draws[128];
     describe(g_race, parts, sizeof(parts));
     describeDraws(g_race, draws, sizeof(draws));
     char slow[160] = "";

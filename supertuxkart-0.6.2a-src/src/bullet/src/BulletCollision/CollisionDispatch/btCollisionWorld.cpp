@@ -13,6 +13,9 @@ subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 */
 
+#ifdef XODK
+#  include "xbox/frame_profile.hpp"
+#endif
 #include "btCollisionWorld.h"
 #include "btCollisionDispatcher.h"
 #include "BulletCollision/CollisionDispatch/btCollisionObject.h"
@@ -603,6 +606,11 @@ void	btCollisionWorld::rayTest(const btVector3& rayFromWorld, const btVector3& r
 			btVector3 hitNormal;
 			if (btRayAabb(rayFromWorld,rayToWorld,collisionObjectAabbMin,collisionObjectAabbMax,hitLambda,hitNormal))
 			{
+#ifdef XODK
+				XboxProfile::Scope xodk_ray_scope(collisionObject->getCollisionShape()->isConcave()
+				                                  ? XboxProfile::RAY_MESH : XboxProfile::RAY_SHAPE);
+				XboxProfile::noteRayTest(collisionObject->getCollisionShape()->isConcave());
+#endif
 				rayTestSingle(rayFromTrans,rayToTrans,
 					collisionObject,
 						collisionObject->getCollisionShape(),

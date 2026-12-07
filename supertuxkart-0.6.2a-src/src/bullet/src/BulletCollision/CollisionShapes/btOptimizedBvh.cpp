@@ -13,6 +13,9 @@ subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 */
 
+#ifdef XODK
+#  include "xbox/frame_profile.hpp"
+#endif
 #include "btOptimizedBvh.h"
 #include "btStridingMeshInterface.h"
 #include "LinearMath/btAabbUtil2.h"
@@ -793,6 +796,9 @@ void	btOptimizedBvh::walkStacklessQuantizedTreeAgainstRay(btNodeOverlapCallback*
 	//PCK: unsigned instead of bool
 	unsigned boxBoxOverlap = 0;
 	unsigned rayBoxOverlap = 0;
+#ifdef XODK
+	int xodk_triangles = 0;
+#endif
 
 	btScalar lambda_max = 1.0;
 #define RAYAABB2
@@ -882,6 +888,9 @@ void	btOptimizedBvh::walkStacklessQuantizedTreeAgainstRay(btNodeOverlapCallback*
 		
 		if (isLeafNode && rayBoxOverlap)
 		{
+#ifdef XODK
+			xodk_triangles++;
+#endif
 			nodeCallback->processNode(rootNode->getPartId(),rootNode->getTriangleIndex());
 		}
 		
@@ -897,6 +906,9 @@ void	btOptimizedBvh::walkStacklessQuantizedTreeAgainstRay(btNodeOverlapCallback*
 			curIndex += escapeIndex;
 		}
 	}
+#ifdef XODK
+	XboxProfile::noteBvhWalk(walkIterations, xodk_triangles);
+#endif
 	if (maxIterations < walkIterations)
 		maxIterations = walkIterations;
 

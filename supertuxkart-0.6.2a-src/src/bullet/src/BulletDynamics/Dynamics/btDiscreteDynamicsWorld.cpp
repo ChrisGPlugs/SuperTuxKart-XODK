@@ -54,6 +54,9 @@ subject to the following restrictions:
 #include "LinearMath/btIDebugDraw.h"
 #include "LinearMath/btQuickprof.h"
 #include "LinearMath/btMotionState.h"
+#ifdef XODK
+#  include "xbox/frame_profile.hpp"
+#endif
 
 
 
@@ -352,9 +355,12 @@ void	btDiscreteDynamicsWorld::internalSingleStepSimulation(btScalar timeStep)
 	dispatchInfo.m_debugDraw = getDebugDrawer();
 
 	///perform collision detection
+	{
+	XODK_PROFILE_PIECE(COLLIDE);
 	performDiscreteCollisionDetection();
 
 	calculateSimulationIslands();
+	}
 
 	
 	getSolverInfo().m_timeStep = timeStep;
@@ -362,7 +368,10 @@ void	btDiscreteDynamicsWorld::internalSingleStepSimulation(btScalar timeStep)
 
 
 	///solve contact and other joint constraints
+	{
+	XODK_PROFILE_PIECE(SOLVE);
 	solveConstraints(getSolverInfo());
+	}
 	
 	///CallbackTriggers();
 
@@ -370,7 +379,10 @@ void	btDiscreteDynamicsWorld::internalSingleStepSimulation(btScalar timeStep)
 	integrateTransforms(timeStep);
 
 	///update vehicle simulation
+	{
+	XODK_PROFILE_PIECE(VEHICLES);
 	updateVehicles(timeStep);
+	}
 
 
 	updateActivationState( timeStep );
