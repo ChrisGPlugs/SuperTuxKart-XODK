@@ -47,6 +47,9 @@
 #include "xbox/xbox_platform.hpp"
 #include "xbox/merge_draws.hpp"
 #include "xbox/loading_screen.hpp"
+#ifdef XODK
+#  include "xbox/frame_profile.hpp"
+#endif
 #endif
 
 const float Track::NOHIT           = -99999.9f;
@@ -183,6 +186,59 @@ void Track::findRoadSector(const Vec3& XYZ, int *sector,
        'point in triangle' algorithm for each triangle in the quad
        that forms each track segment.
      */
+#ifdef XODK
+    XODK_PROFILE_PIECE(SECTORS);
+    findRoadSectorAll(XYZ, sector, with_tolerance, m_sector_cells.empty());
+    // Read at the first search: the track list (and its grids) loads before the test options are.
+    static const bool check = XboxPlatform::testFlag("check-sectors");
+    if (check && !m_sector_cells.empty())
+    {
+        // Test builds: the grid's answer against the full search's.
+        static int mismatches = 0, checks = 0;
+        int full = *sector;
+        findRoadSectorAll(XYZ, &full, with_tolerance, true);
+        checks++;
+        if (full != *sector && mismatches++ < 20)
+            printf("STK: sector grid MISMATCH at %.2f %.2f %.2f: grid %d, full %d\n",
+                   XYZ.getX(), XYZ.getY(), XYZ.getZ(), *sector, full);
+        if ((checks & 0x3fff) == 0)
+            printf("STK: sector grid checked %d searches, %d mismatches\n", checks, mismatches);
+    }
+}   // findRoadSector
+
+//-----------------------------------------------------------------------------
+/** findRoadSector's search (XODK): over every sector (FULL), or over the
+ *  sectors listed in XYZ's grid cell (buildSectorGrid). Both test the same
+ *  sectors that can hold XYZ, in the same order, so they give the same result. */
+void Track::findRoadSectorAll(const Vec3& XYZ, int *sector, bool with_tolerance, bool full) const
+{
+    static std::vector <SegmentTriangle> possible_segment_tris;
+    possible_segment_tris.clear();
+    const unsigned int DRIVELINE_SIZE = (unsigned int)m_left_driveline.size();
+    int triangle;
+    int next;
+    const int *candidates = NULL;
+    size_t count = DRIVELINE_SIZE;
+    if (!full)
+    {
+        const float fx = (XYZ.getX() - m_sector_grid_x) / m_sector_cell;
+        const float fy = (XYZ.getY() - m_sector_grid_y) / m_sector_cell;
+        // Outside the grid (or not a number): in no sector's box, so in no sector.
+        if (!(fx >= 0.0f && fy >= 0.0f && fx < (float)m_sector_grid_width && fy < (float)m_sector_grid_height))
+        {
+            *sector = UNKNOWN_SECTOR;
+            return;
+        }
+        const int cell = (int)fy * m_sector_grid_width + (int)fx;
+        candidates = &m_sector_cells[0] + m_sector_cell_start[cell];
+        count      = m_sector_cell_start[cell + 1] - m_sector_cell_start[cell];
+    }
+
+    for( size_t k = 0; k < count ; ++k )
+    {
+        const size_t i = candidates ? (size_t)candidates[k] : k;
+        next = (unsigned int)i + 1 <  DRIVELINE_SIZE ? (int)i + 1 : 0;
+#else
     std::vector <SegmentTriangle> possible_segment_tris;
     const unsigned int DRIVELINE_SIZE = (unsigned int)m_left_driveline.size();
     int triangle;
@@ -191,6 +247,7 @@ void Track::findRoadSector(const Vec3& XYZ, int *sector,
     for( size_t i = 0; i < DRIVELINE_SIZE ; ++i )
     {
         next = (unsigned int)i + 1 <  DRIVELINE_SIZE ? (int)i + 1 : 0;
+#endif
         triangle = with_tolerance 
                 ? pointInQuad(m_dl_with_tolerance_left[i], 
                               m_dl_with_tolerance_right[i],
@@ -1077,8 +1134,86 @@ void Track::loadDriveline()
     m_scale_y = m_track_2d_height / sc.getY();
 
     if(!m_do_stretch) m_scale_x = m_scale_y = std::min(m_scale_x, m_scale_y);
-    
+#ifdef XODK
+    buildSectorGrid();
+#endif
 }   // loadDriveline
+
+#ifdef XODK
+//-----------------------------------------------------------------------------
+/** Builds findRoadSector's grid (track.hpp). The AI searches for the sector
+ *  of points ahead of each kart many times a frame, and the full search tests
+ *  every sector (648 on racetrack): with 8 karts that was about 10 ms a frame
+ *  in xemu. A cell's list holds the sectors whose quad (with or without
+ *  tolerance) has a bounding box touching the cell, in increasing order, so
+ *  the search tests the same sectors that can hold the point, in the same
+ *  order, and gives the same answer. */
+void Track::buildSectorGrid()
+{
+    const unsigned int N = (unsigned int)m_left_driveline.size();
+    m_sector_cell_start.clear();
+    m_sector_cells.clear();
+    if (N < 2) return;
+    // Each sector's box: its quad's corners, with and without tolerance.
+    std::vector<float> box(4 * N);   // min x, min y, max x, max y
+    float min_x = 1e30f, min_y = 1e30f, max_x = -1e30f, max_y = -1e30f;
+    for (unsigned int i = 0; i < N; i++)
+    {
+        const unsigned int next = i + 1 < N ? i + 1 : 0;
+        const Vec3 *corners[8] = {&m_left_driveline[i], &m_right_driveline[i], &m_right_driveline[next],
+                                  &m_left_driveline[next], &m_dl_with_tolerance_left[i],
+                                  &m_dl_with_tolerance_right[i], &m_dl_with_tolerance_right[next],
+                                  &m_dl_with_tolerance_left[next]};
+        float bx0 = 1e30f, by0 = 1e30f, bx1 = -1e30f, by1 = -1e30f;
+        for (const Vec3 *c : corners)
+        {
+            bx0 = std::min(bx0, c->getX()); by0 = std::min(by0, c->getY());
+            bx1 = std::max(bx1, c->getX()); by1 = std::max(by1, c->getY());
+        }
+        box[4*i] = bx0; box[4*i+1] = by0; box[4*i+2] = bx1; box[4*i+3] = by1;
+        min_x = std::min(min_x, bx0); min_y = std::min(min_y, by0);
+        max_x = std::max(max_x, bx1); max_y = std::max(max_y, by1);
+    }
+    // Cells of 4 m or more, at most 128 a side; one more than needed on each
+    // axis so a point on the far edge still has a cell.
+    m_sector_cell = std::max(4.0f, std::max(max_x - min_x, max_y - min_y) / 127.0f);
+    m_sector_grid_x = min_x;
+    m_sector_grid_y = min_y;
+    m_sector_grid_width  = (int)((max_x - min_x) / m_sector_cell) + 2;
+    m_sector_grid_height = (int)((max_y - min_y) / m_sector_cell) + 2;
+    const int cells = m_sector_grid_width * m_sector_grid_height;
+    // Count, then fill (sectors in increasing order in each cell).
+    std::vector<unsigned int> counts(cells + 1, 0);
+    std::vector<unsigned int> fill;
+    for (int pass = 0; pass < 2; pass++)
+    {
+        if (pass == 1)
+        {
+            m_sector_cell_start.assign(cells + 1, 0);
+            for (int c = 0; c < cells; c++)
+                m_sector_cell_start[c + 1] = m_sector_cell_start[c] + counts[c];
+            m_sector_cells.assign(m_sector_cell_start[cells], 0);
+            fill.assign(m_sector_cell_start.begin(), m_sector_cell_start.end() - 1);
+        }
+        for (unsigned int i = 0; i < N; i++)
+        {
+            const int x0 = (int)((box[4*i]   - min_x) / m_sector_cell);
+            const int y0 = (int)((box[4*i+1] - min_y) / m_sector_cell);
+            const int x1 = (int)((box[4*i+2] - min_x) / m_sector_cell);
+            const int y1 = (int)((box[4*i+3] - min_y) / m_sector_cell);
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    const int c = y * m_sector_grid_width + x;
+                    if (pass == 0) counts[c]++;
+                    else           m_sector_cells[fill[c]++] = (int)i;
+                }
+        }
+    }
+    printf("STK: sector grid: %u sectors, %dx%d cells of %.1f m, %u entries\n", N, m_sector_grid_width,
+           m_sector_grid_height, m_sector_cell, (unsigned)m_sector_cells.size());
+}   // buildSectorGrid
+#endif
 
 //-----------------------------------------------------------------------------
 void
@@ -1575,6 +1710,7 @@ void Track::itemCommand (sgVec3 *xyz, int type, int bNeedHeight )
 void  Track::getTerrainInfo(const Vec3 &pos, float *hot, Vec3 *normal, 
                             const Material **material) const
 {
+    XODK_PROFILE_PIECE(TERRAIN);
     btVector3 to_pos(pos);
     to_pos.setZ(-100000.f);
 
