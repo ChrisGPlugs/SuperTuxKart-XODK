@@ -20,6 +20,11 @@
 #include "BulletDynamics/Vehicle/btVehicleRaycaster.h"
 #include "BulletDynamics/Vehicle/btWheelInfo.h"
 #include "BulletDynamics/ConstraintSolver/btContactConstraint.h"
+#ifdef XODK
+#  include <cstdio>
+#  include "BulletCollision/BroadphaseCollision/btBroadphaseProxy.h"
+#  include "xbox/xbox_platform.hpp"
+#endif
 
 struct btWheelContactPoint;
 btScalar calcRollingFriction(btWheelContactPoint& contactPoint);
@@ -40,6 +45,10 @@ btKart::~btKart()
 }
 
 // ----------------------------------------------------------------------------
+#ifdef XODK
+// Set by updateVehicle for rayCast: test builds count wheel rays that hit their own kart.
+static bool xodk_check_wheel_rays = false;
+#endif
 btScalar btKart::rayCast(btWheelInfo& wheel)
 {
 	updateWheelTransformsWS( wheel,false);
@@ -62,6 +71,18 @@ btScalar btKart::rayCast(btWheelInfo& wheel)
 	assert(m_vehicleRaycaster);
 
 	void* object            = m_vehicleRaycaster->castRay(source,target,rayResults);
+#ifdef XODK
+	if (xodk_check_wheel_rays)
+	{
+		// Test builds (--xodk-check-wheel-rays): the chassis stays in the ray
+		// tests; count the rays that hit it (updateVehicle).
+		static unsigned long rays = 0, own_hits = 0;
+		rays++;
+		if (object == getRigidBody()) own_hits++;
+		if ((rays & 0x3fff) == 0)
+			printf("STK: wheel rays checked %lu, hit their own kart %lu\n", rays, own_hits);
+	}
+#endif
 
 	wheel.m_raycastInfo.m_groundObject = 0;
 
@@ -157,11 +178,32 @@ void btKart::updateVehicle( btScalar step )
 	//
 	
 	int i=0;
+#ifdef XODK
+	// The wheels' rays leave the kart's own chassis out, as Kart::update does
+	// for its ground ray: each starts inside the chassis' bounding box, so
+	// Bullet 2.68 (no per-ray filter in btDefaultVehicleRaycaster) tested every
+	// wheel ray against the chassis' shape too, about 1 ms a frame with 8 karts
+	// in xemu. A wheel ray never hit its own chassis in the checks
+	// (--xodk-check-wheel-rays keeps the old tests and counts any that do).
+	static const int check = XboxPlatform::testFlag("check-wheel-rays") ? 1 : 0;
+	xodk_check_wheel_rays = check != 0;
+	btBroadphaseProxy *proxy = getRigidBody()->getBroadphaseHandle();
+	short int old_group = 0;
+	if (proxy && !check)
+	{
+		old_group = proxy->m_collisionFilterGroup;
+		proxy->m_collisionFilterGroup = 0;
+	}
+#endif
 	for (i=0;i<m_wheelInfo.size();i++)
 	{
 		btScalar depth; 
 		depth = rayCast( m_wheelInfo[i]);
 	}
+#ifdef XODK
+	if (proxy && !check)
+		proxy->m_collisionFilterGroup = old_group;
+#endif
 
     // Work around: make sure that either both wheels on one axis
     // are on ground, or none of them. This avoids the problem of
