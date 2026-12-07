@@ -1635,5 +1635,7 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   and never with `glBegin`. xemu or XODK's client-array path: not known without a console; to look at again.
 - **Now:** each string is one `glBegin(GL_QUADS)` draw, each character the strip's four corners (bl, tl, tr, br, in its
   winding): the strip's 4 vertices a character, one draw a string instead of one a character. No flicker in 16 s.
-  The minimap's circles are `glBegin` fans again.
+  The minimap's circles stay in one client array (`RaceGUI::drawMap`, per-vertex colour, one `glDrawArrays(GL_TRIANGLES)`):
+  map 2.0-2.5 -> 0.4-0.9 ms in xemu, about 430 `glBegin` vertices (~1.3 ms on a 1.6) saved with 8 karts; a glitch on a
+  moving marker for a frame is acceptable there (the user). 240 frames of an 8-kart race showed none.
 - **Not on the console yet.**
