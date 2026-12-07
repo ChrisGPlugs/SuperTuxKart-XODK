@@ -1574,3 +1574,45 @@ mine's walls...
 - SDL3's headers define macros under SDL 1.2's names (`SDLK_UP`, `SDL_INIT_VIDEO`; `SDL_oldnames.h` turns old
   function names into error macros). An SDL 1.2 layer has to keep its header and SDL3's apart.
 - picolibc's `<unistd.h>` hides `gethostname` when `_WINSOCKAPI_` is defined.
+
+## 8 karts and split screen: where the time goes (2026-12-07, xemu)
+The user's console: racetrack with 8 karts dropped to 23 fps. Measured in xemu (racetrack, autopilot, ~170 s of
+race each, `STK: frame parts` averages; xemu's speed is not the console's, the shares are the point).
+- **First runs** (ms a frame):
+  | Setup | fps | logic | scene | HUD |
+  |---|---|---|---|---|
+  | 1 player, 4 karts | 57.7 | 7.3 | 3.8 | 3.5 |
+  | 1 player, 8 karts | 16.6 | 48.6 | 6.5 | 8.0 |
+  | 2 players, 4 karts | 51.2 | 7.1 | 7.2 | 4.5 |
+  | 4 players, 4 karts | 51.8 | 3.7 | 9.9 | 5.4 |
+  | 4 players, 8 karts | 18.1 | 26.7 | 19.2 | 10.2 |
+  8 karts are held back by the logic (physics and AI), split screen by the scene (each view draws it again).
+- **The logic split** (new: `logic [...]` in the frame parts line; `XODK_PROFILE_PIECE` scopes, exclusive, so the
+  pieces add up): physics (Bullet's steps, with `steps` a frame), ai (the AI's own decisions), karts, terrain
+  (the ground ray), sectors (`findRoadSector`'s full search), items, and inside Bullet's step collide, solve,
+  vehicles, ray-mesh and ray-shape (ray tests against the track's meshes and other shapes, with rays, BVH nodes and
+  triangles a frame). With 8 karts (1 player): physics stages ~18 ms, sector searches 9.8 ms, AI 1.6 ms, karts 2.6.
+- **Sector searches** (fixed): the AI looks ahead of each kart about one kart length at a time and finds each
+  point's driveline sector; a point outside the remembered sector tested every sector (648 on racetrack) and
+  allocated a vector. `Track::buildSectorGrid`: a 2D grid of the sectors' boxes (with and without tolerance; 4 m
+  cells, racetrack 24x32 cells, 4220 entries), searched in the same order: the same answer. Checked
+  (`--xodk-check-sectors` runs both and logs any difference): 262,144 searches, 0 differences. Sectors: 9.8 ms ->
+  0.3 ms a frame with 8 karts, 3.0 -> 0.1 with 4.
+- **Wheel rays** (fixed): Bullet 2.68's `rayTest` tests every collision object (racetrack: 2 track meshes and the
+  karts); every wheel ray starts inside its own kart's box, so it was also tested against its own chassis.
+  `btKart::updateVehicle` now clears the kart's collision group for its wheel rays, as `Kart::update` does for its
+  ground ray. Checked (`--xodk-check-wheel-rays` keeps the old tests and counts own-kart hits): 573,440 wheel rays
+  (1 and 4 players, 8 karts), 0 hits. Ray-shape tests: 2.35 -> 0.03 ms a frame with 8 karts.
+- **Physics now:** Bullet steps at a fixed 60 Hz (up to 3 steps a frame), so its cost a second does not drop with
+  the frame rate. With 8 karts a step costs ~7 ms in xemu, mostly the 32 wheel rays against racetrack's 53,420-
+  triangle mesh (~110 BVH nodes and ~5 triangles a ray, ~0.09 ms each), then collision detection. Not changed:
+  options are a faster BVH walk for the short vertical wheel rays (same results), or fewer physics steps or wheel
+  rays (changes how karts drive: the user's decision).
+- **HUD** (`--xodk-hud-profile`, 8 karts): map 2.0-2.5 ms, icons 2-4 ms. PLIB's font drew each character as its own
+  draw: now a string is one `GL_TRIANGLES` draw with each character's same two triangles (`fnt.cxx`, XODK). xemu:
+  HUD median 7.7 -> 7.3 ms (8 karts), 11.0 -> 10.2 (4 players); draws cost more on the NV2A than in xemu, so the
+  console should gain more (not measured yet). Tried and reverted: the minimap's circles as one `GL_TRIANGLES` draw
+  (48 vertices a circle instead of a fan's 18) doubled the map's time in xemu (2.2 -> 4.8 ms).
+- **After the fixes** (1 player, 8 karts, racetrack): 16.6 -> 34.0 fps average in xemu (10%: 12.7 -> 23.9), logic
+  48.6 -> 15.8 ms. 4 players with 8 karts: 18.1 -> ~20 fps (the scene, drawn 4 times, is now the largest part).
+- **Not measured on the console yet.**
