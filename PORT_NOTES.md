@@ -1627,14 +1627,13 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
 - **Built clean, ran in xemu** (racetrack, autopilot): 1 player 4 karts 59.8 fps, 8 karts 31.3, 4 players 8 karts
   20.5; no crashes. **Free memory is about 2 MB lower** at its lowest (4 karts 11.7 -> 9.2 MB, 8 karts 5.3-6.7 ->
   4.3 MB): watch it on the 64 MB console.
-- **Vertex arrays for the HUD's text and minimap** (PERFORMANCE.md: `glBegin`/`glEnd` about 3 microseconds a vertex
-  on a 1.6; draw anything over a few dozen vertices from arrays):
-  - `fnt.cxx` (PLIB, XODK): `puts` gathers a string's characters as quads (4 vertices, the strip's corners in its
-    winding) into one client array and draws it with one `glDrawArrays(GL_QUADS)`; a single `putch` still draws its
-    strip.
-  - `RaceGUI::drawMap`: all the kart circles as triangles (the fans' own) in one array with per-vertex colour, one
-    `glDrawArrays(GL_TRIANGLES)`, in the same order.
-  - xemu, 8 karts (`--xodk-hud-profile`): map 2.0-2.5 -> 0.4-0.9 ms, icons 2.2-4.0 -> 1.2-2.1, lap 0.5 -> 0.2, timer
-    0.4 -> 0.1; the HUD 7-8 -> 3-4 ms a frame. On a 1.6 the saving should be larger (about 3 microseconds a vertex
-    not spent). Screenshots: menus, track selection, the race HUD and minimap look as before.
+- **Client arrays for the HUD's text and minimap: tried and taken back.** With each string drawn from one client array
+  (`glDrawArrays(GL_QUADS)`) and the minimap's circles from another, the HUD took 3-4 ms instead of 7-8 in xemu, but the
+  menus' text flickered: for single frames, one string's letters showed as flat squares (right places, wrong texture
+  coordinates), about 5 times in 8 s on the race setup screen (recorded at 60 frames a second with ffmpeg on xemu's
+  window). It was the same with an 8 times smaller staging ring (not its reuse), happened less on v0.1.10 (2 in 16 s),
+  and never with `glBegin`. xemu or XODK's client-array path: not known without a console; to look at again.
+- **Now:** each string is one `glBegin(GL_QUADS)` draw, each character the strip's four corners (bl, tl, tr, br, in its
+  winding): the strip's 4 vertices a character, one draw a string instead of one a character. No flicker in 16 s.
+  The minimap's circles are `glBegin` fans again.
 - **Not on the console yet.**
