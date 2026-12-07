@@ -46,6 +46,7 @@ enum WidgetTokens
 #ifdef XODK
     WTOK_NITRO,
     WTOK_SMOKE,
+    WTOK_SMOKE_DENSITY,
     WTOK_COLOUR,
 #endif
     WTOK_INCR_RES,
@@ -102,6 +103,9 @@ ConfigDisplay::ConfigDisplay()
     // left, right or A on the D-pad.
     widget_manager->addTextButtonWgt(WTOK_NITRO, 60, 7, "");
     widget_manager->addTextButtonWgt(WTOK_SMOKE, 60, 7, "");
+    // The modern smoke's density: left and right by 10 %, A up by 10 % and
+    // round to 10 %.
+    widget_manager->addTextButtonWgt(WTOK_SMOKE_DENSITY, 60, 7, "");
     showNitroStyle();
     // The screen's colour, 32 or 16 bits: left, right or A pick it; A on a
     // choice other than the one in use saves it and restarts the game, as the
@@ -169,6 +173,9 @@ void ConfigDisplay::showNitroStyle()
     widget_manager->setWgtText(WTOK_SMOKE,
         user_config->getSmokeStyle() == UserConfig::NITRO_MODERN
         ? "Smoke effect  < Modern >" : "Smoke effect  < Classic >");
+    char msg[MAX_MESSAGE_LENGTH];
+    snprintf(msg, MAX_MESSAGE_LENGTH, "Smoke density  < %d%% >", user_config->getSmokeDensity());
+    widget_manager->setWgtText(WTOK_SMOKE_DENSITY, msg);
 }
 
 //-----------------------------------------------------------------------------
@@ -207,6 +214,16 @@ void ConfigDisplay::handle(GameAction ga, int value)
         const int n = (int)m_sizes.size();
         m_curr_res = (m_curr_res + (ga == GA_CURSOR_LEFT ? n - 1 : 1)) % n;
         showResolution();
+        return;
+    }
+    if (!value && row == WTOK_SMOKE_DENSITY &&
+        (ga == GA_CURSOR_LEFT || ga == GA_CURSOR_RIGHT))
+    {
+        int density = user_config->getSmokeDensity() + (ga == GA_CURSOR_LEFT ? -10 : 10);
+        if (density < 10)  density = 10;
+        if (density > 100) density = 100;
+        user_config->setSmokeDensity(density);
+        showNitroStyle();
         return;
     }
     if (!value && row == WTOK_COLOUR &&
@@ -275,6 +292,12 @@ void ConfigDisplay::select()
         break;
 #endif
 #ifdef XODK
+    case WTOK_SMOKE_DENSITY:
+        user_config->setSmokeDensity(user_config->getSmokeDensity() >= 100 ? 10
+                                     : user_config->getSmokeDensity() + 10);
+        showNitroStyle();
+        printf("STK: smoke density %d%%\n", user_config->getSmokeDensity());
+        break;
     case WTOK_COLOUR:
         if (m_colour_choice == user_config->getColourBitsInUse())
         {

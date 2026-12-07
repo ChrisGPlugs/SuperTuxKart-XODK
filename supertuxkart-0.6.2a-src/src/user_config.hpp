@@ -120,6 +120,7 @@ private:
     int         m_engine_volume;  // the engines, a proportion of the effects volume: 0 to 10, 9 by default
     int         m_nitro_style;    // Display Settings' nitro effect: NITRO_CLASSIC or NITRO_MODERN (by default)
     int         m_smoke_style;    // and the skid smoke: NITRO_CLASSIC or NITRO_MODERN (by default)
+    int         m_smoke_density;  // the modern smoke's opacity, 10 to 100 % of its full look in tens (50 by default)
     int         m_colour_bits;    // Display Settings' screen colour: 32 (by default) or 16 (R5G6B5), from the next start
     int         m_colour_bits_in_use; // what the screen was made with (sdldrv.cpp; not saved)
 #endif
@@ -257,6 +258,8 @@ public:
     void setNitroStyle(int v)             { m_nitro_style = v;          }
     int  getSmokeStyle() const            { return m_smoke_style;       }
     void setSmokeStyle(int v)             { m_smoke_style = v;          }
+    int  getSmokeDensity() const          { return m_smoke_density;     }
+    void setSmokeDensity(int v)           { m_smoke_density = v;        }
     int  getColourBits() const            { return m_colour_bits;       }
     void setColourBits(int v)             { m_colour_bits = v;          }
     int  getColourBitsInUse() const       { return m_colour_bits_in_use; }

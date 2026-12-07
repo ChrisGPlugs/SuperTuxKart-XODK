@@ -1666,3 +1666,10 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   counting any time the GPU waited for the CPU; Y is how long after the CPU sent the last draw the GPU finished it (a
   `GL_TIMESTAMP` query against the GPU clock read then): near 0 the CPU bounds the frame, large the GPU does. xemu's
   timer queries give 0 (XODK says so in the log): console only.
+
+## Smoke density (2026-12-07)
+- **Display Settings, "Smoke density < 50% >"** (`user_config` `smoke-density`, 10 to 100 in tens, 50 by default): the
+  modern skid smoke's opacity. Each particle peaked at 0.2 alpha; overlapping, they made a thick cloud (the user).
+  `Smoke::particle_update` now takes that peak times the density: 100 % is the earlier look, 50 % the new default.
+  Left and right change it by 10, A goes up by 10 and round; it applies at once (read every frame). The classic smoke
+  is unchanged. Looks only.

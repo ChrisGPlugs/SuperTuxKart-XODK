@@ -190,7 +190,9 @@ void Smoke::particle_update(float delta, int,
         if (t < 0) t = 0;
         if (t > 1) t = 1;
         const float alpha = t < 0.1f ? t / 0.1f : (1.0f - t) / 0.9f;
-        particle->m_col[3] = 0.2f * alpha;
+        // Display Settings' smoke density: 100 % is a peak of 0.2, where
+        // overlapping particles make a thick cloud.
+        particle->m_col[3] = 0.2f * alpha * user_config->getSmokeDensity() * 0.01f;
         const float grey = 0.75f + 0.2f * t;
         particle->m_col[0] = particle->m_col[1] = particle->m_col[2] = grey;
         particle->m_size  += delta * 0.8f;
