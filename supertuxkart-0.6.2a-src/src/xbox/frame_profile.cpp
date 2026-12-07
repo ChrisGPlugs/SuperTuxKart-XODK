@@ -5,6 +5,9 @@
 #include <xodk/graphics/gpu.hpp>
 #include <plib/ssg.h>
 
+#include <GL/gl.h>
+#include <GL/glext.h>
+
 #include <cstdio>
 #include <cstring>
 
@@ -244,6 +247,102 @@ void otherFrame()
     g_sound_loads = g_sound_load_cycles = 0;
 }   // otherFrame
 
+namespace
+{
+    /** GPU time by GL queries, in a ring so that each is read a few frames after it was made (never waiting):
+     *  - elapsed: GL_TIME_ELAPSED from the previous swap to this frame's end of drawing. It counts any time the GPU
+     *    waited for the CPU's next draws too, so alone it says little when the CPU is the slower one.
+     *  - lag: how long after the CPU had sent the frame's last draw the GPU finished it (a GL_TIMESTAMP query against
+     *    the GPU's clock read when it was made). Near 0: the GPU keeps up (the CPU bounds the frame); large: the GPU
+     *    bounds it. */
+    const int GPU_SLOTS = 4;
+    struct GpuSlot { GLuint elapsed, done; GLint64 sent; bool pending; };
+    GpuSlot  g_gpu[GPU_SLOTS];
+    int      g_gpu_slot     = 0;
+    bool     g_gpu_ready    = false;    // queries made
+    bool     g_gpu_timing   = false;    // a GL_TIME_ELAPSED query is open
+    /** Sums of finished frames, for the second's line and the race's. */
+    struct GpuSums
+    {
+        double elapsed_ms, lag_ms, worst_lag_ms;
+        uint64_t frames;
+        void clear() { elapsed_ms = lag_ms = worst_lag_ms = 0.0; frames = 0; }
+        void add(double elapsed, double lag)
+        {
+            elapsed_ms += elapsed; lag_ms += lag; frames++;
+            if (lag > worst_lag_ms) worst_lag_ms = lag;
+        }
+    };
+    GpuSums  g_gpu_second, g_gpu_race;
+
+    /** Reads the slots whose answers have come. */
+    void collectGpu()
+    {
+        for (int i = 0; i < GPU_SLOTS; i++)
+        {
+            GpuSlot &slot = g_gpu[i];
+            if (!slot.pending) continue;
+            GLuint available = 0;
+            glGetQueryObjectuiv(slot.done, GL_QUERY_RESULT_AVAILABLE, &available);
+            if (!available) continue;
+            glGetQueryObjectuiv(slot.elapsed, GL_QUERY_RESULT_AVAILABLE, &available);
+            if (!available) continue;
+            GLuint64 elapsed = 0, done = 0;
+            glGetQueryObjectui64v(slot.elapsed, GL_QUERY_RESULT, &elapsed);
+            glGetQueryObjectui64v(slot.done, GL_QUERY_RESULT, &done);
+            slot.pending = false;
+            const double lag = done > (GLuint64)slot.sent ? (double)(done - (GLuint64)slot.sent) / 1e6 : 0.0;
+            if (g_race_on)
+            {
+                g_gpu_second.add(elapsed / 1e6, lag);
+                g_gpu_race.add(elapsed / 1e6, lag);
+            }
+        }
+    }
+
+    /** "; gpu 12.3 ms a frame, done 0.4 ms after the CPU (most 2.1)", or nothing without answers. */
+    void describeGpu(const GpuSums &sums, char *out, size_t size)
+    {
+        out[0] = 0;
+        if (sums.frames == 0) return;
+        snprintf(out, size, "; gpu %.1f ms a frame, done %.1f ms after the CPU (most %.1f)",
+                 sums.elapsed_ms / sums.frames, sums.lag_ms / sums.frames, sums.worst_lag_ms);
+    }
+}
+
+void gpuFrameEnd()
+{
+    if (!g_gpu_timing) return;
+    GpuSlot &slot = g_gpu[g_gpu_slot];
+    glEndQuery(GL_TIME_ELAPSED);
+    glQueryCounter(slot.done, GL_TIMESTAMP);
+    glGetInteger64v(GL_TIMESTAMP, &slot.sent);
+    slot.pending = true;
+    g_gpu_timing = false;
+    g_gpu_slot = (g_gpu_slot + 1) % GPU_SLOTS;
+    collectGpu();
+}   // gpuFrameEnd
+
+void gpuFrameBegin()
+{
+    if (!g_gpu_ready)
+    {
+        g_gpu_ready = true;
+        for (int i = 0; i < GPU_SLOTS; i++)
+        {
+            glGenQueries(1, &g_gpu[i].elapsed);
+            glGenQueries(1, &g_gpu[i].done);
+            g_gpu[i].pending = false;
+        }
+        g_gpu_second.clear();
+        g_gpu_race.clear();
+    }
+    // A slot still waiting for its answer is skipped this frame rather than waited for.
+    if (g_gpu[g_gpu_slot].pending) return;
+    glBeginQuery(GL_TIME_ELAPSED, g_gpu[g_gpu_slot].elapsed);
+    g_gpu_timing = true;
+}   // gpuFrameBegin
+
 void printSecond()
 {
     g_slow_reports = 0;
@@ -251,9 +350,12 @@ void printSecond()
     char parts[640], draws[128];
     describe(g_second, parts, sizeof(parts));
     describeDraws(g_second, draws, sizeof(draws));
-    printf("STK: frame parts: %s ms; push buffer %.0f KB a frame; %s\n", parts,
-           g_second.words * 4 / 1024.0 / g_second.frames, draws);
+    char gpu[96];
+    describeGpu(g_gpu_second, gpu, sizeof(gpu));
+    printf("STK: frame parts: %s ms; push buffer %.0f KB a frame; %s%s\n", parts,
+           g_second.words * 4 / 1024.0 / g_second.frames, draws, gpu);
     g_second.clear();
+    g_gpu_second.clear();
 }   // printSecond
 
 void printRace()
@@ -270,8 +372,11 @@ void printRace()
         if (g_slow_by_part[ORDER[i]])
             used += snprintf(slow + used, sizeof(slow) - used, "%s%s %u", used ? ", " : "", NAMES[ORDER[i]],
                              (unsigned)g_slow_by_part[ORDER[i]]);
-    printf("STK: race parts: %s ms a frame; push buffer %.0f KB a frame; %s; frames over 33 ms by largest part: %s\n",
-           parts, g_race.words * 4 / 1024.0 / g_race.frames, draws, g_slow_frames ? slow : "none");
+    char gpu[96];
+    describeGpu(g_gpu_race, gpu, sizeof(gpu));
+    printf("STK: race parts: %s ms a frame; push buffer %.0f KB a frame; %s; frames over 33 ms by largest part: %s%s\n",
+           parts, g_race.words * 4 / 1024.0 / g_race.frames, draws, g_slow_frames ? slow : "none", gpu);
+    g_gpu_race.clear();
 }   // printRace
 
 }   // namespace XboxProfile

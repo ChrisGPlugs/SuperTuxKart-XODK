@@ -231,9 +231,15 @@ void MainLoop::run()
         sound_manager->update(dt);
         XODK_PROFILE_LAP(SOUND);
 
+#ifdef XODK
+        XboxProfile::gpuFrameEnd();
+#endif
         glFlush();
         SDL_GL_SwapBuffers();
         XODK_PROFILE_LAP(SWAP);
+#ifdef XODK
+        XboxProfile::gpuFrameBegin();
+#endif
         XODK_FRAME_SHOWN(!race_manager->raceIsActive() && menu_manager->isMainMenuActive(),
                          race_manager->raceIsActive());
     }  // while !m_exit

@@ -77,6 +77,10 @@ namespace XboxProfile
     void raceFrame(float frame_ms);
     /** A frame outside a counted race: its laps are dropped. */
     void otherFrame();
+    /** The GPU's time (GL timer queries, read a few frames later; a console only: xemu's are 0). gpuFrameEnd before the
+     *  frame's flush and swap, gpuFrameBegin after them. */
+    void gpuFrameEnd();
+    void gpuFrameBegin();
     /** The per-second line, from the frames since the last one. */
     void printSecond();
     /** The race's line, with its summary. */
