@@ -385,6 +385,13 @@ void RaceGUI::drawMap ()
         glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT);
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        // All circles as triangles in one vertex array, one draw: glBegin/glEnd
+        // costs about 3 microseconds a vertex on the NV2A (XODK's
+        // PERFORMANCE.md). The triangles keep the circles' order, and each fan's
+        // triangles are its own, so the same pixels are drawn.
+        static const int MAX_VERTICES = 8 * 3 * SEGMENTS * 3;   // 8 karts, 3 layers
+        static float positions[MAX_VERTICES * 2], colours[MAX_VERTICES * 4];
+        int count = 0;
         for (int pass = 0; pass < 2; pass++)   // the AI's karts, then the players'
         {
             for (unsigned int i = 0; i < race_manager->getNumKarts(); i++)
@@ -400,18 +407,43 @@ void RaceGUI::drawMap ()
                 const float *r = pass ? player_r : ai_r;
                 for (int layer = 0; layer < 3; layer++)
                 {
-                    if (r[layer] <= 0.0f) continue;
-                    if (layer == 0)      glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-                    else if (layer == 1) glColor4f(0.0f, 0.0f, 0.0f, 0.85f);
-                    else                 glColor3fv(kart->getColor().toFloat());
-                    glBegin(GL_TRIANGLE_FAN);
-                    glVertex2f(cx, cy);
-                    for (int s = 0; s <= SEGMENTS; s++)
-                        glVertex2f(cx + cs[s] * r[layer], cy + sn[s] * r[layer]);
-                    glEnd();
+                    if (r[layer] <= 0.0f || count + SEGMENTS * 3 > MAX_VERTICES) continue;
+                    float colour[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+                    if (layer == 1)
+                    {
+                        colour[0] = colour[1] = colour[2] = 0.0f;
+                        colour[3] = 0.85f;
+                    }
+                    else if (layer == 2)
+                    {
+                        const float *c = kart->getColor().toFloat();
+                        colour[0] = c[0]; colour[1] = c[1]; colour[2] = c[2];
+                    }
+                    // The fan's triangles: centre, rim s, rim s+1.
+                    for (int s = 0; s < SEGMENTS; s++)
+                    {
+                        const float x[3] = {cx, cx + cs[s] * r[layer], cx + cs[s+1] * r[layer]};
+                        const float y[3] = {cy, cy + sn[s] * r[layer], cy + sn[s+1] * r[layer]};
+                        for (int v = 0; v < 3; v++, count++)
+                        {
+                            positions[count * 2] = x[v];
+                            positions[count * 2 + 1] = y[v];
+                            memcpy(colours + count * 4, colour, sizeof(colour));
+                        }
+                    }
                 }
             }
         }
+        glEnableClientState(GL_VERTEX_ARRAY);
+        glEnableClientState(GL_COLOR_ARRAY);
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        glDisableClientState(GL_NORMAL_ARRAY);
+        glVertexPointer(2, GL_FLOAT, 0, positions);
+        glColorPointer(4, GL_FLOAT, 0, colours);
+        glDrawArrays(GL_TRIANGLES, 0, count);
+        glDisableClientState(GL_COLOR_ARRAY);
+        glDisableClientState(GL_VERTEX_ARRAY);
+        glColor4f(1.0f, 1.0f, 1.0f, 1.0f);   // the current colour is undefined after a colour array
         glPopAttrib();
         glEnable(GL_TEXTURE_2D);
         return;
