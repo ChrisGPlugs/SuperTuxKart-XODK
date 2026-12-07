@@ -53,6 +53,25 @@ Nitro::Nitro(Kart* kart)
     m_nitro_fire -> setShininess      (  0 ) ;
     m_nitro_fire->ref();
 
+#ifdef XODK
+    // The nitro fade (Display Settings): lit, with its colour as the emission
+    // (m_nitro_fire), OpenGL takes the alpha from the material's diffuse (1),
+    // not the particles' colour, so they never fade (upstream's look). Unlit,
+    // the colour is the same and each particle's alpha counts: upstream's
+    // fade out (classic) or the modern flame's.
+    m_nitro_unlit = new ssgSimpleState ();
+    m_nitro_unlit->setTexture(m_nitro_fire->getTexture());
+    m_nitro_unlit -> setTranslucent    () ;
+    m_nitro_unlit -> enable            ( GL_TEXTURE_2D ) ;
+    m_nitro_unlit -> setShadeModel     ( GL_SMOOTH ) ;
+    m_nitro_unlit -> disable           ( GL_CULL_FACE ) ;
+    m_nitro_unlit -> enable            ( GL_BLEND ) ;
+    m_nitro_unlit -> disable           ( GL_ALPHA_TEST ) ;
+    m_nitro_unlit -> disable           ( GL_LIGHTING ) ;
+    m_nitro_unlit -> disable           ( GL_COLOR_MATERIAL ) ;
+    m_nitro_unlit->ref();
+#endif
+
     setState(m_nitro_fire);
 
 }   // KartParticleSystem
@@ -61,6 +80,9 @@ Nitro::Nitro(Kart* kart)
 Nitro::~Nitro()
 {
     ssgDeRefDelete(m_nitro_fire);
+#ifdef XODK
+    ssgDeRefDelete(m_nitro_unlit);
+#endif
 }   // ~Nitro
 
 //-----------------------------------------------------------------------------
@@ -68,6 +90,7 @@ void Nitro::update(float t)
 {
 #ifdef XODK
     setAdditive(user_config->getNitroStyle() == UserConfig::NITRO_MODERN);
+    setState(user_config->getNitroFade() ? m_nitro_unlit : m_nitro_fire);
 #endif
     ParticleSystem::update(t);
 }   // update

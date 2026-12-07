@@ -45,6 +45,7 @@ enum WidgetTokens
     WTOK_NEXT_BACKGROUND,
 #ifdef XODK
     WTOK_NITRO,
+    WTOK_NITRO_FADE,
     WTOK_SMOKE,
     WTOK_SMOKE_DENSITY,
     WTOK_COLOUR,
@@ -102,6 +103,8 @@ ConfigDisplay::ConfigDisplay()
     // The nitro effect: classic (upstream's) or modern (PORT_NOTES.md):
     // left, right or A on the D-pad.
     widget_manager->addTextButtonWgt(WTOK_NITRO, 60, 7, "");
+    // The nitro's particles fade out (on) or not (off, upstream's look).
+    widget_manager->addTextButtonWgt(WTOK_NITRO_FADE, 60, 7, "");
     widget_manager->addTextButtonWgt(WTOK_SMOKE, 60, 7, "");
     // The modern smoke's density: left and right by 10 %, A up by 10 % and
     // round to 10 %.
@@ -173,6 +176,8 @@ void ConfigDisplay::showNitroStyle()
     widget_manager->setWgtText(WTOK_SMOKE,
         user_config->getSmokeStyle() == UserConfig::NITRO_MODERN
         ? "Smoke effect  < Modern >" : "Smoke effect  < Classic >");
+    widget_manager->setWgtText(WTOK_NITRO_FADE,
+        user_config->getNitroFade() ? "Nitro fade  < On >" : "Nitro fade  < Off >");
     char msg[MAX_MESSAGE_LENGTH];
     snprintf(msg, MAX_MESSAGE_LENGTH, "Smoke density  < %d%% >", user_config->getSmokeDensity());
     widget_manager->setWgtText(WTOK_SMOKE_DENSITY, msg);
@@ -233,7 +238,7 @@ void ConfigDisplay::handle(GameAction ga, int value)
         showColour();
         return;
     }
-    if (!value && (row == WTOK_NITRO || row == WTOK_SMOKE) &&
+    if (!value && (row == WTOK_NITRO || row == WTOK_NITRO_FADE || row == WTOK_SMOKE) &&
         (ga == GA_CURSOR_LEFT || ga == GA_CURSOR_RIGHT))
     {
         select();   // two choices: either way switches
@@ -292,6 +297,11 @@ void ConfigDisplay::select()
         break;
 #endif
 #ifdef XODK
+    case WTOK_NITRO_FADE:
+        user_config->setNitroFade(!user_config->getNitroFade());
+        showNitroStyle();
+        printf("STK: nitro fade %s\n", user_config->getNitroFade() ? "on" : "off");
+        break;
     case WTOK_SMOKE_DENSITY:
         user_config->setSmokeDensity(user_config->getSmokeDensity() >= 100 ? 10
                                      : user_config->getSmokeDensity() + 10);

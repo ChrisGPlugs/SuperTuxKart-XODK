@@ -107,6 +107,7 @@ void UserConfig::setDefaults()
     m_engine_volume     = 9;
     m_nitro_style       = NITRO_MODERN;
     m_smoke_style       = NITRO_MODERN;
+    m_nitro_fade        = 0;
     m_smoke_density     = 50;
     m_colour_bits       = 32;
     m_colour_bits_in_use = 32;
@@ -553,6 +554,9 @@ void UserConfig::loadConfig(const std::string& filename)
         if (m_nitro_style != NITRO_CLASSIC) m_nitro_style = NITRO_MODERN;
         lisp->get("smoke-style",      m_smoke_style);
         if (m_smoke_style != NITRO_CLASSIC) m_smoke_style = NITRO_MODERN;
+        // The nitro fade (Display Settings): 0 off, 1 on.
+        lisp->get("nitro-fade",       m_nitro_fade);
+        if (m_nitro_fade != 1) m_nitro_fade = 0;
         // The modern smoke's density (Display Settings): 10 to 100 %, in tens.
         lisp->get("smoke-density",    m_smoke_density);
         m_smoke_density = (m_smoke_density + 5) / 10 * 10;
@@ -912,6 +916,8 @@ void UserConfig::saveConfig(const std::string& filename)
         writer->write("nitro-style\t", m_nitro_style);
         writer->writeComment("skid smoke: 0 classic, 1 modern (trails, rises, grows and fades in and out)");
         writer->write("smoke-style\t", m_smoke_style);
+        writer->writeComment("nitro fade: 0 off (as upstream drew it), 1 the particles fade out");
+        writer->write("nitro-fade\t", m_nitro_fade);
         writer->writeComment("modern skid smoke's density: 10 to 100 (% of its full opacity)");
         writer->write("smoke-density\t", m_smoke_density);
         writer->writeComment("screen colour: 32 or 16 bits (R5G6B5: less memory, dithered), from the next start");

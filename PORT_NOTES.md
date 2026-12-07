@@ -1676,6 +1676,11 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   the density were all lost. The modern smoke now has its own unlit state (`Smoke::m_modern_state`): the same colour
   (the material's other terms are black) and the particle's alpha. 100 % is about the old opaque look (now fading in
   and out), 50 % half. Screenshots (`--xodk-particles-on`, racetrack): solid white puffs before, a faint wisp at 50 %.
-- **Not changed: the nitro** has the same lit state (`nitro.cpp`), so its alpha fade is lost too, in both styles
-  (upstream's classic nitro as well). Changing it changes how nitro looks: the user's call.
+- **The nitro** has the same lit state (`nitro.cpp`), so its alpha fade is lost too, in both styles (upstream's
+  classic nitro as well). **Display Settings, "Nitro fade < Off / On >"** (`user_config` `nitro-fade`, off by
+  default: the look as before): on, the nitro is drawn with its own unlit state (`Nitro::m_nitro_unlit`), so its
+  particles fade: the modern flame from 0.65 to nothing over its life, the classic one as upstream wrote it (gone at
+  half its life). Applies at once; `--xodk-nitro-fade` turns it on in test builds. Screenshots (racetrack, modern):
+  solid bright-blue blobs off, a blue jet thinning behind the kart on.
+- The user expects to remove the nitro fade and smoke density settings once the best values are chosen.
 - The classic smoke keeps upstream's lit state. Looks only.

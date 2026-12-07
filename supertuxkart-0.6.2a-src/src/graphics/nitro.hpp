@@ -33,6 +33,9 @@ private:
     Kart           *m_kart;
     /** The texture to use. */
     ssgSimpleState *m_nitro_fire;
+#ifdef XODK
+    ssgSimpleState *m_nitro_unlit;   // the same, unlit: for the nitro fade setting
+#endif
 
 public:
                  Nitro          (Kart* kart);
