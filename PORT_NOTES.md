@@ -1669,7 +1669,13 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
 
 ## Smoke density (2026-12-07)
 - **Display Settings, "Smoke density < 50% >"** (`user_config` `smoke-density`, 10 to 100 in tens, 50 by default): the
-  modern skid smoke's opacity. Each particle peaked at 0.2 alpha; overlapping, they made a thick cloud (the user).
-  `Smoke::particle_update` now takes that peak times the density: 100 % is the earlier look, 50 % the new default.
-  Left and right change it by 10, A goes up by 10 and round; it applies at once (read every frame). The classic smoke
-  is unchanged. Looks only.
+  modern skid smoke's peak opacity. Left and right change it by 10, A goes up by 10 and round; it applies at once.
+- **Why the smoke was so thick** (the setting first did nothing, the user): the smoke's state was lit with its colour
+  as the emission (`setColourMaterial(GL_EMISSION)`). Lit, OpenGL takes a vertex's alpha from the material's diffuse
+  (1), not from its colour, so every particle was drawn opaque: the modern smoke's 0.2 peak, its fade in and out and
+  the density were all lost. The modern smoke now has its own unlit state (`Smoke::m_modern_state`): the same colour
+  (the material's other terms are black) and the particle's alpha. 100 % is about the old opaque look (now fading in
+  and out), 50 % half. Screenshots (`--xodk-particles-on`, racetrack): solid white puffs before, a faint wisp at 50 %.
+- **Not changed: the nitro** has the same lit state (`nitro.cpp`), so its alpha fade is lost too, in both styles
+  (upstream's classic nitro as well). Changing it changes how nitro looks: the user's call.
+- The classic smoke keeps upstream's lit state. Looks only.
