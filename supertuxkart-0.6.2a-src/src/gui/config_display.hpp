@@ -40,6 +40,8 @@ private:
 #ifdef XODK
     void showNitroStyle();
     void showResolution();
+    void showColour();
+    int  m_colour_choice;   // the colour row's 32 or 16 bits (applied by restarting the game)
 #endif
     std::vector< std::pair<int,int> > m_sizes;
     int m_curr_res;

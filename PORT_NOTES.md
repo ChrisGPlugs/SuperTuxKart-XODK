@@ -1649,3 +1649,20 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   `make clean` keeps it); another PC counts on its own, the commit still names the code.
 - Shown at the main menu's bottom right (`MainMenu::update`, white with the menus' shadow, size 20) and printed at boot
   (`STK: build ...` in the serial log), so measurement logs and photos of the screen name their build.
+
+## 16-bit colour option and GPU time (2026-12-07)
+- **Display Settings, "Colour < 32-bit / 16-bit >"** (`user_config` `colour-bits`, 32 by default). 16-bit asks XODK for
+  R5G6B5 colour (`sdldrv.cpp`, before the screen is first made); depth stays 24-bit with stencil, which the menus'
+  boxes use (XODK allows 16-bit colour with Z24S8). Nothing in STK or PLIB blends with destination alpha, the one thing
+  R5G6B5 lacks. The context and its textures are made once, so picking the other colour shows "A: restart"; A saves
+  the setting and starts the game again from its own image (`xodk::title::GetImagePath`, `LaunchTitle`). The log
+  says `STK: screen colour N-bit` at start.
+- **xemu:** the restart works and the menus and a race look right; the main menu had 1.8 MB more free memory in 16-bit
+  (32.9 against 31.1-31.2 MB), the three 640x480 colour buffers at half size (5.3 MB at 720p). The GPU dithers
+  R5G6B5; whether smoke, skid marks and other faint blends band on a TV needs the console.
+- **GPU time** (`XboxProfile::gpuFrameEnd` before the flush and swap, `gpuFrameBegin` after): GL timer queries in a
+  ring of 4, read when their answers have come (never waiting). Appended to the `frame parts` and `race parts` lines:
+  `gpu X ms a frame, done Y ms after the CPU (most Z)`. X is `GL_TIME_ELAPSED` from swap to the frame's last draw,
+  counting any time the GPU waited for the CPU; Y is how long after the CPU sent the last draw the GPU finished it (a
+  `GL_TIMESTAMP` query against the GPU clock read then): near 0 the CPU bounds the frame, large the GPU does. xemu's
+  timer queries give 0 (XODK says so in the log): console only.

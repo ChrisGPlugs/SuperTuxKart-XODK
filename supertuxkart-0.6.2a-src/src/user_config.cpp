@@ -107,6 +107,8 @@ void UserConfig::setDefaults()
     m_engine_volume     = 9;
     m_nitro_style       = NITRO_MODERN;
     m_smoke_style       = NITRO_MODERN;
+    m_colour_bits       = 32;
+    m_colour_bits_in_use = 32;
 #endif
     m_music             = UC_ENABLE;
     m_graphical_effects = true;
@@ -550,6 +552,9 @@ void UserConfig::loadConfig(const std::string& filename)
         if (m_nitro_style != NITRO_CLASSIC) m_nitro_style = NITRO_MODERN;
         lisp->get("smoke-style",      m_smoke_style);
         if (m_smoke_style != NITRO_CLASSIC) m_smoke_style = NITRO_MODERN;
+        // The screen's colour (Display Settings): 32 or 16 bits.
+        lisp->get("colour-bits",      m_colour_bits);
+        if (m_colour_bits != 16) m_colour_bits = 32;
 #endif
         lisp->get("graphical-effects",m_graphical_effects);
         lisp->get("displayFPS",       m_display_fps);
@@ -901,6 +906,8 @@ void UserConfig::saveConfig(const std::string& filename)
         writer->write("nitro-style\t", m_nitro_style);
         writer->writeComment("skid smoke: 0 classic, 1 modern (trails, rises, grows and fades in and out)");
         writer->write("smoke-style\t", m_smoke_style);
+        writer->writeComment("screen colour: 32 or 16 bits (R5G6B5: less memory, dithered), from the next start");
+        writer->write("colour-bits\t", m_colour_bits);
 #endif
         writer->write("music\t", !(m_music==UC_DISABLE));
         writer->write("graphical-effects\t", m_graphical_effects);

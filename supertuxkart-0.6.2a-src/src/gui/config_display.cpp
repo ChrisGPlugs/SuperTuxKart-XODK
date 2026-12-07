@@ -32,6 +32,8 @@
 #include "utils/translation.hpp"
 #ifdef XODK
 #  include "xbox/xbox_platform.hpp"
+#  include <cstdio>
+#  include <xodk/title/title.hpp>
 #endif
 
 
@@ -44,6 +46,7 @@ enum WidgetTokens
 #ifdef XODK
     WTOK_NITRO,
     WTOK_SMOKE,
+    WTOK_COLOUR,
 #endif
     WTOK_INCR_RES,
     WTOK_DECR_RES,
@@ -100,6 +103,12 @@ ConfigDisplay::ConfigDisplay()
     widget_manager->addTextButtonWgt(WTOK_NITRO, 60, 7, "");
     widget_manager->addTextButtonWgt(WTOK_SMOKE, 60, 7, "");
     showNitroStyle();
+    // The screen's colour, 32 or 16 bits: left, right or A pick it; A on a
+    // choice other than the one in use saves it and restarts the game, as the
+    // screen is made once (sdldrv.cpp).
+    widget_manager->addTextButtonWgt(WTOK_COLOUR, 60, 7, "");
+    m_colour_choice = user_config->getColourBitsInUse();
+    showColour();
 #endif
     widget_manager->addEmptyWgt( WidgetManager::WGT_NONE, 60, 2 );
 
@@ -163,6 +172,17 @@ void ConfigDisplay::showNitroStyle()
 }
 
 //-----------------------------------------------------------------------------
+/** The colour row: "Colour  < 16-bit >", with "A: restart" when it is
+ *  not the colour in use. */
+void ConfigDisplay::showColour()
+{
+    const bool now = m_colour_choice == user_config->getColourBitsInUse();
+    widget_manager->setWgtText(WTOK_COLOUR,
+        m_colour_choice == 16 ? (now ? "Colour  < 16-bit >" : "Colour  < 16-bit >  A: restart")
+                              : (now ? "Colour  < 32-bit >" : "Colour  < 32-bit >  A: restart"));
+}
+
+//-----------------------------------------------------------------------------
 /** The size row ("< 720x480 >", "(now)" when it is the size in use) and the
  *  Apply button ("Apply 720x480" when another size is picked). */
 void ConfigDisplay::showResolution()
@@ -187,6 +207,13 @@ void ConfigDisplay::handle(GameAction ga, int value)
         const int n = (int)m_sizes.size();
         m_curr_res = (m_curr_res + (ga == GA_CURSOR_LEFT ? n - 1 : 1)) % n;
         showResolution();
+        return;
+    }
+    if (!value && row == WTOK_COLOUR &&
+        (ga == GA_CURSOR_LEFT || ga == GA_CURSOR_RIGHT))
+    {
+        m_colour_choice = m_colour_choice == 16 ? 32 : 16;
+        showColour();
         return;
     }
     if (!value && (row == WTOK_NITRO || row == WTOK_SMOKE) &&
@@ -245,6 +272,26 @@ void ConfigDisplay::select()
         showNitroStyle();
         printf("STK: smoke effect %s\n", user_config->getSmokeStyle() == UserConfig::NITRO_MODERN
                ? "modern" : "classic");
+        break;
+#endif
+#ifdef XODK
+    case WTOK_COLOUR:
+        if (m_colour_choice == user_config->getColourBitsInUse())
+        {
+            m_colour_choice = m_colour_choice == 16 ? 32 : 16;
+            showColour();
+            break;
+        }
+        {
+            // Saved, then the game starts again from its own image with the new screen.
+            user_config->setColourBits(m_colour_choice);
+            user_config->saveConfig();
+            printf("STK: screen colour %d-bit from the next start: restarting\n", m_colour_choice);
+            char path[260];
+            if (xodk::title::GetImagePath(path, sizeof(path)) && xodk::title::LaunchTitle(path, nullptr))
+                break;
+            printf("STK: the restart failed; the colour applies from the next start\n");
+        }
         break;
 #endif
     case WTOK_NEXT_BACKGROUND:
