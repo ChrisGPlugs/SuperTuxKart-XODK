@@ -1684,3 +1684,17 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   solid bright-blue blobs off, a blue jet thinning behind the kart on.
 - The user expects to remove the nitro fade and smoke density settings once the best values are chosen.
 - The classic smoke keeps upstream's lit state. Looks only.
+
+## XODK v0.1.13 and OXOS v0.6.9 test kernels (2026-12-09)
+- **Moved from v0.1.12** (`sdk/current` -> `xodk_v0.1.13_linux_x86_64`; v0.1.12 kept beside it). No code changes; a
+  clean build, no errors. For this port: debug output lines over 255 characters were cut (our `frame parts` lines
+  are about 470: console logs before this may have lost their ends), the virtual controller (`xodk pad`) and `xodk log`
+  / `xodk status` (with OXOS v0.6.9 on the console: console tests without anyone at it), and DDS textures made at build
+  time (`XODK_TEXTURES`, `image::LoadDDS`: the console now compresses every texture with stb_dxt as it loads; a
+  bigger change to PLIB's loading, not done).
+- **The xemu test kernels** (OXOS `build/kernel/release` and `trace_basic`) rebuilt from OXOS v0.6.9 (61638e3). Its
+  serial kernels no longer dump threads while a title sleeps until each frame, which cost the measured runs frames:
+  compare runs within one kernel only.
+- **xemu, racetrack, autopilot** (v0.1.13, OXOS v0.6.9 kernels): 1 player 4 karts 59.7 fps (lowest free 9.8 MB),
+  8 karts 38.2 (10%: 26.0; 4.1 MB), 4 players 8 karts 24.0 (7.5 MB); no crashes. Race-setup screen recorded 16 s at
+  60 frames a second: no flicker. Menus, track selection, Display Settings and the race HUD look as before.
