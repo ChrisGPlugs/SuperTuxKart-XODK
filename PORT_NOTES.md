@@ -1698,3 +1698,16 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
 - **xemu, racetrack, autopilot** (v0.1.13, OXOS v0.6.9 kernels): 1 player 4 karts 59.7 fps (lowest free 9.8 MB),
   8 karts 38.2 (10%: 26.0; 4.1 MB), 4 players 8 karts 24.0 (7.5 MB); no crashes. Race-setup screen recorded 16 s at
   60 frames a second: no flicker. Menus, track selection, Display Settings and the race HUD look as before.
+
+## First unattended console runs (2026-12-09, the user's 1.6, OXOS 0.6.10-BETA)
+- Test XBEs with built-in arguments, uploaded beside `default.xbe` (same data), started with `xodk console launch`,
+  their log read over the network with `xodk log` (no serial cable), a screenshot with `xodk screenshot`.
+- **Racetrack, 8 karts, 1 player, autopilot** (build 261209.003): 58.2 fps average over 120 s (10%: 53.3, lowest
+  43.9; the user saw 23 fps before the Phase 5 work). Logic 6.5 ms, scene 5.4, HUD 3.0, swap 2.2; GPU 15.1 ms a frame
+  but done 0.04 ms after the CPU on average: the GPU keeps up. **Lowest free memory 2.0 MB** (9.4 MB at race start).
+- **Racetrack, 8 karts, 4 players** (build 261209.004): 35.3 fps average over 229 s (10%: 27.6, lowest 20.8). Scene
+  16.7 ms (297 draws a frame: each view sends the scene again), logic 7.4, HUD 4.6; GPU 29 ms a frame but done 0.11 ms
+  after the CPU on average (13 ms at most): the CPU sending the scene four times bounds it, not the GPU. Lowest free
+  6.2 MB. No crashes or GL errors in either.
+- 4-player screenshot: the bottom-left map shows now; the bottom-left player's lap number does not (under the map?),
+  and player 1's finish-time list overlaps its lap text at the race's end. Parked split-screen items, not changed.
