@@ -1724,3 +1724,13 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   (the user watched `stk_arraytest.xbe`'s race-setup screen on the TV): the flicker is xemu's. Console, 8 karts,
   16-bit, racetrack: **HUD 3.18 -> 2.35 ms a frame** (logic 7.2 ms in both races). In xemu the race HUD's text may
   show flat squares for a frame now and then; the menus do not.
+
+## Nitro sound (the user, 2026-12-09)
+- 0.6.2a has no nitro sound. Added modern STK's `nitro.ogg` (stk-assets/sfx; **CC0**: Nic3_one 2012 on freesound.org,
+  edited by Auria 2015), converted to `data/sfx/nitro.wav`, 22050 Hz mono (312 KB; the mixer keeps effects as stored,
+  so the rate sets the memory; one copy shared by all karts, loaded at race start). Credited in `data/sfx/License.txt`.
+- Played as modern STK does (`Kart::handleNitro`, under XODK): each kart's own positional sound (`sfx.config`: volume
+  1.0, roll-off 0.15, as modern STK), started while the boost applies, stopped when nitro is let go or the energy runs
+  out; a sound that ends while the boost goes on starts again. The boost itself is unchanged.
+- xemu, racetrack, 8 karts (`--xodk-log-actions` logs each start): 212 starts across 7 AI karts in 468 s, no errors,
+  37 fps (as before), 10.2 MB free at race start. To be heard on a console.

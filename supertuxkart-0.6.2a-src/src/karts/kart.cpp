@@ -111,6 +111,9 @@ Kart::Kart (const std::string& kart_name, int position,
     m_crash_sound  = sfx_manager->newSFX(  SFXManager::SOUND_CRASH            );
     m_skid_sound   = sfx_manager->newSFX(  SFXManager::SOUND_SKID             );
     m_goo_sound    = sfx_manager->newSFX(  SFXManager::SOUND_GOO              );
+#ifdef XODK
+    m_nitro_sound  = sfx_manager->newSFX(  SFXManager::SOUND_NITRO            );
+#endif
     
     if(!m_engine_sound)
     {
@@ -249,6 +252,9 @@ Kart::~Kart()
     sfx_manager->deleteSFX(m_crash_sound  );
     sfx_manager->deleteSFX(m_skid_sound   );
     sfx_manager->deleteSFX(m_goo_sound    );
+#ifdef XODK
+    sfx_manager->deleteSFX(m_nitro_sound  );
+#endif
     
     if(m_smoke_system) ssgDeRefDelete(m_smoke_system);
     if(m_nitro)        ssgDeRefDelete(m_nitro);
@@ -569,6 +575,9 @@ void Kart::update(float dt)
     m_beep_sound->position   ( getXYZ() );
     m_crash_sound->position  ( getXYZ() );
     m_skid_sound->position   ( getXYZ() );
+#ifdef XODK
+    m_nitro_sound->position  ( getXYZ() );
+#endif
 
     // Check if a kart is (nearly) upside down and not moving much --> automatic rescue
     if((fabs(getHPR().getRoll())>60 && fabs(getSpeed())<3.0f) )
@@ -714,6 +723,20 @@ void Kart::draw()
  */
 float Kart::handleNitro(float dt)
 {
+#ifdef XODK
+    // The nitro sound (modern STK's): playing while the boost is applied,
+    // stopped when nitro is let go or the energy runs out. Sound only: the
+    // boost below is unchanged.
+    const bool boost = m_controls.m_nitro && m_collected_energy - dt >= 0;
+    if (boost && m_nitro_sound->getStatus() != SFXManager::SFX_PLAYING)
+    {
+        m_nitro_sound->play();
+        static const bool log = XboxPlatform::testFlag("log-actions");
+        if (log) printf("STK: nitro sound: %s\n", getIdent().c_str());
+    }
+    else if (!boost && m_nitro_sound->getStatus() == SFXManager::SFX_PLAYING)
+        m_nitro_sound->stop();
+#endif
     if(!m_controls.m_nitro) return 0.0;
     m_collected_energy -= dt;
     if(m_collected_energy<0)

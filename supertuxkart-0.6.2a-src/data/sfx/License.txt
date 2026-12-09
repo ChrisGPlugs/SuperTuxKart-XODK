@@ -57,3 +57,7 @@ Creative-Common Sampling Plus license (short version) :
     |          (but not in any way that suggests that they endorse you or your use of the work).
     |        - You may not use this work to advertise for or promote anything but the work you create from it.
     |        - For any reuse or distribution, you must make clear to others the license terms of this work.
+* nitro.wav (added by the Xbox port; not in 0.6.2a)
+    Released into the public domain (CC0)
+    by Nic3_one (2012, http://www.freesound.org/people/Nic3_one/sounds/166542/), with minor modifications
+    by Marianne "Auria" Gagnon (2015): SuperTuxKart's nitro.ogg (stk-assets/sfx), converted to 22050 Hz mono WAV.

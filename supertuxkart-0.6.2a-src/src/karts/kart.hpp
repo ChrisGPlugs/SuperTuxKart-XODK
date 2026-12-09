@@ -113,6 +113,9 @@ private:
     SFXBase      *m_crash_sound;
     SFXBase      *m_skid_sound;
     SFXBase      *m_goo_sound;
+#ifdef XODK
+    SFXBase      *m_nitro_sound;   // plays while nitro is used, as in modern STK
+#endif
     float         m_time_last_crash;
 
 protected:

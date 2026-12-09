@@ -139,6 +139,9 @@ void SFXManager::loadSfx()
     loadSingleSfx(lisp, "start",         SOUND_START          );
     loadSingleSfx(lisp, "engine_small",  SOUND_ENGINE_SMALL   );
     loadSingleSfx(lisp, "engine_large",  SOUND_ENGINE_LARGE   );
+#ifdef XODK
+    loadSingleSfx(lisp, "nitro",         SOUND_NITRO          );
+#endif
 }   // loadSfx
 //----------------------------------------------------------------------------
 void SFXManager::loadSingleSfx(const lisp::Lisp* lisp, 
