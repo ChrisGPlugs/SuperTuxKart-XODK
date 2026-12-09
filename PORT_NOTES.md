@@ -1733,4 +1733,5 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   1.0, roll-off 0.15, as modern STK), started while the boost applies, stopped when nitro is let go or the energy runs
   out; a sound that ends while the boost goes on starts again. The boost itself is unchanged.
 - xemu, racetrack, 8 karts (`--xodk-log-actions` logs each start): 212 starts across 7 AI karts in 468 s, no errors,
-  37 fps (as before), 10.2 MB free at race start. To be heard on a console.
+  37 fps (as before), 10.2 MB free at race start. **Console (build 261209.014 b06f4ee): the user heard it and
+  found it right ("perfect").**
