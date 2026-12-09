@@ -1740,3 +1740,8 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
 - `data/sfx/skid.wav`: **1 dB louder**, the user's own edit (2026-12-06, commit "Make the skid sound 1 dB louder");
   same length and format. Noted in `data/sfx/License.txt`, as its CC BY-SA 3.0 licence asks changes to be marked.
 - `data/sfx/nitro.wav`: added (Nitro sound, above).
+
+## Other BIOSes (the user, 2026-12-09)
+- **Cerbios 2.4.2 beta, in xemu** (the first test on a Microsoft-kernel BIOS, not OXOS): booted to the main menu and a
+  race was played to the finish. Not yet tried on a console with a Microsoft BIOS, or with a softmod. Noted in the
+  README's requirements.

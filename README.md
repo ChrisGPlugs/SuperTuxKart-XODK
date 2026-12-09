@@ -27,7 +27,8 @@ Network play is not included.
 
 - An original Xbox that can run homebrew. The port is tested on [OXOS](https://github.com/kooscode/oxos), an open
   BIOS and kernel. XODK titles use only the stock kernel's functions, so other setups (softmods, modchips with a
-  Microsoft BIOS) should work too, but have not been tested yet: reports are welcome.
+  Microsoft BIOS) should work too. So far one has been tried, in xemu only: with **Cerbios 2.4.2 beta** the game
+  booted to the menu and a race was played to the finish. Reports from real consoles are welcome.
 - About 230 MB of free space on the hard disk.
 - 64 MB of RAM is enough. 128 MB adds 720p.
 
