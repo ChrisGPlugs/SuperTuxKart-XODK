@@ -1711,3 +1711,10 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   6.2 MB. No crashes or GL errors in either.
 - 4-player screenshot: the bottom-left map shows now; the bottom-left player's lap number does not (under the map?),
   and player 1's finish-time list overlaps its lap text at the race's end. Parked split-screen items, not changed.
+- **Driving the console's menus** (`xodk pad --console`, oxos_usb on): the main menu and Display Settings look right;
+  "Colour < 16-bit > A: restart" restarted the game in 16-bit. **8-kart race in 16-bit** (build 261209.003): free at
+  race start 10.5 MB (32-bit: 9.4), **lowest 3.7 MB (32-bit: 2.0)**; 55.8 fps average over 120 s (32-bit: 58.2, a
+  different race: the CPU bounds it, so 16-bit gains memory, not speed). The console is left set to 16-bit.
+- **Fixed: the main menu showed an older build's stamp** (`261209.001 fa43855` on build `.002 e3951f7`):
+  `gui/main_menu.cpp` was not compiled again when the stamp header changed (order-only prerequisite; the dependency
+  files did not catch it). It is now compiled at every make, like `main.cpp`.

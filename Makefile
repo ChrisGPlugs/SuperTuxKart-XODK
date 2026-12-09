@@ -74,4 +74,6 @@ BUILD_STAMP_HEADER := $(CURDIR)/build/generated/build_stamp.h
 .PHONY: build-stamp
 build-stamp:
 	@python3 -I tools/build_stamp.py $(BUILD_STAMP_HEADER) $(CURDIR)/.build_counter "$(STK_ARGS)"
-$(BUILD)/objects/$(STK)/main.cpp.o $(BUILD)/objects/$(STK)/gui/main_menu.cpp.o: | build-stamp
+# A normal (not order-only) prerequisite: the sources are compiled again at every make, as the dependency files do not
+# make them follow the generated header (the menu showed an older build's stamp, 2026-12-09); main.cpp is anyway.
+$(BUILD)/objects/$(STK)/main.cpp.o $(BUILD)/objects/$(STK)/gui/main_menu.cpp.o: build-stamp
