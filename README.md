@@ -114,7 +114,8 @@ is not affiliated with them.
 
 - **Code:** GPL version 3 or later ([LICENSE](LICENSE)). Bullet 2.68 is under the zlib licence; PLIB 1.8.5 is under
   the LGPL v2 with a static-linking exception.
-- **Game data:** the official 0.6.2a data, unchanged and distributed as the SuperTuxKart project released it. Most of
+- **Game data:** the official 0.6.2a data, unchanged and distributed as the SuperTuxKart project released it
+  (plus the nitro sound, below). Most of
   it is GPL or CC BY-SA 3.0; the `License.txt` files and `data/CREDITS` give each asset's terms. A few files have more
   restrictive terms, as in the original release:
   - `sfx/goo.wav`, `sfx/strike.wav`: SoundSnap licence;
@@ -122,6 +123,8 @@ is not affiliated with them.
   - the Mines track's music: for use with SuperTuxKart only;
   - `sfx/bowling_roll`, `gp_end`, `horn`, `parachute`, `shoot`, `engine_small.wav`: CC Sampling Plus 1.0;
   - `music/kart_grand_prix.ogg`, `Lava_Lagoon_2`, `Ethereal_Spectrum`, `KingArthursCastle`: "CC", with no version named.
+- **Nitro sound:** 0.6.2a had none; the port adds the current SuperTuxKart's nitro sound (`data/sfx/nitro.wav`),
+  public domain (CC0), by Nic3_one on freesound.org, edited by Marianne "Auria" Gagnon.
 - **Fonts:** Cantarell (SIL Open Font License 1.1), as used by later SuperTuxKart versions.
 - **Loading screen:** SuperTuxKart's title-screen art, with the SuperTuxKart application icon from the current
   SuperTuxKart project.
