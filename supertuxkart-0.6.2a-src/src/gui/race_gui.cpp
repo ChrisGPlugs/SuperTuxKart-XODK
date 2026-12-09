@@ -269,8 +269,15 @@ void RaceGUI::update(float dt)
 #ifdef XODK
     if (g_hud_on < 0) g_hud_on = XboxPlatform::testFlag("hud-profile") ? 1 : 0;
     if (g_hud_on) g_hud_mark = __builtin_ia32_rdtsc();
+    // The HUD's text from client arrays (fnt.h, fntXodkUseArrays): cheaper on
+    // the console; the menus keep glBegin, where xemu showed array text
+    // flickering (not seen on a console).
+    fntXodkUseArrays(true);
 #endif
     drawStatusText(dt);
+#ifdef XODK
+    fntXodkUseArrays(false);
+#endif
     cleanupMessages(dt);
     HUD_LAP(HUD_REST);
 

@@ -1718,3 +1718,9 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
 - **Fixed: the main menu showed an older build's stamp** (`261209.001 fa43855` on build `.002 e3951f7`):
   `gui/main_menu.cpp` was not compiled again when the stamp header changed (order-only prerequisite; the dependency
   files did not catch it). It is now compiled at every make, like `main.cpp`.
+- **Race HUD text from client arrays again, menus on glBegin quads** (the user: arrays where they help, glBegin where
+  xemu flickered). `fntXodkUseArrays` (fnt.h, XODK) switches `fntTexFont::puts` to one `glDrawArrays(GL_QUADS)` a
+  string; `RaceGUI::update` turns it on around `drawStatusText` only. The console showed no flicker with array text
+  (the user watched `stk_arraytest.xbe`'s race-setup screen on the TV): the flicker is xemu's. Console, 8 karts,
+  16-bit, racetrack: **HUD 3.18 -> 2.35 ms a frame** (logic 7.2 ms in both races). In xemu the race HUD's text may
+  show flat squares for a frame now and then; the menus do not.

@@ -26,6 +26,31 @@
 #ifdef XODK
 /* Set while fntTexFont::puts draws a string as one draw (low_putch). */
 static bool xodk_batching = false ;
+
+/* fntXodkUseArrays: the string's quads go into these (x, y, z, s, t)
+   vertices and one glDrawArrays, instead of glBegin. A longer string's rest
+   is drawn in further arrays (puts). */
+static bool  xodk_arrays = false ;
+static const int XODK_MAX_VERTICES = 4 * 128 ;
+static float xodk_vertices [ 5 * XODK_MAX_VERTICES ] ;
+static int   xodk_count = 0 ;
+
+void fntXodkUseArrays ( bool on ) { xodk_arrays = on ; }
+
+static void xodk_flush ()
+{
+  if ( xodk_count == 0 ) return ;
+  glEnableClientState  ( GL_VERTEX_ARRAY ) ;
+  glEnableClientState  ( GL_TEXTURE_COORD_ARRAY ) ;
+  glDisableClientState ( GL_COLOR_ARRAY ) ;
+  glDisableClientState ( GL_NORMAL_ARRAY ) ;
+  glVertexPointer   ( 3, GL_FLOAT, 5 * sizeof(float), xodk_vertices ) ;
+  glTexCoordPointer ( 2, GL_FLOAT, 5 * sizeof(float), xodk_vertices + 3 ) ;
+  glDrawArrays ( GL_QUADS, 0, xodk_count ) ;
+  glDisableClientState ( GL_TEXTURE_COORD_ARRAY ) ;
+  glDisableClientState ( GL_VERTEX_ARRAY ) ;
+  xodk_count = 0 ;
+}
 #endif
 
 fntFont:: fntFont () {}
@@ -90,11 +115,26 @@ float fntTexFont::low_putch ( sgVec3 curpos, float pointsize,
      draw (each glBegin/glEnd is a draw with a fixed cost on the NV2A, and the
      race HUD drew a few hundred characters a frame). Each character is the
      strip's four corners as one quad (bl, tl, tr, br), in the strip's
-     winding, so the same pixels are drawn with the same 4 vertices. Not a
-     client array: drawn from one, the menus' text showed letters as flat
-     squares for single frames in xemu. A single putch still draws its own
-     strip. */
-  if ( xodk_batching )
+     winding, so the same pixels are drawn with the same 4 vertices: into
+     the client array with fntXodkUseArrays (the race HUD), else between
+     glBegin and glEnd (the menus: from an array, their text showed letters
+     as flat squares for single frames in xemu). A single putch still draws
+     its own strip. */
+  if ( xodk_batching && xodk_arrays )
+  {
+    const float x[4] = { curpos[0] + v_left [cc] * pointsize, curpos[0] + (italic + v_left [cc]) * pointsize,
+                         curpos[0] + (italic + v_right[cc]) * pointsize, curpos[0] + v_right[cc] * pointsize } ;
+    const float y[4] = { curpos[1] + v_bot[cc] * pointsize, curpos[1] + v_top[cc] * pointsize,
+                         curpos[1] + v_top[cc] * pointsize, curpos[1] + v_bot[cc] * pointsize } ;
+    const float u[4] = { t_left[cc], t_left[cc], t_right[cc], t_right[cc] } ;
+    const float v[4] = { t_bot [cc], t_top [cc], t_top  [cc], t_bot  [cc] } ;
+    for ( int k = 0 ; k < 4 && xodk_count < XODK_MAX_VERTICES ; k++ )
+    {
+      float *p = xodk_vertices + 5 * xodk_count++ ;
+      p[0] = x[k] ; p[1] = y[k] ; p[2] = curpos[2] ; p[3] = u[k] ; p[4] = v[k] ;
+    }
+  }
+  else if ( xodk_batching )
   {
     glTexCoord2f ( t_left [cc], t_bot[cc] ) ;
     glVertex3f ( curpos[0] + v_left [cc] * pointsize, curpos[1] + v_bot[cc] * pointsize, curpos[2] ) ;
@@ -262,7 +302,8 @@ void fntTexFont::puts ( sgVec3 curpos, float pointsize, float italic, const char
     bind_texture () ;
 
 #ifdef XODK
-  glBegin ( GL_QUADS ) ;
+  const bool arrays = xodk_arrays ;
+  if ( !arrays ) glBegin ( GL_QUADS ) ;
   xodk_batching = true ;
 #endif
   while ( *s != '\0' )
@@ -273,13 +314,19 @@ void fntTexFont::puts ( sgVec3 curpos, float pointsize, float italic, const char
       curpos[1] -= pointsize ;
     }
     else
+    {
+#ifdef XODK
+      if ( arrays && xodk_count + 4 > XODK_MAX_VERTICES ) xodk_flush () ;
+#endif
       low_putch ( curpos, pointsize, italic, *s ) ;
+    }
 
     s++ ;
   }
 #ifdef XODK
   xodk_batching = false ;
-  glEnd () ;
+  if ( arrays ) xodk_flush () ;
+  else          glEnd () ;
 #endif
 }
 
