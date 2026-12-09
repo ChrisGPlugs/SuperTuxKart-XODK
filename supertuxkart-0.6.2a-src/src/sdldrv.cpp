@@ -317,8 +317,29 @@ void SDLDriver::setVideoMode(bool resetTextures)
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,  24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 1);
+#ifdef XODK
+    // 16-bit colour (Display Settings, XODK's PERFORMANCE.md section 2): R5G6B5 halves the colour buffers (1.8 MB at
+    // 640x480, 5.3 MB at 720p) and the bytes each pixel moves; the GPU dithers it. Nothing blends with destination
+    // alpha. Depth stays 24-bit with stencil (the menus' boxes use stencil). Read when the screen is first made: the
+    // context and its textures are kept after that, so a change applies from the next start.
+    if (m_main_surface == NULL && user_config->getColourBits() == 16)
+    {
+        SDL_GL_SetAttribute(SDL_GL_RED_SIZE,   5);
+        SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 6);
+        SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE,  5);
+        SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
+    }
+    const bool first_screen = m_main_surface == NULL;
+#endif
 
     m_main_surface = SDL_SetVideoMode(user_config->m_width, user_config->m_height, 0, m_flags);
+#ifdef XODK
+    if (first_screen && m_main_surface)
+    {
+        user_config->setColourBitsInUse(user_config->getColourBits());
+        printf("STK: screen colour %d-bit\n", user_config->getColourBitsInUse());
+    }
+#endif
 
     if (!m_main_surface)
     {

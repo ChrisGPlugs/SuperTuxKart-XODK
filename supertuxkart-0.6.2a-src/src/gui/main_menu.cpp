@@ -28,6 +28,10 @@
 #include "gui/widget_manager.hpp"
 #include "network/network_manager.hpp"
 #include "utils/translation.hpp"
+#ifdef XODK
+#  include "gui/font.hpp"
+#  include "build_stamp.h"
+#endif
 
 enum WidgetTokens
 {
@@ -86,6 +90,42 @@ MainMenu::MainMenu()
 }
 
 //-----------------------------------------------------------------------------
+#ifdef XODK
+//-----------------------------------------------------------------------------
+/** Draws the menu, then the build stamp (YYMMDD.NNN HASH[+], tools/build_stamp.py)
+ *  small at the screen's bottom right, so a photo of the screen says which
+ *  build it is. */
+void MainMenu::update(float dt)
+{
+    BaseGUI::update(dt);
+
+    const int SIZE = 20;
+    const int MARGIN = 10;
+    float left, right;
+    font_gui->getBBox(XODK_BUILD_STAMP, SIZE, false, &left, &right, NULL, NULL);
+
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0.0, user_config->m_width, 0.0, user_config->m_height, -1.0, 1.0);
+    glMatrixMode(GL_MODELVIEW);
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    static const GLfloat COLOUR[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+    font_gui->PrintShadow(XODK_BUILD_STAMP, SIZE,
+                    user_config->m_width - MARGIN - (int)(right - left + 0.99f),
+                    MARGIN, COLOUR);
+    glPopAttrib();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+}   // update
+#endif
+
 MainMenu::~MainMenu()
 {
     widget_manager->reset();

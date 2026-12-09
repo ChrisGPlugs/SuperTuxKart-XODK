@@ -357,5 +357,14 @@ public:
 
 void fntInit () ;
 
+#ifdef XODK
+/* XODK: while on, each string is drawn from one client array (one
+   glDrawArrays of quads) instead of one glBegin of quads: cheaper on the NV2A
+   (glBegin costs about 3 microseconds a vertex), but in xemu (not on a
+   console) a string drawn so shows as flat squares for a frame now and then.
+   The race HUD turns it on while it draws; the menus keep glBegin. */
+void fntXodkUseArrays ( bool on ) ;
+#endif
+
 #endif
 

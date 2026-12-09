@@ -98,6 +98,25 @@ Smoke::Smoke(Kart* kart)
     m_smokepuff -> setShininess      (  0 ) ;
     m_smokepuff->ref();
 
+#ifdef XODK
+    // The modern smoke is drawn unlit. Lit, with its colour as the emission
+    // (m_smokepuff), OpenGL takes the alpha from the material's diffuse (1),
+    // not the particles' colour: every particle was drawn opaque, whatever
+    // its fade or the density setting. Unlit, the colour is the same (the
+    // material's other terms are black) and the alpha is the particle's.
+    m_modern_state = new ssgSimpleState ();
+    m_modern_state->setTexture(m_smokepuff->getTexture());
+    m_modern_state -> setTranslucent    () ;
+    m_modern_state -> enable            ( GL_TEXTURE_2D ) ;
+    m_modern_state -> setShadeModel     ( GL_SMOOTH ) ;
+    m_modern_state -> disable           ( GL_CULL_FACE ) ;
+    m_modern_state -> enable            ( GL_BLEND ) ;
+    m_modern_state -> disable           ( GL_ALPHA_TEST ) ;
+    m_modern_state -> disable           ( GL_LIGHTING ) ;
+    m_modern_state -> disable           ( GL_COLOR_MATERIAL ) ;
+    m_modern_state->ref();
+#endif
+
     setState(m_smokepuff);
 
 }   // KartParticleSystem
@@ -106,6 +125,9 @@ Smoke::Smoke(Kart* kart)
 Smoke::~Smoke()
 {
     ssgDeRefDelete(m_smokepuff);
+#ifdef XODK
+    ssgDeRefDelete(m_modern_state);
+#endif
 }   // ~Smoke
 //-----------------------------------------------------------------------------
 void Smoke::update(float t)
@@ -113,6 +135,7 @@ void Smoke::update(float t)
 #ifdef XODK
     if (user_config->getSmokeStyle() == UserConfig::NITRO_MODERN)
     {
+        setState(m_modern_state);
         setTextureOverride(softDot());
         setDistanceFade(MODERN_SMOKE_FADE_NEAR, MODERN_SMOKE_FADE_FAR);
         const float rate = getCreationRate();   // the kart sets it each frame
@@ -121,6 +144,7 @@ void Smoke::update(float t)
         setCreationRate(rate);
         return;
     }
+    setState(m_smokepuff);
     setTextureOverride(0);
     setDistanceFade(0, 0);
 #endif
@@ -190,7 +214,9 @@ void Smoke::particle_update(float delta, int,
         if (t < 0) t = 0;
         if (t > 1) t = 1;
         const float alpha = t < 0.1f ? t / 0.1f : (1.0f - t) / 0.9f;
-        particle->m_col[3] = 0.2f * alpha;
+        // Display Settings' smoke density: the peak alpha (100 %: opaque, as
+        // every particle was drawn while the state was lit).
+        particle->m_col[3] = alpha * user_config->getSmokeDensity() * 0.01f;
         const float grey = 0.75f + 0.2f * t;
         particle->m_col[0] = particle->m_col[1] = particle->m_col[2] = grey;
         particle->m_size  += delta * 0.8f;

@@ -52,6 +52,9 @@
 #include "xbox/xbox_platform.hpp"
 #include "xbox/alloc_trace.hpp"
 #ifdef XODK
+#  include "xbox/frame_profile.hpp"
+#endif
+#ifdef XODK
 #  include "xbox/kart_textures.hpp"
 #  include "xbox/menu_pictures.hpp"
 #  include "xbox/loading_screen.hpp"
@@ -327,8 +330,11 @@ void World::update(float dt)
         if(!m_kart[i]->isEliminated()) m_kart[i]->update(dt) ;
     }
 
-    projectile_manager->update(dt);
-    item_manager->update(dt);
+    {
+        XODK_PROFILE_PIECE(ITEMS);
+        projectile_manager->update(dt);
+        item_manager->update(dt);
+    }
 
     /* Routine stuff we do even when paused */
     callback_manager->update(dt);

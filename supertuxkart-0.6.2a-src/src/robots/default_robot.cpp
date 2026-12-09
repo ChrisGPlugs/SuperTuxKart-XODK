@@ -46,6 +46,9 @@
 #include "robots/track_info.hpp"
 #include "tracks/track.hpp"
 #include "utils/constants.hpp"
+#ifdef XODK
+#  include "xbox/frame_profile.hpp"
+#endif
 
 const TrackInfo *DefaultRobot::m_track_info = NULL;
 int DefaultRobot::m_num_of_track_info_instances = 0;
@@ -128,6 +131,7 @@ DefaultRobot::~DefaultRobot()
 //line, then move forward while turning.
 void DefaultRobot::update(float dt)
 {
+    XODK_PROFILE_PIECE(AI);
     // This is used to enable firing an item backwards.
     m_controls.m_look_back = false;
     m_controls.m_nitro     = false;

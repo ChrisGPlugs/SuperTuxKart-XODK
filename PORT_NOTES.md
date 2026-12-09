@@ -1574,3 +1574,153 @@ mine's walls...
 - SDL3's headers define macros under SDL 1.2's names (`SDLK_UP`, `SDL_INIT_VIDEO`; `SDL_oldnames.h` turns old
   function names into error macros). An SDL 1.2 layer has to keep its header and SDL3's apart.
 - picolibc's `<unistd.h>` hides `gethostname` when `_WINSOCKAPI_` is defined.
+
+## 8 karts and split screen: where the time goes (2026-12-07, xemu)
+The user's console: racetrack with 8 karts dropped to 23 fps. Measured in xemu (racetrack, autopilot, ~170 s of
+race each, `STK: frame parts` averages; xemu's speed is not the console's, the shares are the point).
+- **First runs** (ms a frame):
+  | Setup | fps | logic | scene | HUD |
+  |---|---|---|---|---|
+  | 1 player, 4 karts | 57.7 | 7.3 | 3.8 | 3.5 |
+  | 1 player, 8 karts | 16.6 | 48.6 | 6.5 | 8.0 |
+  | 2 players, 4 karts | 51.2 | 7.1 | 7.2 | 4.5 |
+  | 4 players, 4 karts | 51.8 | 3.7 | 9.9 | 5.4 |
+  | 4 players, 8 karts | 18.1 | 26.7 | 19.2 | 10.2 |
+  8 karts are held back by the logic (physics and AI), split screen by the scene (each view draws it again).
+- **The logic split** (new: `logic [...]` in the frame parts line; `XODK_PROFILE_PIECE` scopes, exclusive, so the
+  pieces add up): physics (Bullet's steps, with `steps` a frame), ai (the AI's own decisions), karts, terrain
+  (the ground ray), sectors (`findRoadSector`'s full search), items, and inside Bullet's step collide, solve,
+  vehicles, ray-mesh and ray-shape (ray tests against the track's meshes and other shapes, with rays, BVH nodes and
+  triangles a frame). With 8 karts (1 player): physics stages ~18 ms, sector searches 9.8 ms, AI 1.6 ms, karts 2.6.
+- **Sector searches** (fixed): the AI looks ahead of each kart about one kart length at a time and finds each
+  point's driveline sector; a point outside the remembered sector tested every sector (648 on racetrack) and
+  allocated a vector. `Track::buildSectorGrid`: a 2D grid of the sectors' boxes (with and without tolerance; 4 m
+  cells, racetrack 24x32 cells, 4220 entries), searched in the same order: the same answer. Checked
+  (`--xodk-check-sectors` runs both and logs any difference): 262,144 searches, 0 differences. Sectors: 9.8 ms ->
+  0.3 ms a frame with 8 karts, 3.0 -> 0.1 with 4.
+- **Wheel rays** (fixed): Bullet 2.68's `rayTest` tests every collision object (racetrack: 2 track meshes and the
+  karts); every wheel ray starts inside its own kart's box, so it was also tested against its own chassis.
+  `btKart::updateVehicle` now clears the kart's collision group for its wheel rays, as `Kart::update` does for its
+  ground ray. Checked (`--xodk-check-wheel-rays` keeps the old tests and counts own-kart hits): 573,440 wheel rays
+  (1 and 4 players, 8 karts), 0 hits. Ray-shape tests: 2.35 -> 0.03 ms a frame with 8 karts.
+- **Physics now:** Bullet steps at a fixed 60 Hz (up to 3 steps a frame), so its cost a second does not drop with
+  the frame rate. With 8 karts a step costs ~7 ms in xemu, mostly the 32 wheel rays against racetrack's 53,420-
+  triangle mesh (~110 BVH nodes and ~5 triangles a ray, ~0.09 ms each), then collision detection. Not changed:
+  options are a faster BVH walk for the short vertical wheel rays (same results), or fewer physics steps or wheel
+  rays (changes how karts drive: the user's decision).
+- **HUD** (`--xodk-hud-profile`, 8 karts): map 2.0-2.5 ms, icons 2-4 ms. PLIB's font drew each character as its own
+  draw. First try: a string as one `glBegin(GL_TRIANGLES)` (6 vertices a character), HUD median 7.7 -> 7.3 ms in
+  xemu; the minimap's circles the same way doubled the map's time (2.2 -> 4.8 ms) and were reverted. XODK v0.1.12's
+  PERFORMANCE.md then measured `glBegin`/`glEnd` at about 3 microseconds a vertex on a 1.6: both now draw from vertex
+  arrays (below).
+- **After the fixes** (1 player, 8 karts, racetrack): 16.6 -> 34.0 fps average in xemu (10%: 12.7 -> 23.9), logic
+  48.6 -> 15.8 ms. 4 players with 8 karts: 18.1 -> ~20 fps (the scene, drawn 4 times, is now the largest part).
+- **Not measured on the console yet.**
+
+## XODK v0.1.12 (2026-12-07)
+- **Moved from v0.1.10** (`sdk/current` -> `xodk_v0.1.12_linux_x86_64`; v0.1.10 kept beside it). New in v0.1.11 and
+  v0.1.12, for this port: draws clipped to the viewport (XODK issue #5, raised from this port's split screen: the
+  `glScissor` in `Camera::apply` is no longer needed, kept as it is harmless), tiled colour buffers (about 30% faster
+  32-bit fill on a 1.6: split screen is fill- and draw-bound), console screenshots (`xodk screenshot`, OXOS v0.6.8+),
+  GPU timer queries (`GL_TIME_ELAPSED`: the GPU's time a frame, on a console only; xemu gives 0), and three buffers
+  letting only one frame wait (a fast title drew into the picture on screen).
+- **Built clean, ran in xemu** (racetrack, autopilot): 1 player 4 karts 59.8 fps, 8 karts 31.3, 4 players 8 karts
+  20.5; no crashes. **Free memory is about 2 MB lower** at its lowest (4 karts 11.7 -> 9.2 MB, 8 karts 5.3-6.7 ->
+  4.3 MB): watch it on the 64 MB console.
+- **Client arrays for the HUD's text and minimap: tried and taken back.** With each string drawn from one client array
+  (`glDrawArrays(GL_QUADS)`) and the minimap's circles from another, the HUD took 3-4 ms instead of 7-8 in xemu, but the
+  menus' text flickered: for single frames, one string's letters showed as flat squares (right places, wrong texture
+  coordinates), about 5 times in 8 s on the race setup screen (recorded at 60 frames a second with ffmpeg on xemu's
+  window). It was the same with an 8 times smaller staging ring (not its reuse), happened less on v0.1.10 (2 in 16 s),
+  and never with `glBegin`. xemu or XODK's client-array path: not known without a console; to look at again.
+- **Now:** each string is one `glBegin(GL_QUADS)` draw, each character the strip's four corners (bl, tl, tr, br, in its
+  winding): the strip's 4 vertices a character, one draw a string instead of one a character. No flicker in 16 s.
+  The minimap's circles stay in one client array (`RaceGUI::drawMap`, per-vertex colour, one `glDrawArrays(GL_TRIANGLES)`):
+  map 2.0-2.5 -> 0.4-0.9 ms in xemu, about 430 `glBegin` vertices (~1.3 ms on a 1.6) saved with 8 karts; a glitch on a
+  moving marker for a frame is acceptable there (the user). 240 frames of an 8-kart race showed none.
+- **Not on the console yet.**
+
+## Build stamp (2026-12-07)
+- Every build has a stamp, `YYMMDD.NNN HASH[+]` (e.g. `261207.002 e7a2b32+`): the day, that day's build number on this
+  PC, the git commit, and `+` when uncommitted changes are in it. Year first so stamps sort by date.
+- `tools/build_stamp.py` (run by `make`) writes `build/generated/build_stamp.h`. The number goes up only when the code
+  differs from the last build's (commit, uncommitted changes, untracked files, built-in test arguments), so rebuilding
+  the same code keeps its number. The day and number are kept in `.build_counter` (git-ignored, outside `build/` so
+  `make clean` keeps it); another PC counts on its own, the commit still names the code.
+- Shown at the main menu's bottom right (`MainMenu::update`, white with the menus' shadow, size 20) and printed at boot
+  (`STK: build ...` in the serial log), so measurement logs and photos of the screen name their build.
+
+## 16-bit colour option and GPU time (2026-12-07)
+- **Display Settings, "Colour < 32-bit / 16-bit >"** (`user_config` `colour-bits`, 32 by default). 16-bit asks XODK for
+  R5G6B5 colour (`sdldrv.cpp`, before the screen is first made); depth stays 24-bit with stencil, which the menus'
+  boxes use (XODK allows 16-bit colour with Z24S8). Nothing in STK or PLIB blends with destination alpha, the one thing
+  R5G6B5 lacks. The context and its textures are made once, so picking the other colour shows "A: restart"; A saves
+  the setting and starts the game again from its own image (`xodk::title::GetImagePath`, `LaunchTitle`). The log
+  says `STK: screen colour N-bit` at start.
+- **xemu:** the restart works and the menus and a race look right; the main menu had 1.8 MB more free memory in 16-bit
+  (32.9 against 31.1-31.2 MB), the three 640x480 colour buffers at half size (5.3 MB at 720p). The GPU dithers
+  R5G6B5; whether smoke, skid marks and other faint blends band on a TV needs the console.
+- **GPU time** (`XboxProfile::gpuFrameEnd` before the flush and swap, `gpuFrameBegin` after): GL timer queries in a
+  ring of 4, read when their answers have come (never waiting). Appended to the `frame parts` and `race parts` lines:
+  `gpu X ms a frame, done Y ms after the CPU (most Z)`. X is `GL_TIME_ELAPSED` from swap to the frame's last draw,
+  counting any time the GPU waited for the CPU; Y is how long after the CPU sent the last draw the GPU finished it (a
+  `GL_TIMESTAMP` query against the GPU clock read then): near 0 the CPU bounds the frame, large the GPU does. xemu's
+  timer queries give 0 (XODK says so in the log): console only.
+
+## Smoke density (2026-12-07)
+- **Display Settings, "Smoke density < 50% >"** (`user_config` `smoke-density`, 10 to 100 in tens, 50 by default): the
+  modern skid smoke's peak opacity. Left and right change it by 10, A goes up by 10 and round; it applies at once.
+- **Why the smoke was so thick** (the setting first did nothing, the user): the smoke's state was lit with its colour
+  as the emission (`setColourMaterial(GL_EMISSION)`). Lit, OpenGL takes a vertex's alpha from the material's diffuse
+  (1), not from its colour, so every particle was drawn opaque: the modern smoke's 0.2 peak, its fade in and out and
+  the density were all lost. The modern smoke now has its own unlit state (`Smoke::m_modern_state`): the same colour
+  (the material's other terms are black) and the particle's alpha. 100 % is about the old opaque look (now fading in
+  and out), 50 % half. Screenshots (`--xodk-particles-on`, racetrack): solid white puffs before, a faint wisp at 50 %.
+- **The nitro** has the same lit state (`nitro.cpp`), so its alpha fade is lost too, in both styles (upstream's
+  classic nitro as well). **Display Settings, "Nitro fade < Off / On >"** (`user_config` `nitro-fade`, off by
+  default: the look as before): on, the nitro is drawn with its own unlit state (`Nitro::m_nitro_unlit`), so its
+  particles fade: the modern flame from 0.65 to nothing over its life, the classic one as upstream wrote it (gone at
+  half its life). Applies at once; `--xodk-nitro-fade` turns it on in test builds. Screenshots (racetrack, modern):
+  solid bright-blue blobs off, a blue jet thinning behind the kart on.
+- The user expects to remove the nitro fade and smoke density settings once the best values are chosen.
+- The classic smoke keeps upstream's lit state. Looks only.
+
+## XODK v0.1.13 and OXOS v0.6.9 test kernels (2026-12-09)
+- **Moved from v0.1.12** (`sdk/current` -> `xodk_v0.1.13_linux_x86_64`; v0.1.12 kept beside it). No code changes; a
+  clean build, no errors. For this port: debug output lines over 255 characters were cut (our `frame parts` lines
+  are about 470: console logs before this may have lost their ends), the virtual controller (`xodk pad`) and `xodk log`
+  / `xodk status` (with OXOS v0.6.9 on the console: console tests without anyone at it), and DDS textures made at build
+  time (`XODK_TEXTURES`, `image::LoadDDS`: the console now compresses every texture with stb_dxt as it loads; a
+  bigger change to PLIB's loading, not done).
+- **The xemu test kernels** (OXOS `build/kernel/release` and `trace_basic`) rebuilt from OXOS v0.6.9 (61638e3). Its
+  serial kernels no longer dump threads while a title sleeps until each frame, which cost the measured runs frames:
+  compare runs within one kernel only.
+- **xemu, racetrack, autopilot** (v0.1.13, OXOS v0.6.9 kernels): 1 player 4 karts 59.7 fps (lowest free 9.8 MB),
+  8 karts 38.2 (10%: 26.0; 4.1 MB), 4 players 8 karts 24.0 (7.5 MB); no crashes. Race-setup screen recorded 16 s at
+  60 frames a second: no flicker. Menus, track selection, Display Settings and the race HUD look as before.
+
+## First unattended console runs (2026-12-09, the user's 1.6, OXOS 0.6.10-BETA)
+- Test XBEs with built-in arguments, uploaded beside `default.xbe` (same data), started with `xodk console launch`,
+  their log read over the network with `xodk log` (no serial cable), a screenshot with `xodk screenshot`.
+- **Racetrack, 8 karts, 1 player, autopilot** (build 261209.003): 58.2 fps average over 120 s (10%: 53.3, lowest
+  43.9; the user saw 23 fps before the Phase 5 work). Logic 6.5 ms, scene 5.4, HUD 3.0, swap 2.2; GPU 15.1 ms a frame
+  but done 0.04 ms after the CPU on average: the GPU keeps up. **Lowest free memory 2.0 MB** (9.4 MB at race start).
+- **Racetrack, 8 karts, 4 players** (build 261209.004): 35.3 fps average over 229 s (10%: 27.6, lowest 20.8). Scene
+  16.7 ms (297 draws a frame: each view sends the scene again), logic 7.4, HUD 4.6; GPU 29 ms a frame but done 0.11 ms
+  after the CPU on average (13 ms at most): the CPU sending the scene four times bounds it, not the GPU. Lowest free
+  6.2 MB. No crashes or GL errors in either.
+- 4-player screenshot: the bottom-left map shows now; the bottom-left player's lap number does not (under the map?),
+  and player 1's finish-time list overlaps its lap text at the race's end. Parked split-screen items, not changed.
+- **Driving the console's menus** (`xodk pad --console`, oxos_usb on): the main menu and Display Settings look right;
+  "Colour < 16-bit > A: restart" restarted the game in 16-bit. **8-kart race in 16-bit** (build 261209.003): free at
+  race start 10.5 MB (32-bit: 9.4), **lowest 3.7 MB (32-bit: 2.0)**; 55.8 fps average over 120 s (32-bit: 58.2, a
+  different race: the CPU bounds it, so 16-bit gains memory, not speed). The console is left set to 16-bit.
+- **Fixed: the main menu showed an older build's stamp** (`261209.001 fa43855` on build `.002 e3951f7`):
+  `gui/main_menu.cpp` was not compiled again when the stamp header changed (order-only prerequisite; the dependency
+  files did not catch it). It is now compiled at every make, like `main.cpp`.
+- **Race HUD text from client arrays again, menus on glBegin quads** (the user: arrays where they help, glBegin where
+  xemu flickered). `fntXodkUseArrays` (fnt.h, XODK) switches `fntTexFont::puts` to one `glDrawArrays(GL_QUADS)` a
+  string; `RaceGUI::update` turns it on around `drawStatusText` only. The console showed no flicker with array text
+  (the user watched `stk_arraytest.xbe`'s race-setup screen on the TV): the flicker is xemu's. Console, 8 karts,
+  16-bit, racetrack: **HUD 3.18 -> 2.35 ms a frame** (logic 7.2 ms in both races). In xemu the race HUD's text may
+  show flat squares for a frame now and then; the menus do not.

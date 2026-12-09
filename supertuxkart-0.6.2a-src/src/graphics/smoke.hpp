@@ -33,6 +33,9 @@ private:
     Kart           *m_kart;
     /** The texture to use. */
     ssgSimpleState *m_smokepuff;
+#ifdef XODK
+    ssgSimpleState *m_modern_state;   // the modern smoke's: unlit, so each particle's alpha counts
+#endif
 public:
                  Smoke          (Kart* kart);
                 ~Smoke          ();

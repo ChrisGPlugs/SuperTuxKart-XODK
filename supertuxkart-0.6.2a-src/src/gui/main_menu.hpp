@@ -30,6 +30,9 @@ public:
 
     void select();
     void handle(GameAction, int);
+#ifdef XODK
+    void update(float dt);
+#endif
 				
 };
 

@@ -134,6 +134,15 @@ public:
     // The minimap's outline, compiled once into a display list (draw2Dview), and the place it was compiled for.
     mutable unsigned int m_map_list = 0;
     mutable float        m_map_x = 0, m_map_y = 0;
+    // findRoadSector's index: a 2D grid over the driveline, each cell listing (in increasing order) the sectors whose
+    // quad's bounding box, with and without tolerance, touches the cell (buildSectorGrid). A point can only be in a
+    // quad whose box holds it, so searching a cell's list gives the same answer as searching every sector.
+    float m_sector_grid_x = 0, m_sector_grid_y = 0, m_sector_cell = 1;
+    int   m_sector_grid_width = 0, m_sector_grid_height = 0;
+    std::vector<unsigned int> m_sector_cell_start;   // cell c's sectors: m_sector_cells[start[c] .. start[c+1])
+    std::vector<int>          m_sector_cells;
+    void  buildSectorGrid();
+    void  findRoadSectorAll(const Vec3& XYZ, int *sector, bool with_tolerance, bool full) const;
 #endif
 
                        Track             (std::string filename,float w=100,
