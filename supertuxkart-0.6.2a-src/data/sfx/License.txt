@@ -7,6 +7,7 @@ All sounds are released under GPL, except:
 * skid.wav 
     Released under Creative Commons Attribution - Share Alike License 3.0
     by Atheal Washington and Stephen Dunn (stevo14)
+    Changed by the Xbox port (2026-12-06): made 1 dB louder.
 
 * bowling_roll.wav
     Released under the Creative Commons Sampling Plus 1.0 license (http://creativecommons.org/licenses/sampling+/1.0/)

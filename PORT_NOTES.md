@@ -1735,3 +1735,8 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
 - xemu, racetrack, 8 karts (`--xodk-log-actions` logs each start): 212 starts across 7 AI karts in 468 s, no errors,
   37 fps (as before), 10.2 MB free at race start. **Console (build 261209.014 b06f4ee): the user heard it and
   found it right ("perfect").**
+
+## Sound files changed by the port
+- `data/sfx/skid.wav`: **1 dB louder**, the user's own edit (2026-12-06, commit "Make the skid sound 1 dB louder");
+  same length and format. Noted in `data/sfx/License.txt`, as its CC BY-SA 3.0 licence asks changes to be marked.
+- `data/sfx/nitro.wav`: added (Nitro sound, above).
