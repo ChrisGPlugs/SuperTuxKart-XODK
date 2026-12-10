@@ -1745,6 +1745,8 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
 - **Cerbios 2.4.2 beta, in xemu** (the first test on a Microsoft-kernel BIOS, not OXOS): booted to the main menu and a
   race was played to the finish. Not yet tried on a console with a Microsoft BIOS, or with a softmod. Noted in the
   README's requirements.
+- **Cerbios 2.4.2 beta on the user's 1.6 console** (2026-12-10): "it ran exactly as I expected". The first
+  console test on a BIOS with a Microsoft kernel. README updated.
 - **M8plus, in xemu** (the user, 2026-12-10): the game ran. The user saw their own kart's modern nitro flame vanish
   for a while, then come back (also on Cerbios; mines, Elephpant, nitro fade off): below.
 
