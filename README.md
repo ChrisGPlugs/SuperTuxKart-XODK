@@ -27,8 +27,8 @@ Network play is not included.
 
 - An original Xbox that can run homebrew. The port is tested on [OXOS](https://github.com/kooscode/oxos), an open
   BIOS and kernel. XODK titles use only the stock kernel's functions, so other setups (softmods, modchips with a
-  Microsoft BIOS) should work too. So far one has been tried, in xemu only: with **Cerbios 2.4.2 beta** the game
-  booted to the menu and a race was played to the finish. Reports from real consoles are welcome.
+  Microsoft BIOS) should work too. So far these have been tried, in xemu only: **Cerbios 2.4.2 beta** (booted to the
+  menu, a race played to the finish) and **M8plus** (the game ran). Reports from real consoles are welcome.
 - About 230 MB of free space on the hard disk.
 - 64 MB of RAM is enough. 128 MB adds 720p.
 
@@ -91,6 +91,8 @@ over FTP and attach it: it records the frame rate, memory and any errors.
 - With 4 players, the bottom-left player's lap counter can sit under the track map, and player 1's finish times can
   overlap its lap text.
 - 8-kart races on 64 MB consoles run close to the memory limit (about 2 MB free at worst in 32-bit colour).
+- In xemu, your own kart's modern nitro flame can disappear for a while, as xemu draws the particles differently from
+  the console. On a console it shows.
 - In xemu, letters in the race display sometimes show as squares for a single frame. This is an emulator issue: it
   doesn't happen on a console.
 - The music once stopped partway through a race on a console; it hasn't happened again.

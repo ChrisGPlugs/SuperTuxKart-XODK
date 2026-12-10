@@ -1745,3 +1745,18 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
 - **Cerbios 2.4.2 beta, in xemu** (the first test on a Microsoft-kernel BIOS, not OXOS): booted to the main menu and a
   race was played to the finish. Not yet tried on a console with a Microsoft BIOS, or with a softmod. Noted in the
   README's requirements.
+- **M8plus, in xemu** (the user, 2026-12-10): the game ran. The user saw their own kart's modern nitro flame vanish
+  for a while, then come back (also on Cerbios; mines, Elephpant, nitro fade off): below.
+
+## The player's modern nitro flame vanishing in xemu (2026-12-10): xemu, not the game
+- **Measured** (a test-only check, not kept: each particle's centre in clip space, the player's kart; mines,
+  Elephpant, `--xodk-particles-on --xodk-nitro-modern`): about 50 particles a frame, 2 m behind the kart, centred,
+  0.37 m up. From the camera behind the kart, about half had their centre below the screen (about 1,300 in 60
+  frames) or behind the near plane (about 250); a point sprite whose centre leaves the view is not drawn at all.
+- **In xemu no flame showed behind the player's kart** (bursts of 60 fps screenshots, mines and racetrack, fade on
+  or off), and with a slower jet (2.5 m/s from 0.45 m: 98% of the particles in view) still none. (The rainbow
+  wedges in some frames are the rescue effect, the user pointed out, not nitro.)
+- **On the console the flame shows:** the same test XBEs (`stk_nitro_old.xbe`, `stk_nitro_new.xbe`) over the
+  network, the original 6 m/s jet: a long blue flame trailing from the kart to the bottom of the screen; the slower
+  jet: a short glow at the bumper. So xemu draws these point sprites wrongly; the jet is unchanged. README: known
+  issues.
