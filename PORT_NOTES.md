@@ -1747,6 +1747,9 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   README's requirements.
 - **Cerbios 2.4.2 beta on the user's 1.6 console** (2026-12-10): "it ran exactly as I expected". The first
   console test on a BIOS with a Microsoft kernel. README updated.
+- **A tester's 1.4 console** (reported through the user, 2026-12-10): Aladdin modchip, Cerbios (version not given),
+  internal HDMI (Wii2HDMI): "Plays really smooth ... Played for about an hour". The first report from another
+  console, and the first 1.4. README updated.
 - **M8plus, in xemu** (the user, 2026-12-10): the game ran. The user saw their own kart's modern nitro flame vanish
   for a while, then come back (also on Cerbios; mines, Elephpant, nitro fade off): below.
 

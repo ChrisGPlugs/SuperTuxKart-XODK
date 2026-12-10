@@ -26,7 +26,8 @@ Network play is not included.
 ## Requirements
 
 - An original Xbox that can run homebrew. The port is tested on [OXOS](https://github.com/kooscode/oxos), an open
-  BIOS and kernel, and on **Cerbios 2.4.2 beta** (a 1.6 console). XODK titles use only the stock kernel's functions,
+  BIOS and kernel, and on **Cerbios** (2.4.2 beta on a 1.6 console; a tester's 1.4 console with an Aladdin modchip
+  and internal HDMI played it for about an hour, "really smooth"). XODK titles use only the stock kernel's functions,
   so other setups (softmods, other modchip BIOSes) should work too; **M8plus** has been tried in xemu only (the game
   ran). Reports from other consoles and setups are welcome.
 - About 230 MB of free space on the hard disk.
