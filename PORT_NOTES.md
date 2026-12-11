@@ -1750,6 +1750,8 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
 - **A tester's 1.4 console** (reported through the user, 2026-12-10): Aladdin modchip, Cerbios (version not given),
   internal HDMI (Wii2HDMI): "Plays really smooth ... Played for about an hour". The first report from another
   console, and the first 1.4. README updated.
+- **Cerbios 3.1.0 on the user's 1.1 console** (2026-12-11): "it ran well". Racetrack, Old Mine and XR591 played
+  with no issues. The first 1.1 and the first Cerbios 3.x. README updated.
 - **M8plus, in xemu** (the user, 2026-12-10): the game ran. The user saw their own kart's modern nitro flame vanish
   for a while, then come back (also on Cerbios; mines, Elephpant, nitro fade off): below.
 
