@@ -43,6 +43,15 @@ namespace XboxAudio
     void   setEngine(Voice *voice);
     void   setPitch(Voice *voice, float ratio); // speed and pitch together, as OpenAL's AL_PITCH
 
+    /** Fades: update moves them on, every frame (menus and results screen too). A voice fades out to silence over
+     *  the given seconds (a kart's engine after its finish) until clearFade. The engines are silent while a race
+     *  loads (silenceEngines) and come in at its start (fadeInEngines). Music and other effects are left alone. */
+    void   fadeOut(Voice *voice, float seconds);
+    void   clearFade(Voice *voice);
+    void   silenceEngines();
+    void   fadeInEngines(float seconds);
+    void   update(float dt);
+
     /** A positional voice: its position in the world and OpenAL's roll-off factor (inverse distance, clamped,
      *  reference distance 1). The mixer gets the position relative to the listener. */
     void   setPositional(Voice *voice, float rolloff);

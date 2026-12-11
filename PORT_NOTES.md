@@ -1767,3 +1767,18 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   network, the original 6 m/s jet: a long blue flame trailing from the kart to the bottom of the screen; the slower
   jet: a short glow at the bumper. So xemu draws these point sprites wrongly; the jet is unchanged. README: known
   issues.
+
+## Audio fades (the user, 2026-12-11)
+The user found the engines overpowering after the finish, and the start of a race jarring.
+- **The finish:** when a kart finishes (`Kart::raceFinished`, also the estimated finishes `terminateRace` gives the
+  karts still racing), its engine fades to silence over 3 s. The fade is squared: an even fall to the ear.
+- **The start:** the engines are silent while a race loads (they start as the karts are made, `createPhysics`) and
+  fade in over 2 s once it is shown, and again on a restart. The countdown's beeps, the other effects and the music
+  are left alone: the menu's music plays on through loading, as upstream, until the track's starts.
+- **The mixer moves the fades** (`XboxAudio::update`, every frame from `main_loop.cpp`; `fadeOut`, `clearFade`,
+  `silenceEngines`, `fadeInEngines`). A first try moved the finish fade in `Kart::update`: the user finished last,
+  every kart had finished, the race ended at once and the karts were no longer updated, so the engines played on at
+  full on the results screen. A first try at the start also silenced the music from the start of loading; the user
+  wanted the menu's music to play on.
+- The first frame after loading has the loading time as its dt: a frame counts for 1/20 s at most.
+- On the user's 1.6 console (`261211.003`): "the engines faded out at the finish now".

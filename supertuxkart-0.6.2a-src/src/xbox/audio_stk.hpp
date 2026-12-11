@@ -16,6 +16,9 @@ class SFXMixer : public SFXBase
 public:
     /** A kart's engine: the Sound menu's engine level sets its volume (XboxAudio::setEngine). */
     void setEngine() { XboxAudio::setEngine(m_voice); }
+    /** Fades the sound out over the given seconds (a kart's engine after the finish), or back to full. */
+    void fadeOut(float seconds) { XboxAudio::fadeOut(m_voice, seconds); }
+    void clearFade()            { XboxAudio::clearFade(m_voice); }
 private:
     XboxAudio::Voice *m_voice;
     XboxAudio::Sound *m_sound;

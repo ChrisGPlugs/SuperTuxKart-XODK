@@ -55,6 +55,7 @@
 #  include "xbox/frame_profile.hpp"
 #endif
 #ifdef XODK
+#  include "xbox/audio_mixer.hpp"
 #  include "xbox/kart_textures.hpp"
 #  include "xbox/menu_pictures.hpp"
 #  include "xbox/loading_screen.hpp"
@@ -71,6 +72,11 @@ World::World() : TimedRace()
 }
 void World::init()
 {
+#ifdef XODK
+    // The engines start as the karts are made: silent while the race loads, then they fade in as it starts
+    // (PORT_NOTES.md, audio fades). The menu's music plays on until the track's starts.
+    XboxAudio::silenceEngines();
+#endif
     RaceManager::setWorld(this);
     race_state            = new RaceState();
     m_track               = NULL;
@@ -200,6 +206,7 @@ void World::init()
     network_manager->worldLoaded();
     XODK_STAGE("race: ready");
 #ifdef XODK
+    XboxAudio::fadeInEngines(2.0f);
     XboxPlatform::raceReady(race_manager->getTrackName().c_str(), race_manager->getNumKarts());
 #endif
 }   // World
@@ -565,6 +572,10 @@ void World::restartRace()
     // Start music from beginning
     sound_manager->stopMusic();
     m_track->startMusic();
+#ifdef XODK
+    XboxAudio::silenceEngines();
+    XboxAudio::fadeInEngines(2.0f);
+#endif
 
     // Enable SFX again
     sfx_manager->resumeAll();

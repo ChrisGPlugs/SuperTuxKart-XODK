@@ -34,6 +34,7 @@
 #include "xbox/xbox_platform.hpp"
 #include "xbox/frame_profile.hpp"
 #ifdef XODK
+#  include "xbox/audio_mixer.hpp"
 #  include "xbox/kart_textures.hpp"
 #  include "xbox/menu_pictures.hpp"
 #endif
@@ -229,6 +230,9 @@ void MainLoop::run()
         menu_manager->update();
         XODK_PROFILE_LAP(HUD);
         sound_manager->update(dt);
+#ifdef XODK
+        XboxAudio::update(dt);   // the engines' fades (PORT_NOTES.md, audio fades)
+#endif
         XODK_PROFILE_LAP(SOUND);
 
 #ifdef XODK

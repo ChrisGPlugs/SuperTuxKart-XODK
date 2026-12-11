@@ -27,6 +27,8 @@ struct Voice
     float      pitch;
     bool       music;
     bool       engine;    // a kart's engine: the Sound menu's engine level instead of the effect's own gain
+    float      fade;      // 1, or falling to 0 while it fades out (fadeOut; update moves it)
+    float      fade_rate; // how much fade falls a second (0: not fading)
     bool       looping;
     bool       started;
     bool       positional;
@@ -44,13 +46,21 @@ namespace
     // (engine level / 10, 0.9 by default; it replaces sfx.config's 0.4 for the two engine sounds).
     float g_effects_level = 0.9f;
     float g_engine_level  = 0.9f;
+    // The engines at a race's start (silenceEngines, fadeInEngines): 0 while it loads, rising to 1 as it starts.
+    float g_engines_in      = 1.0f;
+    float g_engines_in_rate = 0.0f;
     std::set<Voice*> g_voices;  // every voice, for a level change while they play
+
+    /** A fade's progress (0-1) as a gain: squared, an even rise or fall to the ear. */
+    float fadeGain(float progress) { return progress * progress; }
 
     /** What the Sound menu's levels make of a voice's own gain. */
     float levelOf(const Voice *voice)
     {
         if (voice->music) return g_music_level;
-        return voice->engine ? g_effects_level * g_engine_level : g_effects_level;
+        if (voice->engine)
+            return g_effects_level * g_engine_level * fadeGain(g_engines_in) * fadeGain(voice->fade);
+        return g_effects_level * fadeGain(voice->fade);
     }
 
     void applyGain(Voice *voice)
@@ -198,6 +208,8 @@ static Voice *makeVoice(bool music)
     Voice *voice = new Voice();
     voice->music   = music;
     voice->engine  = false;
+    voice->fade      = 1.0f;
+    voice->fade_rate = 0.0f;
     g_voices.insert(voice);
     voice->rolloff = 1.0f;
     voice->gain    = 1.0f;
@@ -247,6 +259,54 @@ static void applyAll()
 void setMusicLevel(float level)   { g_music_level   = clampLevel(level); applyAll(); }
 void setEffectsLevel(float level) { g_effects_level = clampLevel(level); applyAll(); }
 void setEngineLevel(float level)  { g_engine_level  = clampLevel(level); applyAll(); }
+
+void fadeOut(Voice *voice, float seconds)
+{
+    if (!voice || voice->fade_rate > 0) return;
+    voice->fade_rate = seconds > 0 ? 1.0f / seconds : 1000.0f;
+}   // fadeOut
+
+void clearFade(Voice *voice)
+{
+    if (!voice) return;
+    voice->fade      = 1.0f;
+    voice->fade_rate = 0.0f;
+    applyGain(voice);
+}   // clearFade
+
+void silenceEngines()
+{
+    g_engines_in      = 0.0f;
+    g_engines_in_rate = 0.0f;
+    applyAll();
+}   // silenceEngines
+
+void fadeInEngines(float seconds)
+{
+    g_engines_in_rate = seconds > 0 ? 1.0f / seconds : 1000.0f;
+}   // fadeInEngines
+
+void update(float dt)
+{
+    // The first frame after loading has the loading time as its dt: a frame counts for 1/20 s at most.
+    if (dt > 0.05f) dt = 0.05f;
+    if (dt <= 0) return;
+    bool all = false;
+    if (g_engines_in_rate > 0)
+    {
+        g_engines_in += g_engines_in_rate * dt;
+        if (g_engines_in >= 1.0f) { g_engines_in = 1.0f; g_engines_in_rate = 0.0f; }
+        all = true;
+    }
+    for (Voice *voice : g_voices)
+    {
+        if (voice->fade_rate <= 0 || voice->fade <= 0) continue;
+        voice->fade -= voice->fade_rate * dt;
+        if (voice->fade < 0) voice->fade = 0;
+        if (!all) applyGain(voice);
+    }
+    if (all) applyAll();
+}   // update
 
 void setEngine(Voice *voice)
 {

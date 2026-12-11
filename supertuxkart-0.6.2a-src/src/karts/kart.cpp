@@ -58,6 +58,7 @@
 #include "audio/sfx_manager.hpp"
 #ifdef XODK
 #  include "xbox/frame_profile.hpp"
+#  include "xbox/audio_stk.hpp"
 #endif
 
 #if defined(WIN32) && !defined(__CYGWIN__)
@@ -335,6 +336,9 @@ void Kart::reset()
 
     m_race_position        = 9;
     m_finished_race        = false;
+#ifdef XODK
+    if (m_engine_sound) static_cast<SFXMixer*>(m_engine_sound)->clearFade();
+#endif
     m_eliminated           = false;
     m_rescue               = false;
     m_finish_time          = 0.0f;
@@ -377,6 +381,11 @@ void Kart::raceFinished(float time)
 {
     m_finished_race = true;
     m_finish_time   = time;
+#ifdef XODK
+    // Past the finish line the kart drives on by itself: its engine fades out (PORT_NOTES.md, audio fades). The
+    // mixer moves the fade on, so it carries on into the results screen.
+    if (m_engine_sound) static_cast<SFXMixer*>(m_engine_sound)->fadeOut(3.0f);
+#endif
     race_manager->RaceFinished(this, time);
 }   // raceFinished
 
