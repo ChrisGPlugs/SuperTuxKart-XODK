@@ -98,6 +98,8 @@ over FTP and attach it: it records the frame rate, memory and any errors.
 - In xemu, letters in the race display sometimes show as squares for a single frame. This is an emulator issue: it
   doesn't happen on a console.
 - The music once stopped partway through a race on a console; it hasn't happened again.
+- In-game reset (IGR) works on OXOS, which has its own built in. It did not work on Cerbios: the game has no in-game
+  reset of its own. There, leave with the main menu's Quit entry.
 
 ## Building
 

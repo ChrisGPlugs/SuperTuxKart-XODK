@@ -1752,6 +1752,8 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
   console, and the first 1.4. README updated.
 - **Cerbios 3.1.0 on the user's 1.1 console** (2026-12-11): "it ran well". Racetrack, Old Mine and XR591 played
   with no issues. The first 1.1 and the first Cerbios 3.x. README updated.
+- **In-game reset (IGR) only works on OXOS** (the user, 2026-12-11): OXOS has its own (LT + RT + BACK + BLACK,
+  above); on Cerbios IGR did not work. Neither STK nor XODK has an in-game reset of its own. README: known issues.
 - **M8plus, in xemu** (the user, 2026-12-10): the game ran. The user saw their own kart's modern nitro flame vanish
   for a while, then come back (also on Cerbios; mines, Elephpant, nitro fade off): below.
 
