@@ -97,6 +97,8 @@ constexpr Key KEYS12[] = {sdl12::SDLK_KP_ENTER, sdl12::SDLK_UP, sdl12::SDLK_DOWN
 
 #include <SDL3/SDL.h>
 #include <xodk/runtime/memory.hpp>
+#include <xodk/console/system.hpp>
+#include <xodk/title/title.hpp>
 
 #include <cstdio>
 #include <cstring>
@@ -158,6 +160,37 @@ void CloseStick(SDL_JoystickID id)
             g_sticks[i] = Stick();
             printf("STK: gamepad %d, port %d: disconnected\n", i, i + 1);
         }
+}
+
+// In-game reset (IGR): LT + RT + BACK + START, or LT + RT + BACK + BLACK, held together on any pad restarts the
+// console, as modchip BIOSes' in-game resets do (the same buttons as the user's 2H4U port). Nothing is saved first. OXOS has its own on the same buttons (a message, then a reboot): on OXOS
+// this is left to it. PORT_NOTES.md, in-game reset.
+bool OxosResets()
+{
+    static const bool oxos = xodk::console::system::FindKernelExport(400) != nullptr;   // OXOS's own exports
+    return oxos;
+}
+
+void CheckInGameReset(SDL_JoystickID id)
+{
+    if (OxosResets())
+        return;
+    for (int i = 0; i < MAX_STICKS; i++)
+    {
+        SDL_Gamepad *pad = g_sticks[i].pad;
+        if (!pad || g_sticks[i].id != id)
+            continue;
+        const Sint16 pressed = 16384;   // the triggers more than half way in
+        if (SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > pressed &&
+            SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > pressed &&
+            SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK) &&
+            (SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START) ||
+             SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)))   // BLACK
+        {
+            printf("STK: in-game reset (port %d)\n", i + 1);
+            xodk::title::Reboot();
+        }
+    }
 }
 
 // The 1.2 number of a pad, or -1.
@@ -223,7 +256,12 @@ int stk_sdl12_Init(Uint32 flags)
     if (flags & c12::INIT_VIDEO)
         flags3 |= SDL_INIT_VIDEO;
     if (flags & c12::INIT_JOYSTICK)
+    {
         flags3 |= SDL_INIT_GAMEPAD;
+        printf("STK: kernel %s; in-game reset: %s\n",
+               xodk::console::system::FormatKernelVersion(xodk::console::system::GetKernelVersion()).c_str(),
+               OxosResets() ? "OXOS's own" : "the game's (LT + RT + BACK + START or BLACK)");
+    }
     if (flags & c12::INIT_AUDIO)
         flags3 |= SDL_INIT_AUDIO;
     return SDL_Init(flags3) ? 0 : -1;
@@ -376,6 +414,7 @@ int stk_sdl12_PollEvent(c12::Event *event)
             event->jaxis.which = static_cast<Uint8>(n);
             event->jaxis.axis = ev.gaxis.axis;
             event->jaxis.value = ev.gaxis.value;
+            CheckInGameReset(ev.gaxis.which);
             return 1;
         }
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
@@ -387,6 +426,8 @@ int stk_sdl12_PollEvent(c12::Event *event)
             event->jbutton.which = static_cast<Uint8>(n);
             event->jbutton.button = ev.gbutton.button;
             event->jbutton.state = ev.gbutton.down ? 1 : 0;
+            if (ev.gbutton.down)
+                CheckInGameReset(ev.gbutton.which);
             return 1;
         }
         default:

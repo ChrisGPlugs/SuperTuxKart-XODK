@@ -1753,7 +1753,7 @@ race each, `STK: frame parts` averages; xemu's speed is not the console's, the s
 - **Cerbios 3.1.0 on the user's 1.1 console** (2026-12-11): "it ran well". Racetrack, Old Mine and XR591 played
   with no issues. The first 1.1 and the first Cerbios 3.x. README updated.
 - **In-game reset (IGR) only works on OXOS** (the user, 2026-12-11): OXOS has its own (LT + RT + BACK + BLACK,
-  above); on Cerbios IGR did not work. Neither STK nor XODK has an in-game reset of its own. README: known issues.
+  above); on Cerbios IGR did not work. Neither STK nor XODK has an in-game reset of its own. Since added: below.
 - **M8plus, in xemu** (the user, 2026-12-10): the game ran. The user saw their own kart's modern nitro flame vanish
   for a while, then come back (also on Cerbios; mines, Elephpant, nitro fade off): below.
 
@@ -1784,3 +1784,18 @@ The user found the engines overpowering after the finish, and the start of a rac
   wanted the menu's music to play on.
 - The first frame after loading has the loading time as its dt: a frame counts for 1/20 s at most.
 - On the user's 1.6 console (`261211.003`): "the engines faded out at the finish now".
+
+## In-game reset (the user, 2026-12-11/12)
+IGR worked only on OXOS, which has its own; on Cerbios it did nothing (above). The game now has one for other BIOSes.
+- **The buttons:** LT + RT + BACK + START, or LT + RT + BACK + BLACK, on any pad: what most Xbox users know, and the
+  same as the user's 2H4U port (`Platform_CheckIGR`). The triggers count past half travel.
+- **The reset:** XODK's `xodk::title::Reboot()`, a full restart (2H4U: `HalReturnToFirmware(HalRebootRoutine)`).
+  Nothing is saved first: the user, "an IGR is just supposed to reset the console".
+- **On OXOS it is left to OXOS** (same buttons, a message, then a reboot), so two resets never race. OXOS is found by
+  its own kernel exports (`FindKernelExport(400)`); the log's start says which reset is in charge
+  (`STK: kernel ...; in-game reset: OXOS's own` in xemu on OXOS).
+- Checked in `stk_sdl12_PollEvent` (`src/xbox/sdl12_compat.cpp`) on each pad button press and trigger move: menus and
+  races, not the loading screen (no events are read there).
+- Unlike 2H4U, Start and Back still work while both triggers are held: in STK that is brake, accelerate and look
+  behind, so holding them back would change the controls. The reset is at once; at worst the pause menu shows first.
+- The user (`261212.001`): IGR worked on OXOS (OXOS's) and on Cerbios in xemu (the game's). README: controls.

@@ -62,6 +62,9 @@ The first start takes about 30 seconds on the loading screen.
 | Back | | look behind |
 | Start | | pause |
 
+Hold **LT + RT + Back + Start** (or **Black**) to reset the console (in-game reset). Nothing is saved first. On OXOS,
+OXOS's own in-game reset does it.
+
 In split screen, player N uses the controller in port N. Controls can be changed in Options → Player Config.
 
 ## Xbox options
@@ -98,8 +101,6 @@ over FTP and attach it: it records the frame rate, memory and any errors.
 - In xemu, letters in the race display sometimes show as squares for a single frame. This is an emulator issue: it
   doesn't happen on a console.
 - The music once stopped partway through a race on a console; it hasn't happened again.
-- In-game reset (IGR) works on OXOS, which has its own built in. It did not work on Cerbios: the game has no in-game
-  reset of its own. There, leave with the main menu's Quit entry.
 
 ## Building
 
