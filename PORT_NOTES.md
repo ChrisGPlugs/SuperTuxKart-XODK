@@ -1784,6 +1784,7 @@ The user found the engines overpowering after the finish, and the start of a rac
   wanted the menu's music to play on.
 - The first frame after loading has the loading time as its dt: a frame counts for 1/20 s at most.
 - On the user's 1.6 console (`261211.003`): "the engines faded out at the finish now".
+- The user, later: the finish fade, the start's fade-in and the menu's music through loading: "all good".
 
 ## In-game reset (the user, 2026-12-11/12)
 IGR worked only on OXOS, which has its own; on Cerbios it did nothing (above). The game now has one for other BIOSes.
