@@ -3,15 +3,29 @@
 Port notes: decisions, XODK pitfalls, memory budget and per-phase status. Kept current with every phase.
 
 ## Status
+Updated 2026-12-28. Public pre-releases: v0.1.0-beta.1 to beta.3 (beta.3: build `261212.002 08abd20`). `main` has the
+720p default since beta.3. The sections below are in the order the work was done; each says what it found and changed.
 
-| Phase | State | Verified in xemu | Needs a console test |
-|---|---|---|---|
-| 0 Import and baseline | done | n/a | n/a |
-| 1 It builds | **done**: links clean, `default.xbe` 3.2 MB; 93 warnings, every one explained below | not run yet | everything |
-| 2 Boots to the menu | **done in xemu**: READY at the main menu after 17.8 s, 22.9 MB free, a steady 60 fps on the menu. Textures are DXT-compressed on upload. The crash at race start (Bullet's 41 MB of pools) is fixed: races load on lighthouse, xr591 and startrack | boot, paths, saves, stage markers, memory, menu frame rate | everything; above all DXT image quality and load time (stb_dxt on the 733 MHz CPU) |
-| 3 One race, input, audio | **controller done in xemu**: the full menu → race → result → menu flow passes with the virtual pad; every binding checked. Audio on SDL_mixer: sound and music in every menu and in races | menus, race, pause, bindings, results, the mix's level | the controller (dead zone), how it sounds (clipping), the CPU cost of audio |
-| 4 Speed | not started | | |
-| 5 Split-screen, IGR, saves (ask first) | not started. **The user found split-screen races do not work (2026-12-06, console): look at them first when Phase 5 starts.** First log (4 players, tuxtollway, nolok hexley2 elephpant tux): the race ran, about 26 fps (scene 29 ms, draws 24 ms: each view sends the scene again), 0.5 MB free at the start and one GL error 0x505 (out of memory) at 2 s; the user left it with IGR (the race menu opening and closing at the end was the IGR combo's Start). What does not work (the user): **each player's view is not clipped to its part of the screen: the views draw over each other.** Likely cause: `Camera::apply` sets only `glViewport`; OpenGL clips primitives to the view volume, which keeps them inside the viewport, and XODK on the NV2A apparently does not (guard band?). **Fixed (2026-12-06):** `glScissor` to each camera's rectangle when it does not cover the screen (`Camera::apply`, under XODK; off after the cameras in `Scene::draw`). xemu shows the bug too: 2 players on tuxtollway (`--xodk-players-2`, a new test option that starts a split-screen race; `--xodk-no-scissor` for the old behaviour): without it player 1's view covered the whole screen; with it, two views. XODK (v0.1.7 and v0.1.10) clips draws to the scissor box or the surface, never to the viewport (`emitter.cpp`, `ScissorRectangle`): XODK issue #5, with a test title that runs its snippet (in xemu, `glReadPixels` finds the triangle below a top-half viewport). The user's console run (2026-12-06): **split screen works as expected** (2 and 3 players on lighthouse at 58-59 fps; 3 and 4 on tuxtollway at 38-41 fps, under 1 MB free, one GL 0x505 at the start). **Open, parked by the user:** with 4 players the pause menu shows only partly, and the bottom-left map and the bottom two players' lap numbers are missing. **Update (2026-12-06, the user's console, not every track tried):** the 4-player pause menu now shows in full. Not changed on purpose; most likely memory: the earlier 4-player tuxtollway runs had under 1 MB free and a GL 0x505 (out of memory) at the start, the last one (after the menu pictures were freed and the opaque textures went to DXT1) 10.8 MB and no 0x505. The map and lap numbers were not reported on; check them with the rest of split screen. The frame rate on heavy tracks and the memory of 4 players remain | | |
+| Phase | State | Console |
+|---|---|---|
+| 0 Import and baseline | done | n/a |
+| 1 It builds | done (XODK v0.1.13, LLVM 21) | n/a |
+| 2 Boots to the menu, memory budget | done: loading screen, DXT textures, only the racing karts' textures in a race | yes |
+| 3 Controller and audio | done: pad map and Player Config, SDL_mixer sound and music, Sound menu levels, nitro sound, engine fades | yes |
+| 4 Speed | done for one player: about 58-60 fps on a 1.6 (draw merging, HUD vertex arrays, faster loads) | yes |
+| 5 Split screen, IGR, saves | split screen works (2-4 players; 4 players about 35 fps, CPU-bound); in-game reset on every BIOS; settings and records saved | yes |
+| Video | 640x480, 720x480, 720p on 128 MB (the default there), 16:9, 16- or 32-bit colour | 720p on a 128 MB 1.4 |
+| BIOSes | OXOS; Cerbios 2.4.2 and 3.1.0; M8plus in xemu (Other BIOSes) | 1.1, 1.4 (two), 1.6 |
+
+**Open items**
+- 4-player HUD: the bottom-left player's lap counter under the map, player 1's finish times over its lap text (being
+  worked on, 2026-12-28).
+- The nitro fade and smoke density options: the user picks the values, then they become fixed and the options go.
+- 4-player speed (each view sends the scene again: the CPU bounds it).
+- startrack's load time (about 42 s, others 16-20 s).
+- The teardown use-after-free at quit (upstream; The teardown bug).
+- The music stopping once (not seen again; Music stopping).
+- Testers' reports: Grand Prix, challenges, softmods.
 
 ## The source
 
