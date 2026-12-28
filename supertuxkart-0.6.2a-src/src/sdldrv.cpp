@@ -87,6 +87,10 @@ SDLDriver::SDLDriver()
     {
         //STK crashed last time
         user_config->m_crashed = false;  //reset flag
+#ifdef XODK
+        // The size it falls back to below counts as picked: 720p by default must not come back after it crashed.
+        user_config->m_xodk_size_chosen = true;
+#endif
 #ifndef XODK
         // set window mode as a precaution
         user_config->m_fullscreen = false;
@@ -120,11 +124,31 @@ SDLDriver::SDLDriver()
     }
     
 #ifdef XODK
-    // A size this console does not offer (720p saved on a 128 MB console, then the disk moved to a 64 MB one, or 720p
-    // turned off in the console's video settings): back to 640x480.
+    // Until the player picks a size in Options, Display: 720p where the console offers it (128 MB, and 720p allowed in
+    // its video settings), as the user asked (PORT_NOTES.md, 720p by default). Then a size this console does not offer
+    // (720p saved on a 128 MB console, then the disk moved to a 64 MB one, or 720p turned off in the console's video
+    // settings): back to 640x480.
     {
-        bool offered = false;
+        bool offered = false, offers_720p = false;
         SDL_Rect **modes = SDL_ListModes(NULL, SDL_OPENGL | SDL_FULLSCREEN | SDL_HWSURFACE);
+        std::string sizes;
+        for (int i = 0; modes && modes != (SDL_Rect **)-1 && modes[i]; i++)
+        {
+            offers_720p |= modes[i]->w == 1280 && modes[i]->h == 720;
+            char size[24];
+            snprintf(size, sizeof(size), " %dx%d", modes[i]->w, modes[i]->h);
+            sizes += size;
+        }
+        printf("STK: screen sizes offered:%s; picked in Options: %s\n", sizes.c_str(),
+               user_config->m_xodk_size_chosen ? "yes" : "no");
+        if (!user_config->m_xodk_size_chosen)
+        {
+            const int width = offers_720p ? 1280 : 640, height = offers_720p ? 720 : 480;
+            if (width != user_config->m_width || height != user_config->m_height)
+                printf("STK: screen size not picked yet: %dx%d by default\n", width, height);
+            user_config->m_width  = user_config->m_prev_width  = width;
+            user_config->m_height = user_config->m_prev_height = height;
+        }
         for (int i = 0; modes && modes != (SDL_Rect **)-1 && modes[i]; i++)
             offered |= modes[i]->w == user_config->m_width && modes[i]->h == user_config->m_height;
         if (!offered)

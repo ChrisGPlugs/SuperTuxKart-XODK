@@ -371,13 +371,16 @@ void ConfigDisplay::select()
             m_curr_height != m_sizes[m_curr_res].second)
         {
             const int old_width = user_config->m_width, old_height = user_config->m_height;
+            const bool old_chosen = user_config->m_xodk_size_chosen;
             user_config->m_width  = user_config->m_prev_width  = m_sizes[m_curr_res].first;
             user_config->m_height = user_config->m_prev_height = m_sizes[m_curr_res].second;
+            user_config->m_xodk_size_chosen = true;   // no longer 720p by default (sdldrv.cpp)
             user_config->m_crashed = false;
             user_config->saveConfig();
             XboxPlatform::restart("new screen size");
             user_config->m_width  = user_config->m_prev_width  = old_width;
             user_config->m_height = user_config->m_prev_height = old_height;
+            user_config->m_xodk_size_chosen = old_chosen;
             user_config->saveConfig();
         }
         break;

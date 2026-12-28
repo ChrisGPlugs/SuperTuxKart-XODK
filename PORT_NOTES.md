@@ -1245,8 +1245,8 @@ tests below.
   has more than 64 MB (`xodk::runtime::memory::GetTotalMemoryBytes`) and its video settings and AV pack allow 720p (XODK
   lists the modes they allow); 720x480 when they allow it, on 64 MB too since 2026-12-06 (720x480 on 64 MB below). 1080i is left out. A saved size the console does not offer (the
   disk moved to a 64 MB console, 720p turned off in the dashboard) falls back to 640x480 at start (`sdldrv.cpp`, log
-  line `STK: 1280x720 is not offered on this console: 640x480`). The default stays 640x480; 720p is picked in Options,
-  Display.
+  line `STK: 1280x720 is not offered on this console: 640x480`). The default is 720p where it is offered, else 640x480
+  (720p by default, below).
 - **Changing the size restarts the game.** XODK cannot change the video mode while the GPU shows frames (it would need
   the context destroyed, and every texture and model loaded again). On the Xbox, Apply saves the size and starts the
   game again from its own image (`XboxPlatform::restart`, `xodk::title::LaunchTitle`); upstream's 5-second confirm
@@ -1804,3 +1804,19 @@ IGR worked only on OXOS, which has its own; on Cerbios it did nothing (above). T
 - Unlike 2H4U, Start and Back still work while both triggers are held: in STK that is brake, accelerate and look
   behind, so holding them back would change the controls. The reset is at once; at worst the pause menu shows first.
 - The user (`261212.001`): IGR worked on OXOS (OXOS's) and on Cerbios in xemu (the game's). README: controls.
+
+## 720p by default (the user, 2026-12-28)
+"If 720p is supported by the console the game should switch to it by default."
+- **Until the player picks a size** in Options, Display, the game starts at 1280x720 where it is offered (128 MB, and 720p
+  allowed by the console's video settings and AV pack), else 640x480 (`sdldrv.cpp`). A new setting,
+  `xodk-size-chosen`, records the pick (`gui/config_display.cpp`); a picked size is never overridden.
+- **Older settings** (beta.3 and before) have no such line: a saved size other than 640x480 counts as picked; 640x480
+  (the old default) does not, so those players get 720p on a console that offers it.
+- **A start that crashed** (`m_crashed`): the size it falls back to counts as picked, so 720p cannot come back and crash
+  again.
+- The log's start lists the sizes offered and whether one was picked (`STK: screen sizes offered: 1280x720 720x480
+  640x480; picked in Options: no`, then `STK: screen size not picked yet: 1280x720 by default`).
+- **Tests:** xemu, 64 and 128 MB: its console offers 720x480 and 640x480 only (720p not allowed in its video settings),
+  so 640x480, as it should. The user's 128 MB 1.4 (OXOS 0.6.11, `261228.009` beside beta.3): with the user's saved
+  720p, "picked: yes" and 720p kept; with the settings' size set to 640x480 (the user agreed; backed up first and put
+  back byte for byte afterwards), "picked: no" and 1280x720 by default.

@@ -235,6 +235,11 @@ public:
     int         m_prev_height;
     bool        m_prev_windowed;
     bool        m_crashed;
+#ifdef XODK
+    /** The player picked the screen size in Options, Display. Until then the game starts at 720p where the console
+     *  offers it (sdldrv.cpp), else 640x480. */
+    bool        m_xodk_size_chosen;
+#endif
     std::vector<std::string>
                 m_blacklist_res;
     Player      m_player[PLAYERS];

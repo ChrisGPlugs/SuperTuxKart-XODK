@@ -33,7 +33,7 @@ Network play is not included.
   so other setups (softmods, other modchip BIOSes) should work too; **M8plus** has been tried in xemu only (the game
   ran). Reports from other consoles and setups are welcome.
 - About 230 MB of free space on the hard disk.
-- 64 MB of RAM is enough. 128 MB adds 720p.
+- 64 MB of RAM is enough. 128 MB adds 720p, which the game then starts in unless you pick another size.
 
 ## Installing
 
