@@ -875,7 +875,14 @@ void RaceGUI::drawLap(const KartIconDisplayInfo* info, Kart* kart, int offset_x,
     if(lap<0) return;  // don't display 'lap 0/...', or do nothing if laps are disabled (-1)
     float minRatio = std::min(ratio_x, ratio_y);
     char str[256];
+#ifdef XODK
+    // Split screen: a view on the screen's left edge keeps the single-player distance from it (120). The kart icons
+    // (top left) and the map (bottom left) are drawn once for the whole screen at full size, so the lap text, moved in
+    // with the view (60 in a quarter), went under them (PORT_NOTES.md, 4-player HUD).
+    offset_x += offset_x == 0 ? 120 : (int)(120*ratio_x);
+#else
     offset_x += (int)(120*ratio_x);
+#endif
     offset_y += (int)(70*minRatio);
 
     if(kart->hasFinishedRace())

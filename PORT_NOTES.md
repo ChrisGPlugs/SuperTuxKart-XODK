@@ -18,8 +18,6 @@ Updated 2026-12-28. Public pre-releases: v0.1.0-beta.1 to beta.3 (beta.3: build 
 | BIOSes | OXOS; Cerbios 2.4.2 and 3.1.0; M8plus in xemu (Other BIOSes) | 1.1, 1.4 (two), 1.6 |
 
 **Open items**
-- 4-player HUD: the bottom-left player's lap counter under the map, player 1's finish times over its lap text (being
-  worked on, 2026-12-28).
 - The nitro fade and smoke density options: the user picks the values, then they become fixed and the options go.
 - 4-player speed (each view sends the scene again: the CPU bounds it).
 - startrack's load time (about 42 s, others 16-20 s).
@@ -1834,3 +1832,17 @@ IGR worked only on OXOS, which has its own; on Cerbios it did nothing (above). T
   so 640x480, as it should. The user's 128 MB 1.4 (OXOS 0.6.11, `261228.009` beside beta.3): with the user's saved
   720p, "picked: yes" and 720p kept; with the settings' size set to 640x480 (the user agreed; backed up first and put
   back byte for byte afterwards), "picked: no" and 1280x720 by default.
+
+## 4-player HUD (2026-12-28)
+- **What was wrong** (the 1.6, 720x480, racetrack, 4 players, `--xodk-players-4 --xodk-autopilot --xodk-finish-early`):
+  the top-left player's "Lap 1/3", then "Finished", sat under the kart position icons, and the bottom-left player's
+  under the map. (The earlier note's "finish times over the lap text" was the same thing: the icons column.)
+- **Why:** the icons (top left) and the map (bottom left) are drawn once for the whole screen at full size, but
+  `RaceGUI::drawLap` moved the lap text in with each view: 120 x the view's width ratio, 60 px in a quarter.
+- **Fix:** a view on the screen's left edge keeps the single-player 120 px (`drawLap`, under XODK); the right-hand
+  views keep 60. One player and two players are unchanged (ratio 1); three players' top-left view gets the same fix.
+- **Checked** on the user's 128 MB 1.4 at 720p (test XBE beside beta.3, then deleted): both left-hand players' lap and
+  "Finished" text clear of the icons and the map. The test race wrote a racetrack record into the user's high scores;
+  it was taken out again (the file back to its 457 bytes, the Old Mine record alone).
+- Seen, not changed: the music credit at the race's start ("title" by "artist", a few seconds) crosses the bottom-right
+  player's lap text.

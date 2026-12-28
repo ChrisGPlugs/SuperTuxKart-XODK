@@ -94,8 +94,6 @@ over FTP and attach it: it records the frame rate, memory and any errors.
 
 ## Known issues
 
-- With 4 players, the bottom-left player's lap counter can sit under the track map, and player 1's finish times can
-  overlap its lap text.
 - 8-kart races on 64 MB consoles run close to the memory limit (about 2 MB free at worst in 32-bit colour).
 - In xemu, your own kart's modern nitro flame can disappear for a while, as xemu draws the particles differently from
   the console. On a console it shows.
