@@ -1224,7 +1224,11 @@ split-screen sound; engines at 0.9 x 0.9 = 0.81, twice the old 0.4). Configs wit
 
 ## 720p on 128 MB consoles (2026-12-05)
 720p is offered only on consoles with 128 MB (upgraded ones; debug kits). The user asked for it that way after the
-tests below; not yet run on a console.
+tests below.
+
+- **On a console (the user, 2026-12-28):** beta.3 (`261212.002`) on OXOS 0.6.11, on the user's 1.4 console upgraded to
+  128 MB, with a Focus video chip: Old Mine at 720p "ran smoothly, no issues". The first run on a real 128 MB console,
+  and the first with the Focus chip. README: requirements.
 
 - **Why not on 64 MB.** At 720p in 32-bit colour the screen (three colour buffers, 24-bit depth with stencil) takes
   7.3 MB more than at 640x480. On 64 MB tuxtollway ran out of memory: 0 MB free after loading, then `std::bad_alloc` in
