@@ -239,6 +239,9 @@ public:
     /** The player picked the screen size in Options, Display. Until then the game starts at 720p where the console
      *  offers it (sdldrv.cpp), else 640x480. */
     bool        m_xodk_size_chosen;
+    /** Two-player split screen side by side (true, picked in the Splitscreen menu) or one above the other (false, as
+     *  upstream). PORT_NOTES.md, vertical split. */
+    bool        m_xodk_split_vertical;
 #endif
     std::vector<std::string>
                 m_blacklist_res;

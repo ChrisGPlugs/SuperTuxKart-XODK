@@ -128,6 +128,7 @@ void UserConfig::setDefaults()
     m_height            = 480;
     m_fullscreen        = true;
     m_xodk_size_chosen  = false;
+    m_xodk_split_vertical = false;
 #else
     m_width             = 800;
     m_height            = 600;
@@ -586,6 +587,7 @@ void UserConfig::loadConfig(const std::string& filename)
         // another size: a saved size other than 640x480 counts as picked.
         m_xodk_size_chosen = m_width != 640 || m_height != 480;
         lisp->get("xodk-size-chosen", m_xodk_size_chosen);
+        lisp->get("xodk-split-vertical", m_xodk_split_vertical);
 #endif
         //detect if resolution change previously crashed STK
         lisp->get("crash_detected",   m_crashed);
@@ -953,6 +955,8 @@ void UserConfig::saveConfig(const std::string& filename)
         writer->write("prev_windowed\t",  m_prev_windowed);
 #ifdef XODK
         writer->write("xodk-size-chosen\t", m_xodk_size_chosen);
+        writer->writeComment("two players: 1 side by side, 0 one above the other");
+        writer->write("xodk-split-vertical\t", m_xodk_split_vertical);
 #endif
         writer->write("crash_detected\t", m_crashed);
         writer->write("blacklisted_resolutions\t", 

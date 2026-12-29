@@ -677,6 +677,8 @@ int main(int argc, char *argv[] )
                         for (int p = 1; p < players; p++)
                             race_manager->setLocalKartInfo(p, OTHERS[p - 1]);
                     }
+                    // --xodk-split-vertical: two players side by side.
+                    if (XboxPlatform::testFlag("split-vertical")) user_config->m_xodk_split_vertical = true;
                 }
 #endif
                 network_manager->setupPlayerKartInfo();

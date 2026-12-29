@@ -894,7 +894,11 @@ void RaceGUI::drawLap(const KartIconDisplayInfo* info, Kart* kart, int offset_x,
     {
         font_race->PrintShadow( _("Lap"), (int)(48*minRatio), offset_x, offset_y);
 
+#ifdef XODK
+        offset_y -= (int)(50*minRatio);   // the font's size: the same as ratio_y unless side by side
+#else
         offset_y -= (int)(50*ratio_y);
+#endif
 
         sprintf(str, "%d/%d", lap < 0 ? 0 : lap+1, 
                 race_manager->getNumLaps());
@@ -946,11 +950,23 @@ void RaceGUI::drawAllMessages(Kart* player_kart, int offset_x, int offset_y,
 
         //FIXME: instead of the next line, in msg there should be a GLfloat that acts as the colors.
         GLfloat const COLORS[] = {msg.m_red/255.0f, msg.m_green/255.0f, msg.m_blue/255.0f, 255.0f};
+#ifdef XODK
+        // The font takes the larger ratio, which fits a wide view (two players one above the other: full size). A
+        // view narrower than tall (two players side by side) is sized by its width, or the text runs into the other
+        // player's half.
+        const float text_scale = ratio_x < ratio_y ? ratio_x : std::max(ratio_x, ratio_y);
+        font_race->Print( msg.m_message.c_str(), msg.m_font_size, 
+                          Font::CENTER_OF_SCREEN, y,
+                          COLORS,
+                          text_scale, text_scale,
+                          offset_x, offset_x+(int)(user_config->m_width*ratio_x));
+#else
         font_race->Print( msg.m_message.c_str(), msg.m_font_size, 
                           Font::CENTER_OF_SCREEN, y,
                           COLORS,
                           ratio_x, ratio_y,
                           offset_x, offset_x+(int)(user_config->m_width*ratio_x));
+#endif
         // Add 20% of font size as space between the lines
         y-=msg.m_font_size*12/10;
         
@@ -1125,6 +1141,15 @@ void RaceGUI::drawStatusText(const float dt)
         split_screen_ratio_y = 0.5;
     if(race_manager->getNumLocalPlayers() >= 3)
         split_screen_ratio_x = 0.5;
+#ifdef XODK
+    // Two players side by side (the Splitscreen menu): each half the width and the full height.
+    const bool split_vertical = race_manager->getNumLocalPlayers() == 2 && user_config->m_xodk_split_vertical;
+    if (split_vertical)
+    {
+        split_screen_ratio_x = 0.5;
+        split_screen_ratio_y = 1.0;
+    }
+#endif
 
     // The penalty message needs to be displayed for up to one second
     // after the start of the race, otherwise it disappears if 
@@ -1163,6 +1188,13 @@ void RaceGUI::drawStatusText(const float dt)
         {
             int offset_x = 0, offset_y = 0;
 
+#ifdef XODK
+            if(split_vertical)
+            {
+              if(pla == 1) offset_x = user_config->m_width/2;
+            }
+            else
+#endif
             if(numPlayers == 2)
             {
               if(pla == 0) offset_y = user_config->m_height/2;
@@ -1209,8 +1241,14 @@ void RaceGUI::drawStatusText(const float dt)
             
             if(player_kart->hasViewBlockedByPlunger())
             {
+#ifdef XODK
+                const int screen_width = (numPlayers > 2 || split_vertical) ? user_config->m_width/2 : user_config->m_width;
+                const int plunger_size = split_vertical ? std::min(user_config->m_width/2, user_config->m_height)
+                                       : (numPlayers > 1) ? user_config->m_height/2 : user_config->m_height;
+#else
                 const int screen_width = (numPlayers > 2) ? user_config->m_width/2 : user_config->m_width;
                 const int plunger_size = (numPlayers > 1) ? user_config->m_height/2 : user_config->m_height;
+#endif
                 int plunger_x = offset_x + screen_width/2 - plunger_size/2;
                 
                 if (numPlayers == 3 && pla > 1)

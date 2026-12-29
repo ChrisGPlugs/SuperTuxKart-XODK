@@ -1846,3 +1846,23 @@ IGR worked only on OXOS, which has its own; on Cerbios it did nothing (above). T
   it was taken out again (the file back to its 457 bytes, the Old Mine record alone).
 - Seen, not changed: the music credit at the race's start ("title" by "artist", a few seconds) crosses the bottom-right
   player's lap text.
+
+## Two players side by side (the user, 2026-12-28)
+"For two player split screen it would be nice to offer both a horizontal and a vertical split."
+- **The choice:** the Splitscreen menu has "Two Players, top and bottom" (upstream's split) and "Two Players, side by
+  side" (`gui/num_players.cpp`; the Display Settings screen had no room). Saved as `xodk-split-vertical`, though each
+  entry sets it.
+- **The views** (`Camera::setScreenPosition`): player 1 on the left, each half the width and the full height. Their field
+  of view: 60 degrees vertically, the horizontal following the view's shape on the TV (8:9 at 16:9, 2:3 at 4:3;
+  `setTallCameraFOV`); the camera 1.2 times one player's distance behind the kart (top and bottom: 1.5) and looking
+  down 15 degrees as one player's (top and bottom: 10).
+- **The HUD** (`RaceGUI`): each player's items scaled 0.5 across and 1 down, player 2's moved by half the screen.
+  Messages ("YOU FINISHED THE RACE!") are sized by the view's width when it is narrower than tall: the font took the
+  larger ratio, so they ran into the other half. The lap counter's line spacing follows its font size (it used the
+  height ratio: "1/3" sat far below "Lap"). The plunger's face is the half's width.
+- **Speed** (the user's 128 MB 1.4 at 720p, racetrack, 6 karts, autopilot, test XBEs beside beta.3, then deleted):
+  side by side 45.1 fps on average over the race, top and bottom 40.6, the same track and console. Each view has
+  half the screen either way.
+- `--xodk-split-vertical` with `--xodk-players-2` starts a side-by-side race in test builds.
+- Not seen yet: 640x480 or 720x480 at 4:3, where each view is 2:3.
+- The user: most players on a 4:3 TV will use top and bottom, and on 16:9 side by side (each view 8:9, nearly square).

@@ -57,6 +57,27 @@ static void setCameraFOV(ssgContext *context, float horizontal, float vertical)
     context->setFOV(horizontal, vertical);
 }   // setCameraFOV
 
+#ifdef XODK
+/** Two players side by side (the Splitscreen menu, PORT_NOTES.md, vertical split). */
+static bool splitVertical()
+{
+    return race_manager->getNumLocalPlayers() == 2 && user_config->m_xodk_split_vertical;
+}
+
+/** A view half the screen wide and the screen's height: tall and narrow (8:9 on a 16:9 picture, 2:3 on 4:3). The
+ *  vertical view is set and the horizontal one follows the view's shape on the TV. */
+static const float SPLIT_VERTICAL_FOV = 60.0f;
+/** The camera's distance behind the kart, against one player's: the narrower view needs it a little further back. */
+static const float SPLIT_VERTICAL_DISTANCE = 1.2f;
+static void setTallCameraFOV(ssgContext *context)
+{
+    const float shape = XboxPlatform::screenAspect() * 0.5f;
+    const float half  = SPLIT_VERTICAL_FOV * 0.5f * (float)M_PI / 180.0f;
+    const float horizontal = 2.0f * atanf(tanf(half) * shape) * 180.0f / (float)M_PI;
+    context->setFOV(horizontal, SPLIT_VERTICAL_FOV);
+}
+#endif
+
 Camera::Camera(int camera_index, const Kart* kart)
 {
     m_mode     = CM_NORMAL;
@@ -98,6 +119,14 @@ void Camera::setScreenPosition(int camera_index)
         setCameraFOV ( m_context, 75.0f, 0.0f ) ;
         m_x = 0.0f; m_y = 0.0f; m_w = 1.0f; m_h = 1.0f ;
     }
+#ifdef XODK
+    else if (splitVertical())
+    {
+        // Side by side: player 1 on the left.
+        setTallCameraFOV(m_context);
+        m_x = camera_index == 0 ? 0.0f : 0.5f; m_y = 0.0f; m_w = 0.5f; m_h = 1.0f;
+    }
+#endif
     else if (num_players == 2)
     {
         setCameraFOV ( m_context, 85.0f, 85.0f*3.0f/8.0f ) ;
@@ -158,6 +187,11 @@ void Camera::setMode(Mode mode)
         // 1.333 or 1.5 times the normal distance to compensate and make the 
         // kart visible
         const int num_players = race_manager->getNumPlayers();
+#ifdef XODK
+        if(splitVertical())
+            m_distance *= SPLIT_VERTICAL_DISTANCE;
+        else
+#endif
         if(num_players==2 || (num_players==3 && m_index==3) )
             m_distance *= 1.5f;
         else if(num_players>=3)
@@ -250,8 +284,14 @@ void Camera::update (float dt)
     const int num_players = race_manager->getNumLocalPlayers();
     float pitch;
     if(m_mode!=CM_CLOSEUP)
+#ifdef XODK
+        // A tall view side by side looks down as one player's does.
+        pitch = race_manager->getNumLocalPlayers()>1 && !splitVertical() ? sign * DEGREE_TO_RAD(10.0f)
+                                                                         : sign * DEGREE_TO_RAD(15.0f);
+#else
         pitch = race_manager->getNumLocalPlayers()>1 ? sign * DEGREE_TO_RAD(10.0f)
                                                      : sign * DEGREE_TO_RAD(15.0f);
+#endif
     else
         pitch = sign * DEGREE_TO_RAD(25.0f);
       

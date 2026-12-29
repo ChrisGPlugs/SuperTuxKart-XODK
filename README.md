@@ -13,7 +13,8 @@ find (see [Reporting problems](#reporting-problems)).
 - The whole 0.6.2a game: its tracks, karts, Grand Prix, challenges, time trial and follow the leader. Single races
   have been played on the tracks; the other modes need more testing.
 - Up to 8 karts in a race.
-- **Split screen for 2 to 4 players**, one controller each.
+- **Split screen for 2 to 4 players**, one controller each. Two players can split the screen top and bottom or side
+  by side (chosen in the Splitscreen menu).
 - Music and sound effects.
 - Saves (settings, unlocks, high scores) in `E:\UDATA\53544b06\`, listed in the dashboard.
 - 640x480 and 720x480 on every console; 720p on consoles with 128 MB of RAM.
