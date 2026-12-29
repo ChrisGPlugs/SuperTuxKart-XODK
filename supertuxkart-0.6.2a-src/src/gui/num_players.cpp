@@ -21,6 +21,7 @@
 
 #include "race_manager.hpp"
 #include "user_config.hpp"
+#include "xbox/xbox_platform.hpp"
 #include <cstdio>
 #include "gui/menu_manager.hpp"
 #include "gui/widget_manager.hpp"
@@ -52,6 +53,9 @@ NumPlayers::NumPlayers()
     widget_manager->addTextButtonWgt( WTOK_QUIT, 50, 7, STK_PRESS_TO_GO_BACK );
     widget_manager->setWgtTextSize( WTOK_QUIT, WGT_FNT_SML );
     widget_manager->layout(WGT_AREA_ALL);
+    // The split that suits the TV comes up selected (the user): side by side on a widescreen picture (each view nearly
+    // square), top and bottom on 4:3. Coming back to the menu keeps the entry last used.
+    widget_manager->setSelectedWgt(XboxPlatform::screenAspect() > 1.5f ? WTOK_PLAYER_2_SIDE : WTOK_PLAYER_2);
     return;
 #endif
     widget_manager->addTextButtonWgt( WTOK_PLAYER_2, 35, 7, _("Two Players") );

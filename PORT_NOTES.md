@@ -1866,3 +1866,6 @@ IGR worked only on OXOS, which has its own; on Cerbios it did nothing (above). T
 - `--xodk-split-vertical` with `--xodk-players-2` starts a side-by-side race in test builds.
 - Not seen yet: 640x480 or 720x480 at 4:3, where each view is 2:3.
 - The user: most players on a 4:3 TV will use top and bottom, and on 16:9 side by side (each view 8:9, nearly square).
+  So the menu comes up with the split that suits the picture selected (`XboxPlatform::screenAspect` above 1.5: side by
+  side, else top and bottom); coming back to the menu keeps the entry last used (`MenuManager`'s saved widget). Seen on
+  the 128 MB console at 720p (side by side selected); 4:3 not seen on a console.
